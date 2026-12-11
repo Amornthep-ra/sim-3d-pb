@@ -13,6 +13,11 @@ Open the local URL shown by Vite for the circuit prototype. The original React T
 
 Run `npm run build` to build both pages.
 
+## NKP_ONE board model
+
+- `nkp-three.js` — rotatable, zoomable Three.js model used in the NKP_ONE preview and circuit lab
+- `nkp-model.js` — 2D board-library thumbnail
+
 ## React scene structure
 
 - `src/components/BoardPalette.tsx` — available components

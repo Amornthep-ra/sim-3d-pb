@@ -10,8 +10,9 @@
   transform: none !important;
 }
 .unit.board-unit, .unit.board-unit.selected {
-  width: 310px;
-  height: 190px;
+  width: min(820px, 96cqw);
+  height: auto;
+  aspect-ratio: 1.4;
   padding: 0;
   border: 0;
   background: transparent;

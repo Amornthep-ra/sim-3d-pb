@@ -1,10 +1,12 @@
 import { nkpBoard, nkpSockets } from './nkp-board.js'
-import { drawNkp, buildNkp } from './nkp-model.js'
+import { drawNkp } from './nkp-model.js'
+import { createNkp3d } from './nkp-three.js'
 
 const $ = id => document.getElementById(id)
 const boards = [nkpBoard]
 let activeBoard = 0
 let openedBoard = -1
+let activeBoardView = null
 const cards = boards.map((board, index) => {
   const button = document.createElement('button')
   button.className = 'card'
@@ -26,11 +28,16 @@ function selectBoard(index) {
   $('board-pins').innerHTML = list
   $('board-pins').scrollTop = 0
   $('board-source').href = board.source
-  const view = createModel(board)
-  $('board-model').replaceChildren(view.element)
-  $('reset-board').onclick = view.reset
+  activeBoardView?.dispose()
+  activeBoardView = createModel(board)
+  $('board-model').replaceChildren(activeBoardView.element)
+  $('reset-board').onclick = activeBoardView.reset
   $('board-dialog').showModal()
 }
+$('board-dialog').addEventListener('close',() => {
+  activeBoardView?.dispose()
+  activeBoardView = null
+})
 $('start').onclick = () => {
   $('board-dialog').close()
   openLab()
@@ -60,7 +67,10 @@ let outputs = {}
 function openLab() {
   const board = boards[activeBoard]
   if (openedBoard !== activeBoard) {
-    units.forEach(unit => unit.element.remove())
+    units.forEach(unit => {
+      unit.model.dispose()
+      unit.element.remove()
+    })
     units = []
     connections = []
     openedBoard = activeBoard
@@ -121,8 +131,7 @@ for (const [type,part] of Object.entries(components)) {
   $('part-buttons').append(button)
 }
 function attachBoardPins(unit,board) {
-  const {w,h} = nkpBoardSize
-  const model = unit.visual.querySelector('.model-object')
+  const overlay = unit.visual.querySelector('.model-object')
   for (const {name,x,y,z = 8} of nkpSockets()) {
     const pin = document.createElement('button')
     pin.className = 'pin board-pin'
@@ -131,13 +140,21 @@ function attachBoardPins(unit,board) {
     pin.textContent = name
     pin.setAttribute('aria-label', board.title + ' ' + name)
     pin.title = name + ' · ' + board.pins[name]
-    pin.style.transform = `translate3d(${x-w/2}px,${y-h/2}px,${z}px) translate(-50%,-50%)`
-    const socket = {unit,name,element:pin}
+    pin.style.transform = 'translate(-50%,-50%)'
+    const socket = {unit,name,element:pin,x,y,z}
     unit.pins[name] ??= socket
     unit.sockets.push(socket)
     pin.onclick = () => connect(socket)
-    model.append(pin)
+    overlay.append(pin)
   }
+  unit.model.setOnUpdate(() => {
+    for (const socket of unit.sockets) {
+      const position = unit.model.projectPoint(socket)
+      socket.element.style.left = position.x + 'px'
+      socket.element.style.top = position.y + 'px'
+    }
+    if (unit.element.isConnected) drawWires()
+  })
 }
 
 function addUnit(type) {
@@ -147,9 +164,10 @@ function addUnit(type) {
   const unit = {type,element,id:nextUnit++,pins:{},closed:false}
   units.push(unit)
   const isBoard = type === 'board'
-  element.style.left = isBoard ? 'calc(50% - 155px)' : (105 + ((unit.id - 1) % 2) * 110) + 'px'
-  element.style.top = (isBoard ? 104 : 34 + (Math.floor((unit.id - 1)/2) % 5) * 67) + 'px'
+  element.style.left = isBoard ? '50%' : (105 + ((unit.id - 1) % 2) * 110) + 'px'
+  element.style.top = isBoard ? '50%' : (34 + (Math.floor((unit.id - 1)/2) % 5) * 67) + 'px'
   const model = createModel(isBoard ? board : type)
+  unit.model = model
   unit.visual = model.element
   element.append(unit.visual)
   unit.visual.addEventListener('pointerdown',() => selectUnit(unit))
@@ -242,7 +260,7 @@ function cancelPin() {
   pendingPin?.element.classList.remove('active')
   pendingPin = null
   $('wire-toggle').setAttribute('aria-pressed','false')
-  $('circuit-tip').textContent = 'ลากบอร์ดเพื่อหมุน · กด Shift ค้างแล้วลากเพื่อย้ายบอร์ด · คลิกพินสองจุดเพื่อต่อสาย'
+  $('circuit-tip').textContent = 'ลากบอร์ดเพื่อหมุน · ล้อเมาส์เพื่อซูม · กด Shift ค้างแล้วลากเพื่อย้ายบอร์ด · คลิกพินสองจุดเพื่อต่อสาย'
 }
 function connect(pin) {
   if (!pendingPin) {
@@ -472,8 +490,6 @@ $('run').onclick = () => {
   } else start()
 }
 
-const nkpBoardSize = {w:250,h:180}
-
 function face(parent, width, height, transform, paint) {
   const element = document.createElement('div')
   element.className = 'model-face'
@@ -544,33 +560,70 @@ function createModel(item) {
   model.className = 'model-object'
   element.tabIndex = 0
   const isBoard = typeof item === 'object'
+  const sceneModel = isBoard ? createNkp3d(element,model) : null
   element.setAttribute('role','group')
   element.setAttribute('aria-label', (isBoard ? item.title : components[item].label) + ' หมุนโมเดลด้วยการลากหรือปุ่มลูกศร')
-  element.append(model)
-  if (isBoard) buildNkp(model,item,{cuboid,face,metalPaint,chipPaint})
-  else makePartModel(model,item)
+  if (!isBoard) {
+    element.append(model)
+    makePartModel(model,item)
+  }
 
-  let pitch = 23
-  let yaw = -24
+  let pitch = 20
+  let yaw = -8
+  let targetPitch = pitch
+  let targetYaw = yaw
   let drag = null
+  let rotationFrame = 0
+  let settleFrames = 0
   function render() {
-    model.style.transform = `rotateX(${pitch}deg) rotateY(${yaw}deg)`
+    if (sceneModel) sceneModel.setRotation(pitch,yaw)
+    else model.style.transform = `rotateX(${pitch}deg) rotateY(${yaw}deg)`
     if (element.closest('.board-unit')) drawWires()
   }
-  const reset = () => { pitch = 23; yaw = -24; render() }
+  function animateRotation() {
+    if (rotationFrame) return
+    rotationFrame = requestAnimationFrame(() => {
+      rotationFrame = 0
+      const pitchDelta = targetPitch-pitch
+      const yawDelta = targetYaw-yaw
+      pitch += pitchDelta*.32
+      yaw += yawDelta*.32
+      if (Math.abs(pitchDelta)<.1) pitch = targetPitch
+      if (Math.abs(yawDelta)<.1) yaw = targetYaw
+      if (pitch !== targetPitch || yaw !== targetYaw) settleFrames = 8
+      else if (settleFrames > 0) settleFrames--
+      render()
+      if (pitch !== targetPitch || yaw !== targetYaw || settleFrames > 0) animateRotation()
+    })
+  }
+  const reset = () => {
+    pitch = 20
+    yaw = -8
+    targetPitch = pitch
+    targetYaw = yaw
+    sceneModel?.setRotation(pitch,yaw)
+    render()
+  }
   reset()
+  element.addEventListener('wheel',event => {
+    if (!sceneModel) return
+    event.preventDefault()
+    sceneModel.zoomBy(event.deltaY)
+  },{passive:false})
   element.addEventListener('pointerdown',event => {
     if (event.button !== 0 || drag || event.target.closest('button')) return
     if (event.shiftKey && element.closest('.board-unit')) return
-    drag = {id:event.pointerId,x:event.clientX,y:event.clientY,pitch,yaw}
+    drag = {id:event.pointerId,x:event.clientX,y:event.clientY}
     element.setPointerCapture(event.pointerId)
     element.classList.add('rotating')
   })
   element.addEventListener('pointermove',event => {
     if (drag?.id !== event.pointerId) return
-    pitch = (drag.pitch - (event.clientY-drag.y)*.7)%360
-    yaw = (drag.yaw + (event.clientX-drag.x)*.7)%360
-    render()
+    targetPitch -= (event.clientY-drag.y)*.45
+    targetYaw += (event.clientX-drag.x)*.45
+    drag.x = event.clientX
+    drag.y = event.clientY
+    animateRotation()
   })
   element.addEventListener('lostpointercapture',() => {
     drag = null
@@ -581,9 +634,15 @@ function createModel(item) {
     const offset = angles[event.key]
     if (!offset) return
     event.preventDefault()
-    pitch = (pitch+offset[0])%360
-    yaw = (yaw+offset[1])%360
-    render()
+    targetPitch += offset[0]
+    targetYaw += offset[1]
+    animateRotation()
   })
-  return {element,reset}
+  return {
+    element,
+    reset,
+    dispose: () => sceneModel?.dispose(),
+    projectPoint: point => sceneModel?.projectPoint(point),
+    setOnUpdate: callback => sceneModel?.setOnUpdate(callback),
+  }
 }
