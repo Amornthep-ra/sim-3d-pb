@@ -234,6 +234,7 @@ void loop() {
   digitalWrite(${board.blink}, LOW);
   delay(500);
 }`
+    $('code').dispatchEvent(new Event('input'))
     $('console').textContent = 'ต่อ LED ผ่านตัวต้านทานเข้ากับ ' + board.prefix + board.blink + ' และ GND แล้วกด Run'
   }
   $('lab-board').textContent = board.title
@@ -254,6 +255,7 @@ $('view-toggle').onclick = event => {
   const tilted = world.classList.toggle('tilted')
   event.currentTarget.textContent = tilted ? 'มุมมอง 3D' : 'มุมมองด้านบน'
   event.currentTarget.setAttribute('aria-pressed',tilted)
+  drawWires()
 }
 $('wire-toggle').onclick = () => {
   if ($('wire-toggle').getAttribute('aria-pressed') === 'true') {
@@ -275,6 +277,47 @@ for (const [type,part] of Object.entries(components)) {
   }
   $('part-buttons').append(button)
 }
+// Coordinates follow the header pitch used by drawBoard, with USB on the left.
+function boardSockets(board) {
+  const {h} = boardDimensions(board)
+  const row = (x,y,pins) => pins.split(' ').map((name,i) => ({name,x:x+7*i,y}))
+  if (board.prefix === 'D') return [
+    ...row(67,14,'SCL SDA AREF GND D13 D12 D11 D10 D9 D8'),
+    ...row(145,14,'D7 D6 D5 D4 D3 D2 D1 D0'),
+    ...row(79,118,'NC IOREF RESET 3V3 5V GND GND VIN'),
+    ...row(153,118,'A0 A1 A2 A3 A4 A5')
+  ]
+  if (board.prefix === 'GPIO') return [
+    ...row(45,12,'5V GPIO11 GPIO10 GPIO9 GPIO13 GND GPIO12 GPIO14 GPIO27 GPIO26 GPIO25 GPIO33 GPIO32 GPIO35 GPIO34 GPIO39 GPIO36 EN 3V3'),
+    ...row(45,h-11,'GPIO6 GPIO7 GPIO8 GPIO15 GPIO2 GPIO0 GPIO4 GPIO16 GPIO17 GPIO5 GPIO18 GPIO19 GND GPIO21 GPIO3 GPIO1 GPIO22 GPIO23 GND')
+  ]
+  return [
+    ...row(45,12,'VBUS VSYS GND 3V3_EN 3V3 ADC_VREF GP28 AGND GP27 GP26 RUN GP22 GND GP21 GP20 GP19 GP18 GND GP17 GP16'),
+    ...row(45,h-11,'GP0 GP1 GND GP2 GP3 GP4 GP5 GND GP6 GP7 GP8 GP9 GND GP10 GP11 GP12 GP13 GND GP14 GP15'),
+    ...row(218,h/2-7,'SWCLK'), ...row(218,h/2,'GND'), ...row(218,h/2+7,'SWDIO')
+  ]
+}
+
+function attachBoardPins(unit,board) {
+  const {w,h} = boardDimensions(board)
+  const model = unit.visual.querySelector('.model-object')
+  for (const {name,x,y} of boardSockets(board)) {
+    const pin = document.createElement('button')
+    pin.className = 'pin board-pin'
+    pin.dataset.name = name
+    pin.type = 'button'
+    pin.textContent = name
+    pin.setAttribute('aria-label', board.title + ' ' + name)
+    pin.title = name + ' · ' + board.pins[name]
+    pin.style.transform = `translate3d(${x-w/2}px,${y-h/2}px,${board.prefix === 'D' ? 11 : 3}px) translate(-50%,-50%)`
+    const socket = {unit,name,element:pin}
+    unit.pins[name] ??= socket
+    unit.sockets.push(socket)
+    pin.onclick = () => connect(socket)
+    model.append(pin)
+  }
+}
+
 function addUnit(type) {
   const board = boards[openedBoard]
   const element = document.createElement('div')
@@ -282,7 +325,7 @@ function addUnit(type) {
   const unit = {type,element,id:nextUnit++,pins:{},closed:false}
   units.push(unit)
   const isBoard = type === 'board'
-  element.style.left = (isBoard ? 18 : 205 + ((unit.id - 1) % 2) * 80) + 'px'
+  element.style.left = isBoard ? 'calc(50% - 155px)' : (105 + ((unit.id - 1) % 2) * 110) + 'px'
   element.style.top = (isBoard ? 104 : 34 + (Math.floor((unit.id - 1)/2) % 5) * 67) + 'px'
   const model = createModel(isBoard ? board : type)
   unit.visual = model.element
@@ -292,7 +335,7 @@ function addUnit(type) {
   const caption = document.createElement('div')
   caption.className = 'unit-caption'
   caption.textContent = isBoard ? board.title : components[type].label
-  element.append(caption)
+  if (!isBoard) element.append(caption)
   if (type === 'switch') {
     const toggle = document.createElement('button')
     toggle.className = 'switch-control'
@@ -307,20 +350,26 @@ function addUnit(type) {
     }
     element.append(toggle)
   }
-  const pinRow = document.createElement('div')
-  pinRow.className = 'pins'
-  for (const name of isBoard ? Object.keys(board.pins) : components[type].pins) {
-    const pin = document.createElement('button')
-    pin.className = 'pin'
-    pin.textContent = name
-    pin.title = isBoard ? board.pins[name] : name
-    pin.setAttribute('aria-label', caption.textContent + ' ' + name)
-    const connectionPoint = {unit,name,element:pin}
-    unit.pins[name] = connectionPoint
-    pin.onclick = () => connect(connectionPoint)
-    pinRow.append(pin)
+  if (isBoard) {
+    element.classList.add('board-unit')
+    unit.sockets = []
+    attachBoardPins(unit,board)
+  } else {
+    const pinRow = document.createElement('div')
+    pinRow.className = 'pins'
+    for (const name of components[type].pins) {
+      const pin = document.createElement('button')
+      pin.className = 'pin'
+      pin.textContent = name
+      pin.title = name
+      pin.setAttribute('aria-label', caption.textContent + ' ' + name)
+      const connectionPoint = {unit,name,element:pin}
+      unit.pins[name] = connectionPoint
+      pin.onclick = () => connect(connectionPoint)
+      pinRow.append(pin)
+    }
+    element.append(pinRow)
   }
-  element.append(pinRow)
   world.append(element)
   if (!isBoard) selectUnit(unit)
   enableDrag(unit)
@@ -329,14 +378,14 @@ function addUnit(type) {
 function enableDrag(unit) {
   const element = unit.element
   element.onpointerdown = e => {
-    if (e.button !== 0 || e.target.closest('button, .model-control')) return
+    if (e.button !== 0 || e.target.closest('button')) return
+    if (e.target.closest('.model-control') && !(unit.type === 'board' && e.shiftKey)) return
     selectUnit(unit)
     element.setPointerCapture(e.pointerId)
     const start = {x:e.clientX,y:e.clientY,left:element.offsetLeft,top:element.offsetTop}
     element.onpointermove = move => {
-      const scaleY = world.classList.contains('tilted') ? .9 : 1
       element.style.left = Math.max(0,Math.min(world.clientWidth-element.offsetWidth,start.left+move.clientX-start.x)) + 'px'
-      element.style.top = Math.max(0,Math.min(world.clientHeight-element.offsetHeight,start.top+(move.clientY-start.y)/scaleY)) + 'px'
+      element.style.top = Math.max(0,Math.min(world.clientHeight-element.offsetHeight,start.top+move.clientY-start.y)) + 'px'
       drawWires()
     }
     element.onlostpointercapture = () => { element.onpointermove = null }
@@ -371,7 +420,7 @@ function cancelPin() {
   pendingPin?.element.classList.remove('active')
   pendingPin = null
   $('wire-toggle').setAttribute('aria-pressed','false')
-  $('circuit-tip').textContent = 'ลากตัวโมเดลเพื่อหมุน · ลากป้ายชื่อเพื่อย้าย · คลิกพินสองจุดเพื่อต่อสาย'
+  $('circuit-tip').textContent = 'ลากบอร์ดเพื่อหมุน · กด Shift ค้างแล้วลากเพื่อย้ายบอร์ด · คลิกพินสองจุดเพื่อต่อสาย'
 }
 function connect(pin) {
   if (!pendingPin) {
@@ -389,12 +438,9 @@ function connect(pin) {
   renderSignals()
 }
 function pinCenter(pin) {
-  let x = pin.element.offsetWidth/2, y = pin.element.offsetHeight/2
-  for (let item = pin.element;item && item !== world;item=item.offsetParent) {
-    x += item.offsetLeft + (item === pin.element ? 0 : item.clientLeft)
-    y += item.offsetTop + (item === pin.element ? 0 : item.clientTop)
-  }
-  return [x,y]
+  const rect = pin.element.getBoundingClientRect()
+  const origin = $('wires').getBoundingClientRect()
+  return [rect.left + rect.width/2 - origin.left, rect.top + rect.height/2 - origin.top]
 }
 function drawWires() {
   const svg = $('wires')
@@ -409,7 +455,15 @@ function drawWires() {
     path.setAttribute('fill','none')
     path.setAttribute('stroke-width',index === selectedWire ? '5' : '3')
     path.dataset.index = index
-    path.onclick = () => {
+    path.onclick = event => {
+      // A wire ends at the socket center. Keep occupied sockets available
+      // for a second lead while allowing selection along the wire body.
+      const socket = document.elementsFromPoint(event.clientX,event.clientY)
+        .find(element => element.matches('.pin'))
+      if (socket) {
+        socket.click()
+        return
+      }
       clearSelection()
       selectedWire = index
       $('remove').disabled = false
@@ -421,13 +475,17 @@ function drawWires() {
 window.addEventListener('resize',drawWires)
 
 function signalNetwork() {
-  const edges = [...connections]
+  const board = units[0]
+  const direct = [...connections]
+  for (const pin of board.sockets) {
+    if (pin !== board.pins[pin.name]) direct.push([pin,board.pins[pin.name]])
+  }
+  const edges = [...direct]
   for (const unit of units) {
     if (unit.type === 'resistor' || (unit.type === 'switch' && unit.closed)) {
       edges.push([unit.pins['1'],unit.pins['2']])
     }
   }
-  const board = units[0]
   const drives = new Map()
   for (const [name,pin] of Object.entries(board.pins)) {
     if (['GND','AGND'].includes(name)) drives.set(pin,0)
@@ -439,7 +497,7 @@ function signalNetwork() {
     const seen = new Set([pin])
     const queue = [pin]
     for (const current of queue) {
-      for (const [a,b] of omitResistors ? connections : edges) {
+      for (const [a,b] of omitResistors ? direct : edges) {
         const next = current === a ? b : current === b ? a : null
         if (next && !seen.has(next)) {
           seen.add(next)
@@ -736,11 +794,13 @@ function createModel(item) {
   let drag = null
   function render() {
     model.style.transform = `rotateX(${pitch}deg) rotateY(${yaw}deg)`
+    if (element.closest('.board-unit')) drawWires()
   }
   const reset = () => { pitch = 23; yaw = -24; render() }
   reset()
   element.addEventListener('pointerdown',event => {
-    if (event.button !== 0 || drag) return
+    if (event.button !== 0 || drag || event.target.closest('button')) return
+    if (event.shiftKey && element.closest('.board-unit')) return
     drag = {id:event.pointerId,x:event.clientX,y:event.clientY,pitch,yaw}
     element.setPointerCapture(event.pointerId)
     element.classList.add('rotating')

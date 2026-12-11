@@ -6,7 +6,10 @@
 <meta name="theme-color" content="#0f172a">
 <title>Circuit By Prince Bot</title>
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="board.css">
+<link rel="stylesheet" href="editor.css">
 <script type="module" src="./app.js"></script>
+<script type="module" src="./editor.js"></script>
 </head>
 <body>
 <header class="top">
@@ -34,9 +37,12 @@
     <section class="viewport" aria-label="พื้นที่ต่อวงจร">
       <div class="view-toolbar"><details class="part-menu"><summary class="outline">+ เพิ่มอุปกรณ์</summary><div id="part-buttons"></div></details><button id="view-toggle" class="outline" aria-pressed="true">มุมมอง 3D</button><button id="wire-toggle" class="outline" aria-pressed="false">สายไฟ</button><button id="remove" class="outline" disabled>ลบที่เลือก</button></div>
       <div class="world-wrap"><div id="world" class="world tilted"><svg id="wires" aria-hidden="true"></svg></div></div>
-      <div id="circuit-tip" role="status">ลากตัวโมเดลเพื่อหมุน · ลากป้ายชื่อเพื่อย้าย · คลิกพินสองจุดเพื่อต่อสาย</div>
+      <div id="circuit-tip" role="status">ลากบอร์ดเพื่อหมุน · กด Shift ค้างแล้วลากเพื่อย้ายบอร์ด · คลิกพินสองจุดเพื่อต่อสาย</div>
     </section>
-    <section class="editor"><div class="eyebrow">CODE EDITOR</div><h2>เขียนโค้ด</h2><label for="code">Arduino-style sketch</label><textarea id="code" maxlength="20000" spellcheck="false"></textarea><h3>ผลการจำลอง</h3><pre id="console" aria-live="polite">กด Run เพื่อเริ่มจำลอง</pre></section>
+    <section class="editor"><div class="eyebrow">CODE EDITOR</div><h2>เขียนโค้ด</h2><label for="code">Arduino-style sketch</label><div class="sketch-editor">
+      <pre id="sketch-colors" aria-hidden="true"></pre>
+      <textarea id="code" maxlength="20000" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+    </div><h3>ผลการจำลอง</h3><pre id="console" aria-live="polite">กด Run เพื่อเริ่มจำลอง</pre></section>
   </div>
 </main>
 <footer><span><b>⌁</b> Circuit By Prince Bot</span><span>3D IoT Circuit Simulator</span></footer>
