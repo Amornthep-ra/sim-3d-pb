@@ -36,10 +36,10 @@ function mount(c,x,y) {
     circle(c,x+4.9*Math.cos(a),y+4.9*Math.sin(a),.52,'#8b9384')
   }
 }
-function carrier(c,rear=false) {
+function carrier(c) {
   const coat=c.createLinearGradient(0,0,width,height)
-  coat.addColorStop(0,rear?'#186445':'#26804e')
-  coat.addColorStop(.55,rear?'#0b5138':'#086538')
+  coat.addColorStop(0,'#26804e')
+  coat.addColorStop(.55,'#086538')
   coat.addColorStop(1,'#064328')
   rect(c,0,0,width,height,coat)
   for(let i=0;i<31;i++){
@@ -49,12 +49,6 @@ function carrier(c,rear=false) {
     circle(c,x,y,.85,'#c4ad72')
   }
   for(const [x,y] of [[8,8],[242,8],[8,172],[242,172]]) mount(c,x,y)
-  if(rear){
-    text(c,'NKP_ONE',85,87,10)
-    text(c,'PrinceBot',94,97,5)
-    for(let i=0;i<15;i++)for(const x of [width-62,width-122])circle(c,x,60+i*5.4,1.2,'#b9b9a9')
-    return
-  }
   text(c,'KNOB 36',1,29,3.3)
   text(c,'SCL   SDA',53,6,3.5)
   text(c,'NKP_ONE',58,21,6)
@@ -72,21 +66,26 @@ function carrier(c,rear=false) {
 }
 function socket(x,y){
   part(x-5.7,y-7,11.4,14,5,'#e2dfc9','#989e8d',(c,w,h)=>{
-    rect(c,1.4,1.5,w-2.8,h-3,'#8f9784')
-    rect(c,2.4,2.3,w-4.8,h-4.6,'#ced0bd')
-    for(const cy of [3.4,7,10.6])rect(c,w/2-1,cy-.5,2,1.1,'#737966')
+    rect(c,.7,.8,w-1.4,h-1.6,'#767e70')
+    rect(c,1.5,1.5,w-3,h-3,'#d7d9c8')
+    rect(c,2.3,2.3,w-4.6,h-4.6,'#aeb4a3')
+    for(const cy of [3.4,7,10.6]){
+      rect(c,w/2-1.25,cy-.8,2.5,1.6,'#5d655b')
+      rect(c,w/2-.65,cy-.45,1.3,.9,'#292f2c')
+    }
   })
 }
 for(const y of [44,68,92,116]) for(const x of [13,43])socket(x,y)
 socket(43,144)
 socket(61,11)
 socket(77,11)
-part(21,1,28,23,4,'#b1b1a2','#6d756e')
+part(21,1,28,23,4,'linear-gradient(145deg,#d0d0c0,#848a7e 65%,#686e65)','#626a62')
 part(26,0,18,18,11,'#272a28','#111513',(c)=>{
   for(let a=0;a<14;a++){
     const r=a*Math.PI/7
-    trace(c,[[9+7*Math.cos(r),9+7*Math.sin(r)],[9+8.5*Math.cos(r),9+8.5*Math.sin(r)]],'#66685b')
+    trace(c,[[9+7*Math.cos(r),9+7*Math.sin(r)],[9+8.5*Math.cos(r),9+8.5*Math.sin(r)]],'#777b72')
   }
+  circle(c,9,9,6.4,'#222725')
   trace(c,[[9,9],[5,3]],'#d0cbb4')
 },6,'round')
 
@@ -121,50 +120,83 @@ part(105,138,7,8,2,'#9daba6','#6a716e',(c)=>circle(c,3.5,4,2.6,'#282c30'),8)
 part(82,151,20,21,6,'#c1c9c9','#747f81',(c)=>rect(c,3,17,14,3,'#353d41'),8)
 
 // Display glass and carrier, motor driver, servo header and screw terminals.
-part(139,-1,71,73,2,'#184665','#11364d',(c,w,h)=>{
+part(139,-1,71,73,3,'linear-gradient(145deg,#21638a,#123f60 56%,#0b304b)','#092c42',(c,w,h)=>{
   for(const [x,y] of [[4,4],[w-4,4],[4,h-4],[w-4,h-4]])circle(c,x,y,2.4,'#c7baa0')
   for(let i=0;i<4;i++)circle(c,25+i*7,5,1.3,'#bcc6c6')
-  text(c,'GND VDD SCK SDA',18,11,3)
+  text(c,'GND VCC SCL SDA',17,11,3)
 },4)
-part(140,13,69,44,3,'#0d171f','#222a30',(c,w,h)=>{
+part(140,13,69,44,4,'linear-gradient(145deg,#242a4a,#151d37 48%,#10182d 78%,#273352)','#0b1725',(c,w,h)=>{
   const glass=c.createLinearGradient(0,0,w,h)
-  glass.addColorStop(0,'#202e36')
-  glass.addColorStop(.32,'#111b25')
-  glass.addColorStop(1,'#071018')
+  glass.addColorStop(0,'#273354')
+  glass.addColorStop(.32,'#18233b')
+  glass.addColorStop(.7,'#111a30')
+  glass.addColorStop(1,'#080f20')
   rect(c,2,2,w-4,h-4,glass)
+  c.strokeStyle='#89b9c433'
+  c.lineWidth=1
+  c.beginPath()
+  c.moveTo(5,5)
+  c.lineTo(w-7,5)
+  c.stroke()
 },6)
-part(151,58,25,12,1,'#8c622e','#765327',undefined,6)
-part(143,76,49,58,3,'#a23837','#632323',(c,w,h)=>{
+part(151,58,25,12,2,'linear-gradient(180deg,#bd8d45,#74502b)','#583f25',undefined,6)
+part(143,76,49,58,4,'linear-gradient(145deg,#1d3940,#12272f 58%,#0b1b22)','#08171d',(c,w,h)=>{
+  trace(c,[[4,8],[15,8],[18,13],[37,13],[42,8]],'#638d7b')
+  trace(c,[[7,46],[14,46],[19,40],[36,40],[43,48]],'#638d7b')
   for(let i=0;i<8;i++)for(const x of [3,w-3])circle(c,x,4+i*6.7,1.6,'#d0c5aa')
-  for(let i=0;i<8;i++)for(const x of [15,31])rect(c,x,16+i*2,3,1,'#c7c6ad')
-  rect(c,18,14,13,21,'#25292a')
-  text(c,'DRIVER',17,45,3)
+  rect(c,5,15,12,17,'#171c21')
+  rect(c,6,16,10,14,'#252c31')
+  rect(c,32,15,12,17,'#171c21')
+  rect(c,33,16,10,14,'#252c31')
+  rect(c,19,17,11,17,'#080e12')
+  rect(c,20,18,9,15,'#252c2e')
+  for(const [x,y] of [[9,8],[36,8],[9,39],[37,39]]){
+    rect(c,x,y,5,5,'#d9a64c')
+    rect(c,x+1,y+1,3,3,'#f3d37e')
+  }
+  for(let i=0;i<7;i++){
+    rect(c,20+i*1.5,37,1,.8,'#d8cba8')
+    rect(c,20+i*1.5,13,1,.8,'#d8cba8')
+  }
+  text(c,'MOTOR',15,49,3,'#d7dfd1')
 },4)
 for(let col=0;col<3;col++)for(let row=0;row<4;row++){
   const x=228+col*7,y=29+row*7
   part(x-3,y-3,6,6,3,['#dda62c','#bf463d','#222931'][col],'#38392d')
   part(x-.9,y-.9,1.8,1.8,4,'#d9c080','#95815a',undefined,5)
 }
-part(215,83,28,28,7,'#191c20','#121418',(c,w)=>circle(c,w/2,w/2,11,'#303338'),2,'round')
+part(214,82,30,30,7,'linear-gradient(145deg,#272b2c,#111517)','#0a0e10',(c,w,h)=>{
+  circle(c,w/2,h/2,12,'#111517')
+  circle(c,w/2,h/2,10.5,'#8f2427')
+},2,'round')
+part(218,86,22,22,13,'linear-gradient(145deg,#ff6961 0%,#ed302d 48%,#b81720 100%)','#8c1119',(c,w,h)=>{
+  const sheen=c.createLinearGradient(1,1,w-2,h-2)
+  sheen.addColorStop(0,'#ffffff42')
+  sheen.addColorStop(.38,'#ffffff0a')
+  sheen.addColorStop(1,'#56080e35')
+  circle(c,w/2,h/2,w*.43,sheen)
+},7,'round')
 part(230,129,13,26,6,'#a6a9a5','#626965',(c)=>rect(c,3,3,7,14,'#25292a'))
 for(let i=0;i<6;i++){
   part(136.5+i*13,149,13,18,8,'#86bc87','#4a7855',(c)=>{
     circle(c,6.5,9,4.4,'#375948')
-    circle(c,6.5,9,3.8,'#bbcac0')
+    circle(c,6.5,9,3.8,'#d4d7c8')
+    circle(c,6.5,9,2.8,'#9aa499')
     trace(c,[[4,11],[9,7]],'#555e5b')
   })
 }
+part(129,130,13,13,11,'linear-gradient(145deg,#656a68,#2a3030 55%,#191e20)','#171c1e',(c,w,h)=>{
+  circle(c,w/2,h/2,4.5,'#a6aaa1')
+  circle(c,w/2,h/2,3.3,'#d0d1c6')
+  text(c,'220',3,8,2.6,'#303738')
+},4,'round')
+part(198,130,13,13,11,'linear-gradient(145deg,#594253,#2d2231 60%,#1d1921)','#19151c',(c,w,h)=>{
+  circle(c,w/2,h/2,4.3,'#b5b6aa')
+  circle(c,w/2,h/2,3.1,'#e0dfd1')
+  text(c,'25V',3,8,2.5,'#424347')
+},4,'round')
 part(27,164,6,6,2,'#b62d31','#70232b',undefined,2,'round')
 
-function texture(w,h,draw) {
-  const canvas=document.createElement('canvas')
-  canvas.width=Math.ceil(w*3)
-  canvas.height=Math.ceil(h*3)
-  const c=canvas.getContext('2d')
-  c.scale(canvas.width/w,canvas.height/h)
-  draw(c,w,h)
-  return canvas
-}
 function renderPart(c,p) {
   c.save()
   if(p.shape==='round'){
@@ -193,25 +225,5 @@ export function drawNkp(canvas,flat=false) {
     c.translate(p.x,p.y)
     renderPart(c,p)
     c.restore()
-  }
-}
-export function buildNkp(model,board,{cuboid,face}) {
-  const front=cuboid(model,{w:width,h:height,d:4,paint:'#11633c',edge:'#787545',rear:texture(width,height,c=>carrier(c,true))})
-  front.append(texture(width,height,c=>carrier(c)))
-  for(const p of parts){
-    const x=p.x+p.w/2-width/2,y=p.y+p.h/2-height/2
-    let surface
-    if(p.shape==='round'){
-      const sides=16,r=p.w/2
-      for(let i=0;i<sides;i++){
-        face(model,2*r*Math.tan(Math.PI/sides)+.25,p.d,
-          `translate3d(${x}px,${y}px,${p.base+p.d/2}px) rotateZ(${i*360/sides}deg) translateY(${-r}px) rotateX(90deg) translate(-50%,-50%)`,p.edge)
-      }
-      surface=face(model,p.w,p.h,`translate3d(${x}px,${y}px,${p.base+p.d}px) translate(-50%,-50%)`,p.top)
-      surface.style.borderRadius='50%'
-    }else{
-      surface=cuboid(model,{x,y,z:p.base+p.d/2,w:p.w,h:p.h,d:p.d,paint:p.top,edge:p.edge})
-    }
-    if(p.detail)surface.append(texture(p.w,p.h,c=>renderPart(c,p)))
   }
 }

@@ -37,7 +37,7 @@
     <section class="viewport" aria-label="พื้นที่ต่อวงจร">
       <div class="view-toolbar"><details class="part-menu"><summary class="outline">+ เพิ่มอุปกรณ์</summary><div id="part-buttons"></div></details><button id="view-toggle" class="outline" aria-pressed="true">มุมมอง 3D</button><button id="wire-toggle" class="outline" aria-pressed="false">สายไฟ</button><button id="remove" class="outline" disabled>ลบที่เลือก</button></div>
       <div class="world-wrap"><div id="world" class="world tilted"><svg id="wires" aria-hidden="true"></svg></div></div>
-      <div id="circuit-tip" role="status">ลากบอร์ดเพื่อหมุน · กด Shift ค้างแล้วลากเพื่อย้ายบอร์ด · คลิกพินสองจุดเพื่อต่อสาย</div>
+      <div id="circuit-tip" role="status">ลากบอร์ดเพื่อหมุน · ล้อเมาส์เพื่อซูม · กด Shift ค้างแล้วลากเพื่อย้ายบอร์ด · คลิกพินสองจุดเพื่อต่อสาย</div>
     </section>
     <section class="editor"><div class="eyebrow">CODE EDITOR</div><h2>เขียนโค้ด</h2><label for="code">Arduino-style sketch</label><div class="sketch-editor">
       <pre id="sketch-colors" aria-hidden="true"></pre>
@@ -54,9 +54,14 @@
   </header>
   <div class="board-inspect">
     <section class="board-view" aria-label="ดูบอร์ดสามมิติ">
-      <div class="view-title"><span>มุมมอง 3D</span><button class="outline" id="reset-board">คืนมุมมอง</button></div>
+      <div class="view-title">
+        <span>มุมมอง 3D</span>
+        <div class="view-actions">
+          <button class="outline" id="reset-board">คืนมุมมอง</button>
+        </div>
+      </div>
       <div id="board-model"></div>
-      <p>ลากเพื่อหมุน 360° หรือใช้ปุ่มลูกศรบนแป้นพิมพ์</p>
+      <p>ลากหรือใช้ปุ่มลูกศรเพื่อหมุน · เลื่อนล้อเมาส์เพื่อซูม</p>
     </section>
     <aside class="pin-panel" aria-labelledby="pins-heading">
       <div class="specs" id="board-specs"></div>
