@@ -1,6 +1,6 @@
 # 3D PrinceBot
 
-A 3D board and component simulator scaffold inspired by Wokwi.
+Circuit By Prince Bot is a browser-based 3D circuit prototype with board inspection, wiring, and a limited Arduino-style simulator.
 
 ## Run locally
 
@@ -9,7 +9,11 @@ npm install
 npm run dev
 ```
 
-## Project structure
+Open the local URL shown by Vite for the circuit prototype. The original React Three Fiber scene is available at `/scaffold.html`.
+
+Run `npm run build` to build both pages.
+
+## React scene structure
 
 - `src/components/BoardPalette.tsx` — available components
 - `src/components/SceneCanvas.tsx` — React Three Fiber scene

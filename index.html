@@ -1,12 +1,66 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>3D PrinceBot</title>
-  </head>
-  <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-  </body>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f172a">
+<title>Circuit By Prince Bot</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="./app.js"></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="./"><span class="logo" aria-hidden="true">⌁</span><span>CIRCUIT<small>BY PRINCE BOT</small></span></a>
+  <span class="nav-label"><i></i> ห้องทดลองวงจร IoT</span>
+  <button id="guide" class="outline" type="button">ⓘ &nbsp; วิธีใช้งาน</button>
+</header>
+<main id="picker">
+  <section class="hero">
+    <div class="circuit-art" aria-hidden="true"></div>
+    <div class="hero-inner">
+      <div class="eyebrow"><span></span> VIRTUAL IOT LAB</div>
+      <h1>เลือกบอร์ด<br>เพื่อ<span>เริ่มทดลอง</span></h1>
+      <p>ต่อวงจร เขียนโค้ด และทดสอบไอเดีย IoT ของคุณในพื้นที่จำลอง 3D</p>
+    </div>
+  </section>
+  <section class="choose" aria-labelledby="board-heading">
+    <div class="section-head"><div><div class="eyebrow">BOARD LIBRARY</div><h2 id="board-heading">บอร์ดที่รองรับ</h2></div><span class="count">3 บอร์ด</span></div>
+    <div class="cards" id="cards"></div>
+  </section>
+</main>
+<main id="lab" hidden>
+  <div class="lab-top"><button class="outline" id="back">‹ เลือกบอร์ด</button><strong id="lab-board"></strong><div class="spacer"></div><span id="run-state" role="status">พร้อมทดลอง</span><button id="run" class="primary">▷ &nbsp; Run</button></div>
+  <div class="lab-columns">
+    <section class="viewport" aria-label="พื้นที่ต่อวงจร">
+      <div class="view-toolbar"><details class="part-menu"><summary class="outline">+ เพิ่มอุปกรณ์</summary><div id="part-buttons"></div></details><button id="view-toggle" class="outline" aria-pressed="true">มุมมอง 3D</button><button id="wire-toggle" class="outline" aria-pressed="false">สายไฟ</button><button id="remove" class="outline" disabled>ลบที่เลือก</button></div>
+      <div class="world-wrap"><div id="world" class="world tilted"><svg id="wires" aria-hidden="true"></svg></div></div>
+      <div id="circuit-tip" role="status">ลากตัวโมเดลเพื่อหมุน · ลากป้ายชื่อเพื่อย้าย · คลิกพินสองจุดเพื่อต่อสาย</div>
+    </section>
+    <section class="editor"><div class="eyebrow">CODE EDITOR</div><h2>เขียนโค้ด</h2><label for="code">Arduino-style sketch</label><textarea id="code" maxlength="20000" spellcheck="false"></textarea><h3>ผลการจำลอง</h3><pre id="console" aria-live="polite">กด Run เพื่อเริ่มจำลอง</pre></section>
+  </div>
+</main>
+<footer><span><b>⌁</b> Circuit By Prince Bot</span><span>3D IoT Circuit Simulator</span></footer>
+<div id="welcome" role="status"><div class="logo">⌁</div><div class="eyebrow">WELCOME TO</div><strong>Circuit By Prince Bot</strong></div>
+<dialog id="board-dialog" aria-labelledby="board-title">
+  <header class="board-dialog-head">
+    <div><div class="eyebrow">BOARD DETAILS</div><h2 id="board-title"></h2><p id="board-about"></p></div>
+    <form method="dialog"><button class="outline" aria-label="ปิดรายละเอียดบอร์ด">✕</button></form>
+  </header>
+  <div class="board-inspect">
+    <section class="board-view" aria-label="ดูบอร์ดสามมิติ">
+      <div class="view-title"><span>มุมมอง 3D</span><button class="outline" id="reset-board">คืนมุมมอง</button></div>
+      <div id="board-model"></div>
+      <p>ลากเพื่อหมุน 360° หรือใช้ปุ่มลูกศรบนแป้นพิมพ์</p>
+    </section>
+    <aside class="pin-panel" aria-labelledby="pins-heading">
+      <div class="specs" id="board-specs"></div>
+      <h3 id="pins-heading">หน้าที่ของพิน</h3>
+      <ul class="pin-list" id="board-pins"></ul>
+      <a id="board-source" target="_blank" rel="noopener noreferrer">เอกสารผู้ผลิต ↗</a>
+    </aside>
+  </div>
+  <div class="board-dialog-foot"><form method="dialog"><button class="outline">กลับไปเลือกบอร์ด</button></form><button class="primary" id="start">เริ่มทดลอง</button></div>
+</dialog>
+<dialog id="help"><h2>วิธีใช้งาน</h2><ol><li>เลือกบอร์ดและดูข้อมูลไฟเลี้ยงกับหน้าที่พิน</li><li>กดเริ่มทดลอง จากนั้นเพิ่มอุปกรณ์และคลิกพินสองจุดเพื่อต่อสาย</li><li>ต่อพินดิจิทัลผ่านตัวต้านทานไปยังขา A ของ LED แล้วต่อขา K ไป GND</li><li>แก้พินในโค้ดให้ตรงกับวงจร แล้วกด Run เพื่อดูผล</li></ol><p>รองรับคำสั่ง pinMode, digitalWrite, digitalRead, delay และ Serial เบื้องต้น</p><form method="dialog"><button class="primary">เข้าใจแล้ว</button></form></dialog>
+</body>
 </html>
