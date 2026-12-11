@@ -1,165 +1,8 @@
+import { nkpBoard, nkpSockets } from './nkp-board.js'
+import { drawNkp, buildNkp } from './nkp-model.js'
+
 const $ = id => document.getElementById(id)
-const numbered = (prefix, numbers, describe) => Object.fromEntries(numbers.map(n => [prefix + n, describe(n)]))
-const range = length => Array.from({length}, (_, n) => n)
-
-const boards = [
-  {
-    title: 'Arduino Uno R3', chip: 'ATmega328P', color: '#087e9d', power: 'VIN 7–12 V', logic: '5 V', blink: 13, prefix: 'D',
-    about: 'บอร์ดเริ่มต้นสำหรับทดลองวงจรดิจิทัล แอนะล็อก และ PWM', source: 'https://docs.arduino.cc/hardware/uno-rev3/',
-    pins: {
-      ...numbered('D', range(14), n => ['ดิจิทัล I/O', ({0:'UART RX',1:'UART TX',10:'SPI SS',11:'SPI MOSI',12:'SPI MISO',13:'SPI SCK · LED บนบอร์ด'})[n], [3,5,6,9,10,11].includes(n) && 'PWM'].filter(Boolean).join(' · ')),
-      ...numbered('A', range(6), n => 'อินพุตแอนะล็อก' + (n === 4 ? ' · I²C SDA' : n === 5 ? ' · I²C SCL' : '')),
-      '5V':'ไฟเลี้ยง 5 V','3V3':'ไฟออก 3.3 V', GND:'กราวด์', VIN:'ไฟเข้าแนะนำ 7–12 V', RESET:'รีเซ็ตเมื่อเป็น LOW', AREF:'แรงดันอ้างอิง ADC', IOREF:'อ้างอิงลอจิก 5 V', SDA:'I²C (ร่วมกับ A4)', SCL:'I²C (ร่วมกับ A5)', NC:'ไม่เชื่อมต่อ'
-    }
-  },
-  {
-    title: 'ESP32 DevKitC V4', chip: 'ESP32-WROOM-32E', color: '#252d35', power: 'USB / 5 V / 3V3', logic: '3.3 V', blink: 23, prefix: 'GPIO',
-    about: 'บอร์ดสำหรับโปรเจกต์ IoT ที่ใช้ Wi-Fi และ Bluetooth', source: 'https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32/esp32-devkitc/user_guide.html',
-    pins: {
-      ...numbered('GPIO',[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,21,22,23,25,26,27,32,33,34,35,36,39],n => {
-        if (n >= 6 && n <= 11) return 'เชื่อมต่อ SPI Flash ของโมดูล ควรหลีกเลี่ยง'
-        const roles = {0:'เลือกโหมดบูต',1:'UART0 TX',2:'พินกำหนดโหมดบูต',3:'UART0 RX',5:'พินกำหนดโหมดบูต',12:'พินกำหนดแรงดัน Flash ตอนบูต',15:'พินกำหนดโหมดบูต',21:'I²C SDA ที่ใช้ทั่วไป',22:'I²C SCL ที่ใช้ทั่วไป',25:'DAC1',26:'DAC2',36:'VP',39:'VN'}
-        return [n >= 34 ? 'อินพุตเท่านั้น' : 'ดิจิทัล I/O', [32,33,34,35,36,39].includes(n) && 'ADC1', [0,2,4,12,13,14,15,25,26,27].includes(n) && 'ADC2', roles[n]].filter(Boolean).join(' · ')
-      }),
-      GND:'กราวด์', '5V':'ไฟเข้า 5 V', '3V3':'ไฟเลี้ยง 3.3 V', EN:'เปิดใช้งานชิป / รีเซ็ตเมื่อเป็น LOW'
-    }
-  },
-  {
-    title: 'Raspberry Pi Pico', chip: 'RP2040', color: '#117b5b', power: 'VSYS 1.8–5.5 V', logic: '3.3 V', blink: 15, prefix: 'GP',
-    about: 'บอร์ด RP2040 สำหรับวงจรขนาดเล็กที่ต้องการ GPIO หลายขา', source: 'https://pip-assets.raspberrypi.com/categories/610-raspberry-pi-pico/documents/RP-008309-DS-1-Pico-R3-A4-Pinout.pdf?disposition=inline',
-    pins: {
-      ...numbered('GP',[...range(23),26,27,28],n => 'ดิจิทัล I/O · PWM' + (n >= 26 ? ' · ADC' + (n - 26) : '')),
-      VBUS:'ไฟ 5 V จาก USB', VSYS:'ไฟเข้าระบบ 1.8–5.5 V', '3V3_EN':'เปิดตัวควบคุมแรงดัน', '3V3':'ไฟออก 3.3 V', GND:'กราวด์', AGND:'กราวด์แอนะล็อก', ADC_VREF:'แรงดันอ้างอิง ADC', RUN:'รีเซ็ตเมื่อเป็น LOW', SWCLK:'สัญญาณนาฬิกาสำหรับดีบัก', SWDIO:'ข้อมูลสำหรับดีบัก'
-    }
-  }
-]
-
-function drawBoard(canvas, board, flat = false) {
-  const c = canvas.getContext('2d')
-  const {w,h} = boardDimensions(board)
-  canvas.width = flat ? w * 2 : 620
-  canvas.height = flat ? h * 2 : 460
-  c.scale(2, 2)
-  const box = (x,y,w,h,color,r=0) => {
-    c.fillStyle = color
-    c.beginPath()
-    c.roundRect(x,y,w,h,r)
-    c.fill()
-  }
-  function metal(x,y,w,h) {
-    const gradient = c.createLinearGradient(x,y,x+w,y+h)
-    gradient.addColorStop(0,'#e6eef1')
-    gradient.addColorStop(.3,'#778491')
-    gradient.addColorStop(.54,'#e5edf1')
-    gradient.addColorStop(1,'#5d6b77')
-    box(x,y+3,w,h,'#263846',3)
-    box(x,y,w,h,gradient,3)
-  }
-  function label(value,x,y,size=7,color='#e0eeed') {
-    c.font = '700 ' + size + 'px monospace'
-    c.fillStyle = color
-    c.fillText(value,x,y)
-  }
-  function chip(x,y,w,h,pins) {
-    for (let i=0;i<pins;i++) {
-      box(x+3+i*(w-6)/pins,y-4,2.4,h+8,'#baad8c',.5)
-    }
-    box(x,y+2,w,h,'#040909',3)
-    box(x,y,w,h,'#242b30',2)
-    box(x+3,y+3,3,3,'#555e62',2)
-  }
-  function headers(x,y,count,holes) {
-    if (holes) box(x-3,y-3,count*7+4,13,'#14191d',2)
-    for (let i=0;i<count;i++) {
-      box(x+i*7,y,5.5,6,'#d8bb77',holes?1:3)
-      box(x+1+i*7,y+1,3.5,4,'#13191b',1.5)
-    }
-  }
-  const uno = board.prefix === 'D'
-  const pico = board.prefix === 'GP'
-  if (!flat) {
-    c.translate(155,114)
-    c.rotate(-.29)
-    c.transform(1,0,-.22,.88,0,0)
-    c.translate(-w/2,-h/2)
-  }
-  box(0,6,w,h,uno?'#064861':pico?'#094736':'#11151b',9)
-  box(0,1,w,h,board.color,9)
-  const sheen = c.createLinearGradient(0,0,w,h)
-  sheen.addColorStop(0,'#8ce6ff30')
-  sheen.addColorStop(.48,'#00000000')
-  sheen.addColorStop(1,'#00000045')
-  box(0,1,w,h,sheen,9)
-  for (let i=0;i<19;i++) {
-    const x=14+i*11, y=23+(i*17)%(h-42)
-    c.strokeStyle = i%3 ? '#91dfc549' : '#aaeef05b'
-    c.lineWidth = .65
-    c.beginPath()
-    c.moveTo(x, y)
-    c.lineTo(x+9,y)
-    c.lineTo(x+15,y+6)
-    c.lineTo(Math.min(w-9,x+31),y+6)
-    c.stroke()
-    if (i%2) box(x-2,y-2,3,3,'#b4bc8d',2)
-  }
-  for (const [x,y] of [[8,8],[w-16,8],[8,h-15],[w-16,h-15]]) {
-    box(x,y,8,8,'#d9bd77',6)
-    box(x+1,y+1,6,6,'#101b26',5)
-  }
-  if (uno) {
-    headers(64,11,10,true)
-    headers(142,11,8,true)
-    headers(76,115,8,true)
-    headers(150,115,6,true)
-    metal(-10,30,44,34)
-    box(-11,32,10,30,'#5b6671',2)
-    box(-10,36,7,21,'#161c1d',2)
-    box(-7,90,33,27,'#171e24',3)
-    box(-9,94,10,18,'#080d13',2)
-    chip(109,79,65,22,13)
-    chip(42,38,18,18,4)
-    metal(72,80,15,7)
-    metal(43,78,12,14)
-    metal(60,78,12,14)
-    label('∞',80,65,23)
-    label('ARDUINO',106,57,11)
-    label('UNO',108,68,10)
-    label('DIGITAL   PWM ~',82,28)
-    label('POWER       ANALOG IN',75,109)
-    box(184,57,5,3,'#baff8f',1)
-  } else {
-    headers(42,9,pico?20:19,!pico)
-    headers(42,h-14,pico?20:19,!pico)
-    metal(-9,h/2-11,28,22)
-    box(-9,h/2-7,5,14,'#29333b',1)
-    chip(55,h/2-9,20,19,5)
-    if (pico) {
-      chip(112,25,29,28,8)
-      label('RP2040',115,42,5)
-      label('Raspberry Pi',146,35,7)
-      label('Pico',146,48,10)
-      metal(40,25,13,13)
-      box(42,27,9,9,'#e6d9b9',3)
-      box(28,58,4,3,'#aeec90',1)
-    } else {
-      box(139,17,83,61,'#122128',3)
-      metal(137,18,60,59)
-      label('ESPRESSIF',143,33,8,'#34434d')
-      label('ESP32-WROOM',141,49,7,'#34434d')
-      label('CE   Wi-Fi',146,65,8,'#34434d')
-      c.strokeStyle='#bb9b60'
-      c.lineWidth=1.2
-      c.beginPath()
-      c.moveTo(201,67)
-      for(let i=0;i<5;i++){ c.lineTo(201+i*4,26); c.lineTo(203+i*4,26); c.lineTo(203+i*4,67) }
-      c.stroke()
-      metal(23,22,10,8)
-      metal(23,65,10,8)
-      box(38,57,4,3,'#ff8c75',1)
-    }
-  }
-}
-
+const boards = [nkpBoard]
 let activeBoard = 0
 let openedBoard = -1
 const cards = boards.map((board, index) => {
@@ -167,7 +10,7 @@ const cards = boards.map((board, index) => {
   button.className = 'card'
   button.type = 'button'
   button.innerHTML = `<span class="board-art"><span class="card-check" aria-hidden="true">✓</span><canvas aria-hidden="true"></canvas></span><span class="card-caption"><strong>${board.title}</strong><small>${board.chip}</small></span>`
-  drawBoard(button.querySelector('canvas'),board)
+  drawNkp(button.querySelector('canvas'))
   button.onclick = () => selectBoard(index)
   $('cards').append(button)
   return button
@@ -234,6 +77,7 @@ void loop() {
   digitalWrite(${board.blink}, LOW);
   delay(500);
 }`
+    $('code').dispatchEvent(new Event('input'))
     $('console').textContent = 'ต่อ LED ผ่านตัวต้านทานเข้ากับ ' + board.prefix + board.blink + ' และ GND แล้วกด Run'
   }
   $('lab-board').textContent = board.title
@@ -254,6 +98,7 @@ $('view-toggle').onclick = event => {
   const tilted = world.classList.toggle('tilted')
   event.currentTarget.textContent = tilted ? 'มุมมอง 3D' : 'มุมมองด้านบน'
   event.currentTarget.setAttribute('aria-pressed',tilted)
+  drawWires()
 }
 $('wire-toggle').onclick = () => {
   if ($('wire-toggle').getAttribute('aria-pressed') === 'true') {
@@ -275,6 +120,26 @@ for (const [type,part] of Object.entries(components)) {
   }
   $('part-buttons').append(button)
 }
+function attachBoardPins(unit,board) {
+  const {w,h} = nkpBoardSize
+  const model = unit.visual.querySelector('.model-object')
+  for (const {name,x,y,z = 8} of nkpSockets()) {
+    const pin = document.createElement('button')
+    pin.className = 'pin board-pin'
+    pin.dataset.name = name
+    pin.type = 'button'
+    pin.textContent = name
+    pin.setAttribute('aria-label', board.title + ' ' + name)
+    pin.title = name + ' · ' + board.pins[name]
+    pin.style.transform = `translate3d(${x-w/2}px,${y-h/2}px,${z}px) translate(-50%,-50%)`
+    const socket = {unit,name,element:pin}
+    unit.pins[name] ??= socket
+    unit.sockets.push(socket)
+    pin.onclick = () => connect(socket)
+    model.append(pin)
+  }
+}
+
 function addUnit(type) {
   const board = boards[openedBoard]
   const element = document.createElement('div')
@@ -282,7 +147,7 @@ function addUnit(type) {
   const unit = {type,element,id:nextUnit++,pins:{},closed:false}
   units.push(unit)
   const isBoard = type === 'board'
-  element.style.left = (isBoard ? 18 : 205 + ((unit.id - 1) % 2) * 80) + 'px'
+  element.style.left = isBoard ? 'calc(50% - 155px)' : (105 + ((unit.id - 1) % 2) * 110) + 'px'
   element.style.top = (isBoard ? 104 : 34 + (Math.floor((unit.id - 1)/2) % 5) * 67) + 'px'
   const model = createModel(isBoard ? board : type)
   unit.visual = model.element
@@ -292,7 +157,7 @@ function addUnit(type) {
   const caption = document.createElement('div')
   caption.className = 'unit-caption'
   caption.textContent = isBoard ? board.title : components[type].label
-  element.append(caption)
+  if (!isBoard) element.append(caption)
   if (type === 'switch') {
     const toggle = document.createElement('button')
     toggle.className = 'switch-control'
@@ -307,20 +172,26 @@ function addUnit(type) {
     }
     element.append(toggle)
   }
-  const pinRow = document.createElement('div')
-  pinRow.className = 'pins'
-  for (const name of isBoard ? Object.keys(board.pins) : components[type].pins) {
-    const pin = document.createElement('button')
-    pin.className = 'pin'
-    pin.textContent = name
-    pin.title = isBoard ? board.pins[name] : name
-    pin.setAttribute('aria-label', caption.textContent + ' ' + name)
-    const connectionPoint = {unit,name,element:pin}
-    unit.pins[name] = connectionPoint
-    pin.onclick = () => connect(connectionPoint)
-    pinRow.append(pin)
+  if (isBoard) {
+    element.classList.add('board-unit')
+    unit.sockets = []
+    attachBoardPins(unit,board)
+  } else {
+    const pinRow = document.createElement('div')
+    pinRow.className = 'pins'
+    for (const name of components[type].pins) {
+      const pin = document.createElement('button')
+      pin.className = 'pin'
+      pin.textContent = name
+      pin.title = name
+      pin.setAttribute('aria-label', caption.textContent + ' ' + name)
+      const connectionPoint = {unit,name,element:pin}
+      unit.pins[name] = connectionPoint
+      pin.onclick = () => connect(connectionPoint)
+      pinRow.append(pin)
+    }
+    element.append(pinRow)
   }
-  element.append(pinRow)
   world.append(element)
   if (!isBoard) selectUnit(unit)
   enableDrag(unit)
@@ -329,14 +200,14 @@ function addUnit(type) {
 function enableDrag(unit) {
   const element = unit.element
   element.onpointerdown = e => {
-    if (e.button !== 0 || e.target.closest('button, .model-control')) return
+    if (e.button !== 0 || e.target.closest('button')) return
+    if (e.target.closest('.model-control') && !(unit.type === 'board' && e.shiftKey)) return
     selectUnit(unit)
     element.setPointerCapture(e.pointerId)
     const start = {x:e.clientX,y:e.clientY,left:element.offsetLeft,top:element.offsetTop}
     element.onpointermove = move => {
-      const scaleY = world.classList.contains('tilted') ? .9 : 1
       element.style.left = Math.max(0,Math.min(world.clientWidth-element.offsetWidth,start.left+move.clientX-start.x)) + 'px'
-      element.style.top = Math.max(0,Math.min(world.clientHeight-element.offsetHeight,start.top+(move.clientY-start.y)/scaleY)) + 'px'
+      element.style.top = Math.max(0,Math.min(world.clientHeight-element.offsetHeight,start.top+move.clientY-start.y)) + 'px'
       drawWires()
     }
     element.onlostpointercapture = () => { element.onpointermove = null }
@@ -371,7 +242,7 @@ function cancelPin() {
   pendingPin?.element.classList.remove('active')
   pendingPin = null
   $('wire-toggle').setAttribute('aria-pressed','false')
-  $('circuit-tip').textContent = 'ลากตัวโมเดลเพื่อหมุน · ลากป้ายชื่อเพื่อย้าย · คลิกพินสองจุดเพื่อต่อสาย'
+  $('circuit-tip').textContent = 'ลากบอร์ดเพื่อหมุน · กด Shift ค้างแล้วลากเพื่อย้ายบอร์ด · คลิกพินสองจุดเพื่อต่อสาย'
 }
 function connect(pin) {
   if (!pendingPin) {
@@ -389,12 +260,9 @@ function connect(pin) {
   renderSignals()
 }
 function pinCenter(pin) {
-  let x = pin.element.offsetWidth/2, y = pin.element.offsetHeight/2
-  for (let item = pin.element;item && item !== world;item=item.offsetParent) {
-    x += item.offsetLeft + (item === pin.element ? 0 : item.clientLeft)
-    y += item.offsetTop + (item === pin.element ? 0 : item.clientTop)
-  }
-  return [x,y]
+  const rect = pin.element.getBoundingClientRect()
+  const origin = $('wires').getBoundingClientRect()
+  return [rect.left + rect.width/2 - origin.left, rect.top + rect.height/2 - origin.top]
 }
 function drawWires() {
   const svg = $('wires')
@@ -409,7 +277,15 @@ function drawWires() {
     path.setAttribute('fill','none')
     path.setAttribute('stroke-width',index === selectedWire ? '5' : '3')
     path.dataset.index = index
-    path.onclick = () => {
+    path.onclick = event => {
+      // A wire ends at the socket center. Keep occupied sockets available
+      // for a second lead while allowing selection along the wire body.
+      const socket = document.elementsFromPoint(event.clientX,event.clientY)
+        .find(element => element.matches('.pin'))
+      if (socket) {
+        socket.click()
+        return
+      }
       clearSelection()
       selectedWire = index
       $('remove').disabled = false
@@ -421,13 +297,17 @@ function drawWires() {
 window.addEventListener('resize',drawWires)
 
 function signalNetwork() {
-  const edges = [...connections]
+  const board = units[0]
+  const direct = [...connections]
+  for (const pin of board.sockets) {
+    if (pin !== board.pins[pin.name]) direct.push([pin,board.pins[pin.name]])
+  }
+  const edges = [...direct]
   for (const unit of units) {
     if (unit.type === 'resistor' || (unit.type === 'switch' && unit.closed)) {
       edges.push([unit.pins['1'],unit.pins['2']])
     }
   }
-  const board = units[0]
   const drives = new Map()
   for (const [name,pin] of Object.entries(board.pins)) {
     if (['GND','AGND'].includes(name)) drives.set(pin,0)
@@ -439,7 +319,7 @@ function signalNetwork() {
     const seen = new Set([pin])
     const queue = [pin]
     for (const current of queue) {
-      for (const [a,b] of omitResistors ? connections : edges) {
+      for (const [a,b] of omitResistors ? direct : edges) {
         const next = current === a ? b : current === b ? a : null
         if (next && !seen.has(next)) {
           seen.add(next)
@@ -592,9 +472,7 @@ $('run').onclick = () => {
   } else start()
 }
 
-function boardDimensions(board) {
-  return board.prefix === 'D' ? {w:202,h:133} : {w:232,h:board.prefix === 'GP' ? 83 : 95}
-}
+const nkpBoardSize = {w:250,h:180}
 
 function face(parent, width, height, transform, paint) {
   const element = document.createElement('div')
@@ -618,67 +496,8 @@ function cuboid(parent, {w,h,d,x=0,y=0,z=0,paint,edge=paint,back=paint,rear}) {
   return front
 }
 
-function drawBack(board,w,h) {
-  const canvas = document.createElement('canvas')
-  canvas.width = w * 2
-  canvas.height = h * 2
-  const ctx = canvas.getContext('2d')
-  ctx.scale(2,2)
-  ctx.fillStyle = board.color
-  ctx.fillRect(0,0,w,h)
-  const uno = board.prefix === 'D'
-  const pinPoints = uno ? [[w-68,14,18],[w-80,h-15,14]] : [[w-45,12,board.prefix === 'GP' ? 20 : 19],[w-45,h-11,board.prefix === 'GP' ? 20 : 19]]
-  for (const [x,y,count] of pinPoints) {
-    for (let i=0;i<count;i++) {
-      const px = x - i*7
-      ctx.beginPath()
-      ctx.arc(px,y,2.1,0,Math.PI*2)
-      ctx.fillStyle = '#bbc1c1'
-      ctx.fill()
-      ctx.strokeStyle = '#d4b477'
-      ctx.stroke()
-      ctx.beginPath()
-      ctx.moveTo(px,y+3)
-      ctx.lineTo(px,y+(y<h/2?12:-12))
-      ctx.lineTo(px+5,y+(y<h/2?17:-17))
-      ctx.strokeStyle = '#9bdfc758'
-      ctx.stroke()
-    }
-  }
-  ctx.fillStyle = '#e6f0e8'
-  ctx.font = 'bold 10px monospace'
-  ctx.fillText(board.chip,15,h/2)
-  ctx.font = '6px monospace'
-  ctx.fillText('PCB  •  Circuit By Prince Bot',15,h/2+13)
-  return canvas
-}
-
 const metalPaint = 'linear-gradient(145deg,#dce7eb,#718491 55%,#b0bec5 70%,#667882)'
 const chipPaint = 'linear-gradient(145deg,#455057,#171d24 47%,#303a43)'
-
-function makeBoardModel(model,board) {
-  const {w,h} = boardDimensions(board)
-  const front = cuboid(model,{w,h,d:4,paint:board.color,edge:'#70715a',rear:drawBack(board,w,h)})
-  const canvas = document.createElement('canvas')
-  drawBoard(canvas,board,true)
-  front.append(canvas)
-  const place = (left,top,width,height,depth,paint,edge) => cuboid(model,{
-    w:width,h:height,d:depth,x:left+width/2-w/2,y:top+height/2-h/2,z:2+depth/2,paint,edge
-  })
-  const usb = board.prefix === 'D' ? place(-10,30,44,34,14,metalPaint,metalPaint) : place(-8,h/2-11,26,22,7,metalPaint,metalPaint)
-  usb.classList.add('usb-face')
-  if (board.prefix === 'D') {
-    place(109,79,65,22,5,chipPaint,'#15171a').textContent = 'ATMEGA328P'
-    place(-7,90,33,27,13,chipPaint,'#0b1015')
-    for (const [x,y,width] of [[61,8,70],[139,8,55],[73,112,57],[147,112,43]]) {
-      place(x,y,width,12,8,'repeating-linear-gradient(90deg,#151a1d 0 3px,#b99d65 3px 5px,#171c1f 5px 7px)','#10151b')
-    }
-  } else if (board.prefix === 'GPIO') {
-    place(137,18,60,59,5,metalPaint,'#5b666a').textContent = 'ESP32-WROOM'
-  } else {
-    place(112,25,29,28,5,chipPaint,'#15171a').textContent = 'RP2040'
-  }
-}
 
 function makePartModel(model,type) {
   const add = config => cuboid(model,config)
@@ -728,7 +547,7 @@ function createModel(item) {
   element.setAttribute('role','group')
   element.setAttribute('aria-label', (isBoard ? item.title : components[item].label) + ' หมุนโมเดลด้วยการลากหรือปุ่มลูกศร')
   element.append(model)
-  if (isBoard) makeBoardModel(model,item)
+  if (isBoard) buildNkp(model,item,{cuboid,face,metalPaint,chipPaint})
   else makePartModel(model,item)
 
   let pitch = 23
@@ -736,11 +555,13 @@ function createModel(item) {
   let drag = null
   function render() {
     model.style.transform = `rotateX(${pitch}deg) rotateY(${yaw}deg)`
+    if (element.closest('.board-unit')) drawWires()
   }
   const reset = () => { pitch = 23; yaw = -24; render() }
   reset()
   element.addEventListener('pointerdown',event => {
-    if (event.button !== 0 || drag) return
+    if (event.button !== 0 || drag || event.target.closest('button')) return
+    if (event.shiftKey && element.closest('.board-unit')) return
     drag = {id:event.pointerId,x:event.clientX,y:event.clientY,pitch,yaw}
     element.setPointerCapture(event.pointerId)
     element.classList.add('rotating')
