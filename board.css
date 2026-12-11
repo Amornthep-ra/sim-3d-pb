@@ -21,7 +21,7 @@
 .board-unit .model-control {
   width: 100%;
   height: 100%;
-  --model-scale: 1.34;
+  --model-scale: 1.12;
 }
 .board-unit .board-pin {
   position: absolute;
@@ -57,4 +57,9 @@
   font: 700 9px var(--mono);
   white-space: nowrap;
   pointer-events: none;
+}
+
+/* Give the single supported board a legible preview on narrow screens too. */
+#cards:has(> :only-child) {
+  grid-template-columns: minmax(0, 360px);
 }
