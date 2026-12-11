@@ -1,7 +1,7 @@
 :root {
   font-family: Inter, "Segoe UI", sans-serif;
-  color: #1c2824;
-  background: #dfe4e1;
+  color: #e6ebf7;
+  background: #090d18;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -22,7 +22,7 @@ button { cursor: pointer; }
   height: 100vh;
   display: grid;
   grid-template-rows: 56px minmax(0, 1fr) 154px;
-  background: #e8ebe9;
+  background: #090d18;
 }
 
 .topbar {
@@ -30,8 +30,8 @@ button { cursor: pointer; }
   grid-template-columns: 220px 1fr 220px;
   align-items: center;
   padding: 0 14px;
-  background: #fbfcfb;
-  border-bottom: 1px solid #d7dcda;
+  background: #0c1120;
+  border-bottom: 1px solid #202a40;
   z-index: 10;
 }
 
@@ -42,14 +42,14 @@ button { cursor: pointer; }
   display: grid;
   place-items: center;
   border-radius: 9px;
-  background: #182b27;
-  color: #a4efdc;
+  background: linear-gradient(135deg, #8261f7, #348ef2);
+  color: #fff;
   font-size: 12px;
   font-weight: 800;
 }
 
-.project-name { justify-self: center; color: #66726e; font-size: 13px; }
-.status-dot { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: #69a994; }
+.project-name { justify-self: center; color: #929db5; font-size: 13px; }
+.status-dot { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: #43d5af; }
 .top-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 .run-button, .stop-button, .icon-button {
@@ -60,17 +60,17 @@ button { cursor: pointer; }
 .run-button, .stop-button {
   height: 36px;
   padding: 0 16px;
-  color: white;
-  background: #16785f;
+  color: #071520;
+  background: linear-gradient(135deg, #4ce0bd, #54c8e8);
   font-weight: 700;
 }
-.stop-button { background: #a34d45; }
+.stop-button { color: white; background: #d84f70; }
 .run-button span, .stop-button span { margin-right: 7px; }
 .icon-button {
   min-width: 36px;
   height: 36px;
-  background: #edf0ee;
-  color: #65706d;
+  background: #172137;
+  color: #aab5cb;
 }
 
 .workspace {
@@ -78,17 +78,17 @@ button { cursor: pointer; }
   display: grid;
   grid-template-columns: 220px minmax(300px, 1fr) 230px;
   gap: 1px;
-  background: #d7dcda;
+  background: #1a2540;
 }
 
-.panel { background: #fafbfa; }
+.panel { background: #0d1424; }
 .panel-heading {
   height: 48px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 0 12px;
-  border-bottom: 1px solid #e1e5e3;
+  border-bottom: 1px solid #202b43;
   font-size: 13px;
   font-weight: 750;
 }
@@ -100,29 +100,29 @@ button { cursor: pointer; }
   grid-template-columns: 42px 1fr 22px;
   align-items: center;
   text-align: left;
-  border: 1px solid #dde3e0;
+  border: 1px solid #24314c;
   border-radius: 8px;
-  background: white;
-  color: #34423e;
+  background: #111a2d;
+  color: #dce5f5;
   padding: 7px;
   font-size: 12px;
   font-weight: 650;
 }
-.part-card:hover { border-color: #84b7a8; background: #f6faf8; }
+.part-card:hover { border-color: #477bd6; background: #17233c; }
 .part-icon {
   width: 34px;
   height: 34px;
   display: grid;
   place-items: center;
   border-radius: 7px;
-  background: #e9efec;
-  color: #547069;
+  background: #1d2b45;
+  color: #62d8c0;
   font-size: 9px;
   font-weight: 800;
 }
-.part-add { color: #9aa59f; font-size: 18px; text-align: center; }
+.part-add { color: #8190ad; font-size: 18px; text-align: center; }
 
-.viewport { position: relative; min-width: 0; background: #eef1ee; }
+.viewport { position: relative; min-width: 0; background: #0b1425; }
 .viewport canvas { display: block; }
 .viewport-tools {
   position: absolute;
@@ -132,10 +132,10 @@ button { cursor: pointer; }
   display: flex;
   gap: 4px;
   padding: 4px;
-  border: 1px solid #dce2df;
+  border: 1px solid #283653;
   border-radius: 8px;
-  background: rgba(255, 255, 255, 0.94);
-  box-shadow: 0 5px 18px rgba(35, 55, 49, 0.08);
+  background: rgba(15, 23, 42, 0.94);
+  box-shadow: 0 5px 18px rgba(0, 0, 0, 0.28);
 }
 .viewport-tools button {
   width: 34px;
@@ -143,54 +143,54 @@ button { cursor: pointer; }
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #4d5c57;
+  color: #a9b5ce;
 }
-.viewport-tools button:hover { background: #edf3f0; }
+.viewport-tools button:hover { background: #202e49; color: #67d8e8; }
 
 .inspector-content { padding: 12px; display: grid; gap: 12px; }
-.inspector-content label { display: grid; gap: 6px; color: #77827e; font-size: 11px; }
+.inspector-content label { display: grid; gap: 6px; color: #95a1ba; font-size: 11px; }
 .inspector-content input {
   width: 100%;
   height: 36px;
-  border: 1px solid #dde3e0;
+  border: 1px solid #273550;
   border-radius: 7px;
-  background: #f7f9f8;
-  color: #37433f;
+  background: #111b2f;
+  color: #e0e8f6;
   padding: 0 9px;
 }
 .position-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .delete-button {
   height: 38px;
-  border: 1px solid #ecc5c0;
+  border: 1px solid #593148;
   border-radius: 7px;
-  background: #fff7f6;
-  color: #a44e45;
+  background: #2a1726;
+  color: #ff91a4;
   font-size: 12px;
 }
-.empty-inspector { padding: 28px 16px; text-align: center; color: #98a29e; font-size: 12px; }
+.empty-inspector { padding: 28px 16px; text-align: center; color: #7886a1; font-size: 12px; }
 
 .console {
   display: grid;
   grid-template-rows: 38px 1fr;
-  background: #18211f;
-  color: #dfe7e4;
-  border-top: 1px solid #25312e;
+  background: #0a1020;
+  color: #dce5f4;
+  border-top: 1px solid #202b43;
   z-index: 10;
 }
 .console-tabs {
   display: flex;
-  border-bottom: 1px solid #2b3734;
-  background: #1d2926;
+  border-bottom: 1px solid #202b43;
+  background: #10182a;
 }
 .console-tabs button {
   border: 0;
-  border-right: 1px solid #2b3734;
+  border-right: 1px solid #202b43;
   background: transparent;
-  color: #8d9b96;
+  color: #8491ab;
   padding: 0 16px;
   font-size: 12px;
 }
-.console-tabs button.active { color: #dfe7e4; background: #18211f; }
+.console-tabs button.active { color: #e6ebf7; background: #0a1020; }
 .console-output {
   display: flex;
   gap: 12px;
@@ -198,7 +198,7 @@ button { cursor: pointer; }
   font-family: Consolas, monospace;
   font-size: 12px;
 }
-.console-time { color: #77bea9; }
+.console-time { color: #55dcb9; }
 
 @media (max-width: 900px) {
   .workspace { grid-template-columns: 180px minmax(300px, 1fr) 190px; }
