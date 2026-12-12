@@ -56,6 +56,7 @@ const components = {
   resistor:{label:'ตัวต้านทาน 220 Ω',pins:['1','2']},
   switch:{label:'สวิตช์',pins:['1','2']},
   sensor:{label:'DHT22',pins:['VCC','DATA','NC','GND']},
+  servo:{label:'Servo Motor',pins:['SIG','VCC','GND']},
   ic:{label:'IC 74HC00',pins:['1A','1B','1Y','2A','2B','2Y','GND','3Y','3A','3B','4Y','4A','4B','VCC']}
 }
 let units = []
@@ -66,6 +67,7 @@ let selectedUnit = null
 let selectedWire = -1
 let timer = null
 let running = false
+let ledSafetyWarningShown = false
 let modes = {}
 let outputs = {}
 let restoringState = false
@@ -85,11 +87,11 @@ function validateSavedState(state) {
       typeof state.code !== 'string' || state.code.length > 20000 ||
       typeof state.editorExpanded !== 'boolean' ||
       !Array.isArray(state.units) || !Array.isArray(state.connections)) {
-    throw new Error('Saved circuit lab state has an unsupported format.')
+    throw new Error('รูปแบบไฟล์วงจรไม่ถูกต้องหรือไม่รองรับ')
   }
   const camera = state.camera ?? null
   if (camera !== null && !isValidCameraState(camera)) {
-    throw new Error('Saved circuit lab contains an invalid camera position.')
+    throw new Error('ตำแหน่งกล้องในไฟล์ไม่ถูกต้อง')
   }
 
   const ids = new Set()
@@ -97,8 +99,10 @@ function validateSavedState(state) {
     if (!unit || !Number.isSafeInteger(unit.id) || unit.id < 0 || ids.has(unit.id) ||
         (unit.type !== 'board' && !Object.hasOwn(components, unit.type)) ||
         !Number.isFinite(unit.left) || !Number.isFinite(unit.top) ||
-        typeof unit.closed !== 'boolean') {
-      throw new Error('Saved circuit lab contains an invalid component.')
+        typeof unit.closed !== 'boolean' ||
+        (unit.type === 'servo' && unit.servoAngle !== undefined &&
+          (!Number.isInteger(unit.servoAngle) || unit.servoAngle < 0 || unit.servoAngle > 180))) {
+      throw new Error('พบข้อมูลอุปกรณ์ไม่ถูกต้อง')
     }
     ids.add(unit.id)
     return {
@@ -107,11 +111,12 @@ function validateSavedState(state) {
       left: unit.left,
       top: unit.top,
       closed: unit.closed,
+      ...(unit.type === 'servo' ? {servoAngle: unit.servoAngle ?? 90} : {}),
     }
   })
 
   if (savedUnits.filter(unit => unit.type === 'board').length !== 1) {
-    throw new Error('Saved circuit lab must contain exactly one board.')
+    throw new Error('วงจรต้องมีบอร์ดหนึ่งตัว')
   }
   savedUnits.sort((a, b) => a.type === 'board' ? -1 : b.type === 'board' ? 1 : a.id - b.id)
 
@@ -123,19 +128,19 @@ function validateSavedState(state) {
   ]))
   const savedConnections = state.connections.map(connection => {
     if (!Array.isArray(connection) || connection.length !== 2) {
-      throw new Error('Saved circuit lab contains an invalid wire.')
+      throw new Error('พบข้อมูลสายไฟไม่ถูกต้อง')
     }
     const endpoints = connection.map(endpoint => {
       if (!endpoint || !Number.isSafeInteger(endpoint.unitId) ||
           typeof endpoint.name !== 'string' ||
           !pinNames.get(endpoint.unitId)?.has(endpoint.name)) {
-        throw new Error('Saved circuit lab contains a wire to an unknown pin.')
+        throw new Error('สายไฟเชื่อมกับพินที่ไม่มีอยู่')
       }
       return {unitId: endpoint.unitId, name: endpoint.name}
     })
     if (endpoints[0].unitId === endpoints[1].unitId &&
         endpoints[0].name === endpoints[1].name) {
-      throw new Error('Saved circuit lab contains a wire connected to itself.')
+      throw new Error('สายไฟเชื่อมปลายเดียวกัน')
     }
     return endpoints
   })
@@ -167,9 +172,8 @@ function readSavedState() {
   }
 }
 
-function saveState() {
-  if (restoringState || openedBoard < 0 || $('lab').hidden) return
-  const state = {
+function serializeState() {
+  return {
     version: 1,
     openedBoard,
     units: units.map(unit => ({
@@ -178,6 +182,7 @@ function saveState() {
       left: unit.element.offsetLeft,
       top: unit.element.offsetTop,
       closed: unit.closed,
+      ...(unit.type === 'servo' ? {servoAngle: unit.servoAngle} : {}),
     })),
     connections: connections.map(([a, b]) => [
       {unitId: a.unit.id, name: a.name},
@@ -187,6 +192,11 @@ function saveState() {
     editorExpanded,
     camera: getCameraState(),
   }
+}
+
+function saveState() {
+  if (restoringState || openedBoard < 0 || $('lab').hidden) return
+  const state = serializeState()
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
   } catch (error) {
@@ -330,6 +340,17 @@ function attachBoardPins(unit,board) {
   })
 }
 
+function updateServoDisplay(unit) {
+  unit.servoArm.style.transform = `translate3d(0,-16px,23px) rotateZ(${unit.servoAngle}deg)`
+  unit.servoAngleLabel.textContent = `${unit.servoAngle}°`
+}
+
+function setServoAngle(unit, angle) {
+  unit.servoAngle = Math.max(0, Math.min(180, angle))
+  updateServoDisplay(unit)
+  scheduleSave()
+}
+
 function placeUnitInView(unit, zoomOutAttempts = 0) {
   const bounds = visibleWorldBounds()
   const zoom = cameraScale()
@@ -424,6 +445,7 @@ function addUnit(type, restoredUnit = null) {
     id: restoredUnit?.id ?? nextUnit++,
     pins: {},
     closed: restoredUnit?.closed ?? false,
+    ...(type === 'servo' ? {servoAngle: restoredUnit?.servoAngle ?? 90} : {}),
   }
   nextUnit = Math.max(nextUnit, unit.id + 1)
   units.push(unit)
@@ -449,6 +471,13 @@ function addUnit(type, restoredUnit = null) {
   caption.className = 'unit-caption'
   caption.textContent = isBoard ? board.title : components[type].label
   if (!isBoard) element.append(caption)
+  if (type === 'servo') {
+    unit.servoArm = unit.visual.querySelector('.servo-rotor')
+    unit.servoAngleLabel = document.createElement('span')
+    unit.servoAngleLabel.className = 'servo-angle-readout'
+    element.append(unit.servoAngleLabel)
+    updateServoDisplay(unit)
+  }
   if (type === 'switch') {
     const toggle = document.createElement('button')
     toggle.className = 'switch-control'
@@ -705,9 +734,36 @@ function signalNetwork() {
   }
   return level
 }
+function directlyConnected(first,second) {
+  if (!first || !second) return false
+  const board = units[0]
+  const direct = [...connections]
+  for (const socket of board?.sockets ?? []) {
+    if (socket !== board.pins[socket.name]) direct.push([socket,board.pins[socket.name]])
+  }
+  const seen = new Set([first])
+  const queue = [first]
+  while (queue.length) {
+    const current = queue.shift()
+    if (current === second) return true
+    for (const [a,b] of direct) {
+      const next = current === a ? b : current === b ? a : null
+      if (next && !seen.has(next)) {
+        seen.add(next)
+        queue.push(next)
+      }
+    }
+  }
+  return false
+}
 function renderSignals() {
   if (!units.length) return
   const level = running ? signalNetwork() : () => undefined
+  if (running && !ledSafetyWarningShown && units.some(unit =>
+    unit.type === 'led' && level(unit.pins.A,true) === 1 && level(unit.pins.K,true) === 0)) {
+    ledSafetyWarningShown = true
+    log('⚠ หลอด LED ต้องต่อผ่านตัวต้านทาน 220Ω จึงจะทำงานและป้องกันหลอดขาด')
+  }
   for (const unit of units) {
     if (unit.type === 'led') {
       unit.visual.classList.toggle('lit',level(unit.pins.A) === 1 && level(unit.pins.K) === 0 &&
@@ -718,23 +774,153 @@ function renderSignals() {
 function compile(code) {
   if (code.length > 20000) throw Error('โค้ดต้องมีความยาวไม่เกิน 20,000 ตัวอักษร')
   const clean = code.replace(/"(?:[^"\\]|\\.)*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, token => token.startsWith('"') ? token : '')
-  const blocks = [...clean.matchAll(/void\s+(setup|loop)\s*\(\s*\)\s*\{((?:"(?:[^"\\]|\\.)*"|[^"{}])*)\}/g)]
-  if (blocks.length !== 2 || blocks[0][1] === blocks[1][1] || clean.replace(/void\s+(setup|loop)\s*\(\s*\)\s*\{(?:"(?:[^"\\]|\\.)*"|[^"{}])*\}/g,'').trim()) {
-    throw Error('ต้องมี void setup() และ void loop() อย่างละหนึ่งชุด')
-  }
   const board = boards[openedBoard]
   function translatePin(raw) {
     const name = /^\d+$/.test(raw) ? board.prefix + Number(raw) : raw
     if (!Object.hasOwn(board.pins,name) || !/^(D\d|A\d|GP(?:IO)?\d)/.test(name)) throw Error('ไม่พบพินดิจิทัล ' + name)
     return name
   }
-  function parse(block) {
+
+  let unsupportedLibrary = ''
+  const withIncludes = clean.replace(/^[ \t]*#include[ \t]*<([^>\r\n]+)>[ \t]*;?[ \t]*$/gm, (line, library) => {
+    if (library !== 'Servo.h' && library !== 'DHT.h') unsupportedLibrary = library
+    return ''
+  })
+  if (unsupportedLibrary) throw Error('ยังไม่รองรับไลบรารี ' + unsupportedLibrary)
+
+  const servoPattern = /\bServo\s+([A-Za-z_]\w*)\s*;/g
+  const servoNames = [...withIncludes.matchAll(servoPattern)].map(match => match[1])
+  if (new Set(servoNames).size !== servoNames.length) throw Error('ประกาศ Servo ซ้ำกัน')
+  const dhtPattern = /\bDHT\s+([A-Za-z_]\w*)\s*\(\s*(\w+)\s*,\s*DHT22\s*\)\s*;/g
+  const dhts = new Map([...withIncludes.matchAll(dhtPattern)]
+    .map(([,name,pin]) => [name,translatePin(pin)]))
+  const prepared = withIncludes.replace(servoPattern,'').replace(dhtPattern,'')
+
+  const blocks = []
+  const spans = []
+  const functionHeader = /\bvoid\s+(setup|loop)\s*\(\s*\)\s*\{/g
+  let functionMatch
+  while ((functionMatch = functionHeader.exec(prepared))) {
+    const open = functionHeader.lastIndex - 1
+    let depth = 1
+    let quote = ''
+    let escaped = false
+    let end = open + 1
+    for (; end < prepared.length && depth; end++) {
+      const character = prepared[end]
+      if (quote) {
+        if (escaped) escaped = false
+        else if (character === '\\') escaped = true
+        else if (character === quote) quote = ''
+      } else if (character === '"' || character === "'") {
+        quote = character
+      } else if (character === '{') {
+        depth++
+      } else if (character === '}') {
+        depth--
+      }
+    }
+    if (depth) throw Error('วงเล็บปีกกาในฟังก์ชันไม่ครบ')
+    const after = end
+    blocks.push({name:functionMatch[1],body:prepared.slice(open + 1, end - 1)})
+    spans.push([functionMatch.index,after])
+    functionHeader.lastIndex = after
+  }
+  let remainder = ''
+  let consumed = 0
+  for (const [start,end] of spans) {
+    remainder += prepared.slice(consumed,start)
+    consumed = end
+  }
+  remainder += prepared.slice(consumed)
+  if (blocks.length !== 2 || blocks[0].name === blocks[1].name || remainder.trim()) {
+    throw Error('ต้องมี void setup() และ void loop() อย่างละหนึ่งชุด')
+  }
+
+  function readBraceBlock(source, openIndex) {
+    let depth = 0
+    let quote = ''
+    let escaped = false
+    for (let index = openIndex; index < source.length; index++) {
+      const character = source[index]
+      if (quote) {
+        if (escaped) escaped = false
+        else if (character === '\\') escaped = true
+        else if (character === quote) quote = ''
+      } else if (character === '"' || character === "'") {
+        quote = character
+      } else if (character === '{') {
+        depth++
+      } else if (character === '}') {
+        depth--
+        if (depth === 0) return {body:source.slice(openIndex + 1,index),end:index + 1}
+      }
+    }
+    throw Error('วงเล็บปีกกาในเงื่อนไขไม่ครบ')
+  }
+
+  function parse(block,counter = {count:0}) {
     const commands = []
-    const statements = block.trim().match(/(?:"(?:[^"\\]|\\.)*"|[^";])+;/g) ?? []
-    if (statements.length > 500) throw Error('รองรับสูงสุด 500 คำสั่งต่อฟังก์ชัน')
-    if (statements.join('').trim() !== block.trim()) throw Error('ตรวจสอบเครื่องหมาย ; หลังคำสั่ง')
-    for (const statement of statements) {
-      const command = statement.trim().slice(0,-1).trim()
+    let cursor = 0
+    while (cursor < block.length) {
+      while (/\s/.test(block[cursor] ?? '')) cursor++
+      if (cursor >= block.length) break
+      const ifMatch = block.slice(cursor).match(/^if\s*\(\s*(digitalRead\s*\(\s*\w+\s*\)\s*(?:==|!=)\s*(?:HIGH|LOW|0|1))\s*\)\s*\{/)
+      if (ifMatch) {
+        const condition = ifMatch[1].match(/^digitalRead\s*\(\s*(\w+)\s*\)\s*(==|!=)\s*(HIGH|LOW|0|1)$/)
+        const open = cursor + ifMatch[0].lastIndexOf('{')
+        const thenBlock = readBraceBlock(block,open)
+        cursor = thenBlock.end
+        while (/\s/.test(block[cursor] ?? '')) cursor++
+        let otherwise = []
+        const elseMatch = block.slice(cursor).match(/^else\b/)
+        if (elseMatch) {
+          cursor += elseMatch[0].length
+          while (/\s/.test(block[cursor] ?? '')) cursor++
+          if (block[cursor] !== '{') throw Error('else ต้องตามด้วยบล็อกคำสั่ง')
+          const elseBlock = readBraceBlock(block,cursor)
+          otherwise = parse(elseBlock.body,counter)
+          cursor = elseBlock.end
+        }
+        counter.count++
+        if (counter.count > 500) throw Error('รองรับสูงสุด 500 คำสั่งต่อฟังก์ชัน')
+        commands.push({
+          kind:'if',
+          pin:translatePin(condition[1]),
+          operator:condition[2],
+          value:Number(['HIGH','1'].includes(condition[3])),
+          then:parse(thenBlock.body,counter),
+          otherwise,
+        })
+        continue
+      }
+      if (/^if\b/.test(block.slice(cursor))) throw Error('รองรับ if ที่ใช้ digitalRead() เปรียบเทียบ HIGH หรือ LOW เท่านั้น')
+
+      let end = cursor
+      let depth = 0
+      let quote = ''
+      let escaped = false
+      for (; end < block.length; end++) {
+        const character = block[end]
+        if (quote) {
+          if (escaped) escaped = false
+          else if (character === '\\') escaped = true
+          else if (character === quote) quote = ''
+        } else if (character === '"' || character === "'") {
+          quote = character
+        } else if (character === '(') {
+          depth++
+        } else if (character === ')') {
+          depth--
+        } else if (character === ';' && depth === 0) {
+          break
+        } else if (character === '{' || character === '}') {
+          throw Error('รูปแบบบล็อกคำสั่งไม่ถูกต้อง')
+        }
+      }
+      if (end >= block.length) throw Error('ตรวจสอบเครื่องหมาย ; หลังคำสั่ง')
+      const command = block.slice(cursor,end).trim()
+      cursor = end + 1
       let m
       if (!command) continue
       if ((m = command.match(/^pinMode\(\s*(\w+)\s*,\s*(OUTPUT|INPUT|INPUT_PULLUP)\s*\)$/))) {
@@ -745,19 +931,31 @@ function compile(code) {
         commands.push({kind:'write',pin:translatePin(m[1]),value:Number(['HIGH','1'].includes(m[2]))})
       } else if ((m = command.match(/^delay\(\s*(\d+)\s*\)$/))) {
         commands.push({kind:'delay',value:Math.min(2147483647,Number(m[1]))})
+      } else if ((m = command.match(/^(\w+)\.attach\(\s*(\w+)\s*\)$/))) {
+        if (!servoNames.includes(m[1])) throw Error('ยังไม่ได้ประกาศ Servo ' + m[1])
+        commands.push({kind:'servo-attach',servo:m[1],pin:translatePin(m[2])})
+      } else if ((m = command.match(/^(\w+)\.write\(\s*(-?\d+)\s*\)$/))) {
+        if (!servoNames.includes(m[1])) throw Error('ยังไม่ได้ประกาศ Servo ' + m[1])
+        commands.push({kind:'servo-write',servo:m[1],angle:Math.max(0,Math.min(180,Number(m[2])))})
       } else if (/^Serial\.begin\(\s*\d+\s*\)$/.test(command)) {
         continue
       } else if ((m = command.match(/^Serial\.println\(\s*digitalRead\(\s*(\w+)\s*\)\s*\)$/))) {
         commands.push({kind:'read',pin:translatePin(m[1])})
-      } else if ((m = command.match(/^Serial\.println\(\s*("(?:[^"\\]|\\.)*"|-?\d+)\s*\)$/))) {
+      } else if ((m = command.match(/^Serial\.println\(\s*(\w+)\.read(Temperature|Humidity)\(\)\s*\)$/))) {
+        if (!dhts.has(m[1])) throw Error('ยังไม่ได้ประกาศ DHT22 ' + m[1])
+        commands.push({kind:'dht-read',sensor:m[1],measurement:m[2]})
+      } else if ((m = command.match(/^Serial\.println\(\s*("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?)\s*\)$/))) {
         commands.push({kind:'print',value:m[1].startsWith('"') ? JSON.parse(m[1]) : m[1]})
       } else {
         throw Error('คำสั่งที่ยังไม่รองรับ: ' + command)
       }
+      counter.count++
+      if (counter.count > 500) throw Error('รองรับสูงสุด 500 คำสั่งต่อฟังก์ชัน')
     }
     return commands
   }
-  return Object.fromEntries(blocks.map(([,name,body]) => [name,parse(body)]))
+  const program = Object.fromEntries(blocks.map(({name,body}) => [name,parse(body)]))
+  return {...program, dhts}
 }
 function log(message) {
   const output = $('console')
@@ -772,6 +970,14 @@ function stop() {
   $('run').textContent = '▷  Run'
   renderSignals()
 }
+function sensorValueFor(dhtName,measurement,dhts) {
+  const dataPin = dhts.get(dhtName)
+  const board = units[0]
+  const connected = dataPin && units.some(unit =>
+    unit.type === 'sensor' && directlyConnected(board.pins[dataPin],unit.pins.DATA))
+  if (!connected) return NaN
+  return measurement === 'Temperature' ? 24.5 : 60
+}
 function start() {
   let program
   try { program = compile($('code').value) } catch (error) {
@@ -780,18 +986,62 @@ function start() {
   }
   modes = {}
   outputs = {}
+  ledSafetyWarningShown = false
   running = true
   $('run-state').classList.add('running')
   $('run-state').textContent = 'กำลังรัน'
   $('run').textContent = '■  Stop'
   $('console').textContent = 'เริ่มจำลอง ' + boards[openedBoard].title
-  if (units.some(unit => unit.type === 'sensor')) log('DHT22 วางและต่อสายได้ การอ่านอุณหภูมิและความชื้นยังไม่รองรับ')
   let phase = 'setup'
-  let step = 0
+  let stack = [{instructions:program.setup,index:0}]
+  const servoAttachments = new Map()
+  const servoWarnings = new Set()
+  function nextInstruction() {
+    while (stack.length) {
+      const current = stack[stack.length - 1]
+      if (current.index >= current.instructions.length) {
+        stack.pop()
+        continue
+      }
+      const instruction = current.instructions[current.index++]
+      if (instruction.kind === 'if') {
+        const currentLevel = signalNetwork()(units[0].pins[instruction.pin]) ?? 0
+        const condition = instruction.operator === '=='
+          ? currentLevel === instruction.value
+          : currentLevel !== instruction.value
+        stack.push({instructions:condition ? instruction.then : instruction.otherwise,index:0})
+        continue
+      }
+      return instruction
+    }
+    return null
+  }
+  function warnServoOnce(key,message) {
+    if (servoWarnings.has(key)) return
+    servoWarnings.add(key)
+    log(message)
+  }
   function advance() {
-    const instructions = program[phase]
-    while (step < instructions.length) {
-      const {kind,pin,value} = instructions[step++]
+    while (true) {
+      const instruction = nextInstruction()
+      if (!instruction) {
+        if (phase === 'setup') {
+          phase = 'loop'
+          stack = [{instructions:program.loop,index:0}]
+          if (program.loop.length) {
+            timer = setTimeout(advance,16)
+            return
+          }
+        } else if (program.loop.length) {
+          stack = [{instructions:program.loop,index:0}]
+          timer = setTimeout(advance,16)
+          return
+        }
+        stop()
+        log('จำลอง setup() เสร็จแล้ว')
+        return
+      }
+      const {kind,pin,value} = instruction
       if (kind === 'delay') {
         timer = setTimeout(advance,Math.max(1,value))
         return
@@ -807,14 +1057,22 @@ function start() {
       }
       if (kind === 'read') log(String(signalNetwork()(units[0].pins[pin]) ?? 0))
       if (kind === 'print') log(String(value))
+      if (kind === 'servo-attach') servoAttachments.set(instruction.servo,pin)
+      if (kind === 'servo-write') {
+        const attachedPin = servoAttachments.get(instruction.servo)
+        if (!attachedPin) {
+          warnServoOnce(instruction.servo,`เรียก ${instruction.servo}.attach(pin) ก่อน write()`)
+        } else {
+          const servo = units.find(unit => unit.type === 'servo' &&
+            directlyConnected(units[0].pins[attachedPin],unit.pins.SIG))
+          if (servo) setServoAngle(servo,instruction.angle)
+          else warnServoOnce(instruction.servo,`เชื่อม ${attachedPin} เข้ากับขา SIG ของ Servo Motor ก่อน`)
+        }
+      }
+      if (kind === 'dht-read') {
+        log(String(sensorValueFor(instruction.sensor,instruction.measurement,program.dhts)))
+      }
       renderSignals()
-    }
-    phase = 'loop'
-    step = 0
-    if (program.loop.length) timer = setTimeout(advance,16)
-    else {
-      stop()
-      log('จำลอง setup() เสร็จแล้ว')
     }
   }
   advance()
@@ -825,6 +1083,65 @@ $('run').onclick = () => {
     log('หยุดการจำลองแล้ว')
   } else start()
 }
+
+const codeExamples = {
+  blink:`void setup() {
+  pinMode(13, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(13, HIGH);
+  delay(500);
+  digitalWrite(13, LOW);
+  delay(500);
+}`,
+  'switch-led':`void setup() {
+  pinMode(13, OUTPUT);
+  pinMode(19, INPUT_PULLUP);
+}
+
+void loop() {
+  if (digitalRead(19) == LOW) {
+    digitalWrite(13, HIGH);
+  } else {
+    digitalWrite(13, LOW);
+  }
+  delay(20);
+}`,
+  servo:`#include <Servo.h>
+Servo arm;
+
+void setup() {
+  arm.attach(23);
+}
+
+void loop() {
+  arm.write(0);
+  delay(500);
+  arm.write(180);
+  delay(500);
+}`,
+  dht22:`#include <DHT.h>
+DHT weather(13, DHT22);
+
+void setup() {
+  Serial.begin(9600);
+}
+
+void loop() {
+  Serial.println(weather.readTemperature());
+  Serial.println(weather.readHumidity());
+  delay(2000);
+}`,
+}
+$('code-example').addEventListener('change', event => {
+  const example = codeExamples[event.currentTarget.value]
+  event.currentTarget.value = ''
+  if (!example) return
+  $('code').value = example
+  $('code').dispatchEvent(new Event('input',{bubbles:true}))
+  scheduleSave()
+})
 
 function face(parent, width, height, transform, paint) {
   const element = document.createElement('div')
@@ -883,6 +1200,17 @@ function makePartModel(model,type) {
     for (const x of [-13,13]) add({w:5,h:24,d:5,x,y:27,paint:metalPaint})
     add({w:47,h:33,d:21,paint:chipPaint,edge:'#161a21'})
     add({w:15,h:14,d:14,z:17,paint:'#626e76',edge:'#303c45'}).classList.add('switch-model-slider')
+  } else if (type === 'servo') {
+    add({w:66,h:35,d:31,z:3,paint:'linear-gradient(145deg,#3491df,#12518c)',edge:'#173d66'}).textContent = 'SERVO'
+    add({w:16,h:9,d:8,y:-21,z:17,paint:'#e7edf2',edge:'#9ba7b1'})
+    const rotor = document.createElement('div')
+    rotor.className = 'servo-rotor'
+    const horn = document.createElement('div')
+    horn.className = 'servo-horn'
+    const hub = document.createElement('div')
+    hub.className = 'servo-hub'
+    rotor.append(horn,hub)
+    model.append(rotor)
   } else {
     for (const x of [-15,-5,5,15]) add({w:3,h:27,d:4,x,y:35,paint:metalPaint})
     add({w:57,h:57,d:21,paint:'repeating-linear-gradient(90deg,#dae2e6 0 4px,#8e9ca5 4px 6px)',edge:'#a5b0b9'}).textContent = 'DHT22'

@@ -39,11 +39,15 @@ export function initFold(drawWires, initialExpanded = true, onChange = () => {})
     }
   }
 
+  function setExpanded(visible) {
+    showEditor(visible)
+    onChange(visible)
+  }
+
   showEditor(initialExpanded)
   toggle.addEventListener('click', () => {
     const visible = layout.classList.contains('editor-folded')
-    showEditor(visible)
-    onChange(visible)
+    setExpanded(visible)
     if (visible && window.matchMedia('(max-width: 700px)').matches) {
       editor.scrollIntoView({block: 'nearest'})
     }
