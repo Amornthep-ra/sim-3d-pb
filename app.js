@@ -170,8 +170,18 @@ function addUnit(type) {
   const unit = {type,element,id:nextUnit++,pins:{},closed:false}
   units.push(unit)
   const isBoard = type === 'board'
-  element.style.left = isBoard ? '50%' : (105 + ((unit.id - 1) % 2) * 110) + 'px'
-  element.style.top = isBoard ? '50%' : (34 + (Math.floor((unit.id - 1)/2) % 5) * 67) + 'px'
+  if (isBoard) {
+    element.style.left = '50%'
+    element.style.top = '50%'
+  } else {
+    const slot = unit.id - 1
+    const column = slot % 2
+    const row = Math.floor(slot / 2)
+    const centerX = world.clientWidth / 2
+    const centerY = world.clientHeight / 2
+    element.style.left = centerX + (column ? 190 : -330) + 'px'
+    element.style.top = centerY + (row === 0 ? -200 : 170 + (row - 1) * 150) + 'px'
+  }
   const model = createModel(isBoard ? board : type)
   unit.model = model
   unit.visual = model.element
