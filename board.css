@@ -85,3 +85,283 @@
   background: #622133;
 }
 .unit-caption { user-select: none; }
+
+/* 3D PrinceBot component library cards & workspace units */
+.parts-showcase {
+  padding-top: 6px;
+}
+.cards.part-cards {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 1024px) {
+  .cards.part-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.part-card-preview {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.part-card-preview .model-control {
+  width: 100%;
+  height: 100%;
+}
+.unit.webgl-part-unit {
+  width: 148px;
+}
+.unit.webgl-part-unit .model-control {
+  width: 100%;
+  height: 108px;
+}
+.unit.webgl-part-unit .pins {
+  max-width: 148px;
+}
+
+/* Frameless 3D models floating cleanly over the blueprint workspace */
+.unit:not(.board-unit) {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 2px;
+}
+.unit:not(.board-unit).selected {
+  outline: 0;
+}
+.unit:not(.board-unit).selected .model-control {
+  filter: drop-shadow(0 0 10px #57dfbd88);
+}
+.unit:not(.board-unit) .unit-caption {
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #0b1526cc;
+  color: #dbe7f5;
+  font-size: 11px;
+  width: fit-content;
+  margin-inline: auto;
+  text-shadow: 0 1px 3px #000;
+}
+.unit:not(.board-unit).selected .unit-caption {
+  background: #10323a;
+  color: var(--sky);
+  box-shadow: 0 0 0 1px #57dfbd88;
+}
+.unit.pump-active .model-control {
+  filter: drop-shadow(0 0 14px #38bdf8aa);
+}
+.unit.powered .unit-caption {
+  box-shadow: 0 0 0 1px #57dfbd77;
+}
+
+/* Left-side device controls panel */
+.viewport-stage {
+  display: flex;
+  flex: 1 1 clamp(520px, 80vh, 620px);
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+.viewport-stage .world-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+}
+.controls-panel {
+  width: 228px;
+  flex: 0 0 228px;
+  background: #0d1628e6;
+  border-right: 1px solid var(--line);
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  z-index: 2;
+  max-height: clamp(520px, 80vh, 620px);
+}
+.controls-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px 8px;
+  border-bottom: 1px solid var(--line);
+  font: 700 12px var(--mono);
+  color: var(--sky);
+  letter-spacing: 0.04em;
+}
+.controls-head small {
+  color: var(--muted);
+  font-weight: 600;
+}
+.controls-list {
+  padding: 10px;
+  display: grid;
+  gap: 10px;
+  overflow-y: auto;
+  align-content: start;
+}
+.control-card {
+  background: #132036;
+  border: 1px solid #2b405c;
+  border-radius: 9px;
+  padding: 9px 10px;
+  display: grid;
+  gap: 6px;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.control-card.selected {
+  border-color: var(--sky);
+  box-shadow: 0 0 0 1px #57dfbd55;
+}
+.control-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+}
+.control-card-head strong {
+  font-size: 12px;
+  color: var(--text);
+  line-height: 1.25;
+}
+.control-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #475569;
+  flex: 0 0 auto;
+}
+.control-card.powered .control-dot {
+  background: #34d399;
+  box-shadow: 0 0 7px #34d399aa;
+}
+.control-card.pump-active .control-dot {
+  background: #38bdf8;
+  box-shadow: 0 0 8px #38bdf8cc;
+}
+.control-card .switch-control {
+  margin: 0;
+  padding: 4px 8px;
+  width: 100%;
+}
+@media (max-width: 700px) {
+  .viewport-stage {
+    flex-direction: column;
+  }
+  .controls-panel {
+    width: 100%;
+    flex: 0 0 auto;
+    max-height: 210px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+
+.pin.jst-socket {
+  background: #eff1e8;
+  color: #12202d;
+  border-color: #cbd5e1;
+  font-weight: 800;
+  padding: 2px 7px;
+}
+.pin.jst-socket.active,
+.pin.jst-socket:hover {
+  background: var(--sky);
+  color: #061826;
+  border-color: #cef2fe;
+}
+.world.jst-mode .pin.jst-socket,
+.world.jst-mode .board-pin.jst-socket {
+  box-shadow: 0 0 0 2px #57dfbd, 0 0 10px #57dfbd99;
+  border-color: #ffffff;
+}
+.board-pin.jst-socket {
+  background: #233c44;
+  border-color: #7ee8ce;
+}
+.sensor-controls {
+  display: grid;
+  gap: 6px;
+}
+.sensor-row {
+  display: grid;
+  gap: 3px;
+  font: 600 11px var(--mono);
+  color: #cbd8ea;
+}
+.sensor-row-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+}
+.sensor-row-top b {
+  color: var(--sky);
+  font-weight: 700;
+}
+.sensor-row input[type="range"] {
+  width: 100%;
+  height: 14px;
+  margin: 0;
+  accent-color: #57dfbd;
+  cursor: pointer;
+}
+.pump-status {
+  padding: 4px 7px;
+  border-radius: 5px;
+  text-align: center;
+  font: 700 11px var(--mono);
+  background: #0e1a2b;
+  color: #94a3b8;
+  border: 1px solid #2b425c;
+}
+.control-card.pump-active .pump-status {
+  background: #0a2d47;
+  color: #7dd3fc;
+  border-color: #38bdf8;
+}
+.editor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.editor-head h2 {
+  margin-bottom: 0;
+}
+#sketch-preset {
+  max-width: 230px;
+  background: #142034;
+  color: var(--text);
+  border: 1px solid #33445d;
+  border-radius: 7px;
+  padding: 5px 8px;
+  font: 600 12px system-ui, "Noto Sans Thai", sans-serif;
+  cursor: pointer;
+}
+#usb-toggle[aria-pressed="true"] {
+  border-color: #57dfbd;
+  color: #57dfbd;
+  background: #0d2b2a;
+}
+#jst-toggle[aria-pressed="true"] {
+  border-color: #fbbf24;
+  color: #fde68a;
+  background: #2b2310;
+}
+#part-buttons {
+  max-height: min(62vh, 430px);
+  overflow-y: auto;
+  min-width: 240px;
+}
+.part-menu-divider {
+  margin: 4px 0 2px;
+  padding: 4px 8px 2px;
+  font: 700 10px var(--mono);
+  letter-spacing: 0.12em;
+  color: var(--sky);
+  border-top: 1px solid #2b3d57;
+}
