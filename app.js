@@ -632,15 +632,43 @@ function createRangeRow(labelText, min, max, step, value, formatValue, onInput) 
   return { row, valEl, input }
 }
 
+let controlsFolded = false
+
+function setControlsFolded(folded) {
+  controlsFolded = folded
+  const stage = $('controls-panel')?.closest('.viewport-stage')
+  const toggle = $('toggle-controls')
+  const panel = $('controls-panel')
+  if (stage) stage.classList.toggle('controls-folded', folded)
+  if (panel) {
+    panel.inert = folded
+    panel.setAttribute('aria-hidden', String(folded))
+  }
+  if (toggle) {
+    toggle.setAttribute('aria-expanded', String(!folded))
+    toggle.title = folded ? 'เปิดแผงปรับค่าอุปกรณ์' : 'พับแผงปรับค่าอุปกรณ์'
+    toggle.setAttribute('aria-label', toggle.title)
+  }
+  requestAnimationFrame(drawWires)
+  setTimeout(drawWires, 260)
+}
+
+$('toggle-controls')?.addEventListener('click', () => {
+  setControlsFolded(!controlsFolded)
+})
+
 function syncControlsPanel() {
   const panel = $('controls-panel')
   const list = $('controls-list')
   const count = $('controls-count')
+  const toggle = $('toggle-controls')
   if (!panel || !list) return
   const cardsCount = list.children.length
   const wasHidden = panel.hidden
   panel.hidden = cardsCount === 0
+  if (toggle) toggle.hidden = cardsCount === 0
   if (count) count.textContent = cardsCount ? `${cardsCount} อุปกรณ์` : ''
+  if (cardsCount === 0 && controlsFolded) setControlsFolded(false)
   if (wasHidden !== panel.hidden) requestAnimationFrame(drawWires)
 }
 

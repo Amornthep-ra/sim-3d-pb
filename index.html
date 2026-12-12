@@ -60,12 +60,19 @@
       </div>
       <div class="viewport-stage">
         <aside id="controls-panel" class="controls-panel" aria-label="ปรับค่าอุปกรณ์จำลอง" hidden>
-          <div class="controls-head">
-            <span>ปรับค่าอุปกรณ์</span>
-            <small id="controls-count"></small>
+          <div class="controls-inner">
+            <div class="controls-head">
+              <span>ปรับค่าอุปกรณ์</span>
+              <small id="controls-count"></small>
+            </div>
+            <div id="controls-list" class="controls-list"></div>
           </div>
-          <div id="controls-list" class="controls-list"></div>
         </aside>
+        <button id="toggle-controls" class="outline" type="button" hidden aria-controls="controls-panel" aria-expanded="true" title="พับแผงปรับค่าอุปกรณ์" aria-label="พับแผงปรับค่าอุปกรณ์">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 5-7 7 7 7"/>
+          </svg>
+        </button>
         <div class="world-wrap"><div id="world" class="world tilted"><svg id="wires" aria-hidden="true"></svg></div></div>
       </div>
       <div id="circuit-tip" role="status">คลิกอุปกรณ์เพื่อเลือก · คลิกพินสองจุดเพื่อต่อสาย</div>
