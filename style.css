@@ -68,6 +68,8 @@ footer{border-top:1px solid var(--line);display:flex;justify-content:space-betwe
 .logo{background:linear-gradient(135deg,#8261f7,#348ef2);color:#fff}
 .hero{background:linear-gradient(110deg,#40236d 0%,#1d4b80 54%,#07594d 100%)}
 .hero:before{background-image:linear-gradient(#a6d9eb14 1px,transparent 1px),linear-gradient(90deg,#a6d9eb14 1px,transparent 1px)}
+.viewport:before{display:none}
+.viewport{overflow:clip}
 .card:hover{border-color:#57dfbd}
 .card[aria-pressed=true]{border-color:#57dfbd;box-shadow:0 0 0 1px #57dfbd65,0 8px 24px #02061760}
 .board-art{background:radial-gradient(ellipse at 55% 54%,#234b5966,transparent 74%),radial-gradient(#799da365 1px,transparent 1px) 0 0/16px 16px,#121827}

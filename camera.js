@@ -6,9 +6,31 @@ let scale = 1
 let panX = 0
 let panY = 0
 let drag = null
+let onViewChange = () => {}
 
 export function cameraScale() {
   return scale
+}
+
+export function getCameraState() {
+  return {panX, panY, scale}
+}
+
+function resetSurfaceScroll() {
+  surface.scrollLeft = 0
+  surface.scrollTop = 0
+}
+
+export function isValidCameraState(state) {
+  return state && Number.isFinite(state.panX) && Number.isFinite(state.panY) &&
+    Number.isFinite(state.scale) && state.scale >= minScale && state.scale <= maxScale
+}
+
+function applyCameraState(state) {
+  panX = state.panX
+  panY = state.panY
+  scale = state.scale
+  updateView()
 }
 
 function currentVisibleWorldBounds() {
@@ -23,6 +45,7 @@ function currentVisibleWorldBounds() {
 }
 
 export function visibleWorldBounds() {
+  resetSurfaceScroll()
   let bounds = currentVisibleWorldBounds()
   if (bounds.right <= bounds.left || bounds.bottom <= bounds.top) {
     centerView()
@@ -49,6 +72,7 @@ export function selectMode() {
 }
 
 function updateView() {
+  resetSurfaceScroll()
   world.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`
 }
 
@@ -65,6 +89,22 @@ function centerView() {
   updateView()
 }
 
+export function resetCamera() {
+  centerView()
+  onViewChange()
+}
+
+export function zoomOutCamera() {
+  if (scale <= minScale) return false
+  const bounds = surface.getBoundingClientRect()
+  zoom(0.8, {
+    clientX: bounds.left + bounds.width / 2,
+    clientY: bounds.top + bounds.height / 2,
+  })
+  onViewChange()
+  return true
+}
+
 function zoom(factor, point) {
   const next = Math.min(maxScale, Math.max(minScale, scale * factor))
   const current = world.getBoundingClientRect()
@@ -76,7 +116,11 @@ function zoom(factor, point) {
   updateView()
 }
 
-export function initCamera(onChange, hitsBoard) {
+export function initCamera(onChange, hitsBoard, initialState = null, onCameraChange = () => {}) {
+  resetSurfaceScroll()
+  const restoreInitialState = isValidCameraState(initialState)
+  onViewChange = onCameraChange
+  if (restoreInitialState) applyCameraState(initialState)
   const tools = document.createElement('div')
   tools.className = 'camera-tools'
   tools.setAttribute('role', 'group')
@@ -96,7 +140,7 @@ export function initCamera(onChange, hitsBoard) {
   addButton('tool-select', 'เลือกอุปกรณ์และต่อสาย', () => { selectMode(); onChange() }, 'M4 3l16 10-7 1 4 6-3 2-4-7-5 5z')
   addButton('tool-hand', 'เลื่อน ย้าย หมุน และซูม', () => { setHand(true); onChange() },
     'M7 12V5a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-13 4l-4-6c-1-2 1-3 3-2l2 2Z')
-  addButton('tool-reset', 'จัดมุมมองให้อยู่กึ่งกลาง', centerView,
+  addButton('tool-reset', 'จัดมุมมองให้อยู่กึ่งกลาง', resetCamera,
     'M12 3v4m0 10v4M3 12h4m10 0h4M6.3 6.3l2.8 2.8m5.8 5.8 2.8 2.8m0-11.4-2.8 2.8m-5.8 5.8-2.8 2.8')
   surface.append(tools)
   selectMode()
@@ -105,7 +149,8 @@ export function initCamera(onChange, hitsBoard) {
   const initialViewObserver = new ResizeObserver(() => {
     const bounds = surface.getBoundingClientRect()
     if (!bounds.width || !bounds.height) return
-    centerView()
+    if (restoreInitialState) applyCameraState(initialState)
+    else centerView()
     initialViewObserver.disconnect()
   })
   initialViewObserver.observe(surface)
@@ -116,6 +161,7 @@ export function initCamera(onChange, hitsBoard) {
     event.stopPropagation()
     const delta = event.deltaMode === 0 ? event.deltaY : event.deltaY * 16
     zoom(Math.exp(-Math.max(-250, Math.min(250, delta)) * 0.002), event)
+    onViewChange()
   }, {capture:true, passive:false})
 
   surface.addEventListener('pointerdown', event => {
@@ -136,6 +182,7 @@ export function initCamera(onChange, hitsBoard) {
     drag.x = event.clientX
     drag.y = event.clientY
     updateView()
+    onViewChange()
   })
   function finishPan(event) {
     if (drag?.id !== event.pointerId) return
