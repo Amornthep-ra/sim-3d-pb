@@ -5,8 +5,10 @@
   height: 1600px;
   transform: none;
   box-shadow: none;
-  background: transparent;
-  border: 0;
+  background-color: #14253991;
+  background-image: radial-gradient(#4b708c90 1px, transparent 1px);
+  background-size: 16px 16px;
+  border: 1px solid #31638480;
 }
 .viewport .world-wrap {
   flex: 1 1 clamp(520px, 80vh, 620px);
@@ -18,7 +20,7 @@
   transform: none !important;
 }
 .unit.board-unit, .unit.board-unit.selected {
-  width: min(820px, 96cqw);
+  width: min(820px, 92vw);
   height: auto;
   aspect-ratio: 1.4;
   padding: 0;

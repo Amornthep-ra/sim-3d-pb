@@ -1,5 +1,5 @@
 .lab-columns {
-  grid-template-columns: minmax(0, 3fr) 44px minmax(280px, 2fr);
+  grid-template-columns: minmax(0, 3fr) 44px minmax(0, 2fr);
   transition: grid-template-columns 280ms ease;
 }
 
@@ -37,7 +37,7 @@
   display: flex;
   flex: 1;
   flex-direction: column;
-  min-width: 0;
+  min-width: 280px;
   min-height: 0;
   padding: 17px;
 }
@@ -75,6 +75,10 @@
 }
 
 @media (max-width: 700px) {
+  .editor-content {
+    min-width: 0;
+  }
+
   .lab-columns {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
