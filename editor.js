@@ -48,6 +48,76 @@ function highlight() {
 
 code.addEventListener('input', highlight)
 code.addEventListener('scroll', synchronizeScroll)
+code.addEventListener('keydown', event => {
+  if (event.key === 'Tab') {
+    event.preventDefault()
+    const start = code.selectionStart
+    const end = code.selectionEnd
+
+    if (start === end) {
+      if (event.shiftKey) {
+        const lineStart = code.value.lastIndexOf('\n', start - 1) + 1
+        const line = code.value.slice(lineStart, start)
+        const removeCount = Math.min(2, (code.value.slice(lineStart).match(/^ */) || [''])[0].length)
+        if (removeCount) {
+          code.setRangeText('', lineStart, lineStart + removeCount)
+          code.selectionStart = code.selectionEnd = Math.max(lineStart, start - removeCount)
+        }
+      } else {
+        code.setRangeText('  ', start, end)
+        code.selectionStart = code.selectionEnd = start + 2
+      }
+    } else {
+      const lineStart = code.value.lastIndexOf('\n', start - 1) + 1
+      const selectionEnd = end > start && code.value[end - 1] === '\n' ? end - 1 : end
+      const blockEnd = code.value.indexOf('\n', selectionEnd)
+      const lineEnd = blockEnd === -1 ? code.value.length : blockEnd
+      const block = code.value.slice(lineStart, lineEnd)
+
+      if (event.shiftKey) {
+        const lines = block.split('\n')
+        let removedBeforeStart = 0
+        let removedBeforeSelection = 0
+        let removedTotal = 0
+        const shifted = lines.map((line, index) => {
+          const removeCount = Math.min(2, (line.match(/^ */) || [''])[0].length)
+          if (index === 0) removedBeforeStart = removeCount
+          if (lineStart + lines.slice(0, index).reduce((length, item, i) => length + item.length + (i < lines.length - 1 ? 1 : 0), 0) < start) {
+            removedBeforeSelection += removeCount
+          }
+          removedTotal += removeCount
+          return line.slice(removeCount)
+        }).join('\n')
+        code.setRangeText(shifted, lineStart, lineEnd)
+        code.selectionStart = Math.max(lineStart, start - removedBeforeStart)
+        code.selectionEnd = Math.max(code.selectionStart, end - removedTotal)
+      } else {
+        const shifted = block.split('\n').map(line => '  ' + line).join('\n')
+        code.setRangeText(shifted, lineStart, lineEnd)
+        code.selectionStart = start + 2
+        code.selectionEnd = end + 2 * block.split('\n').length
+      }
+    }
+    highlight()
+    code.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    const start = code.selectionStart
+    const end = code.selectionEnd
+    const lineStart = code.value.lastIndexOf('\n', start - 1) + 1
+    const beforeCursor = code.value.slice(lineStart, start)
+    const leading = (beforeCursor.match(/^ */) || [''])[0]
+    const beforeIndentEnd = beforeCursor.replace(/[ \t]+$/, '')
+    const extra = beforeIndentEnd.endsWith('{') ? '  ' : ''
+    const insertion = '\n' + leading + extra
+    code.setRangeText(insertion, start, end)
+    code.selectionStart = code.selectionEnd = start + insertion.length
+    highlight()
+    code.dispatchEvent(new Event('input', { bubbles: true }))
+  }
+})
 new ResizeObserver(() => {
   colors.style.width = code.clientWidth + 'px'
   colors.style.height = code.clientHeight + 'px'
