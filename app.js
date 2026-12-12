@@ -1,5 +1,8 @@
-import { initCamera, cameraScale, visibleWorldBounds, selectMode, handActive } from './camera.js'
-import { initFold } from './fold.js'
+import {
+  initCamera, cameraScale, visibleWorldBounds, getCameraState, isValidCameraState,
+  resetCamera, zoomOutCamera, selectMode, handActive,
+} from './camera.js'
+import {initFold} from './fold.js'
 import { nkpBoard, nkpSockets, portAliases } from './nkp-board.js'
 import { drawNkp } from './nkp-model.js'
 import { createNkp3d } from './nkp-three.js'
@@ -276,6 +279,10 @@ function validateSavedState(state) {
       !Array.isArray(state.units) || !Array.isArray(state.connections)) {
     throw new Error('Saved circuit lab state has an unsupported format.')
   }
+  const camera = state.camera ?? null
+  if (camera !== null && !isValidCameraState(camera)) {
+    throw new Error('Saved circuit lab contains an invalid camera position.')
+  }
 
   const ids = new Set()
   const savedUnits = state.units.map(unit => {
@@ -336,6 +343,7 @@ function validateSavedState(state) {
     code: state.code,
     editorExpanded: state.editorExpanded,
     usbConnected: typeof state.usbConnected === 'boolean' ? state.usbConnected : true,
+    camera,
   }
 }
 
@@ -377,6 +385,7 @@ function saveState() {
     code: $('code').value,
     editorExpanded,
     usbConnected,
+    camera: getCameraState(),
   }
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
@@ -468,6 +477,7 @@ function openLab(restoredState = null) {
   $('lab').hidden = false
 
   if (isNewLab) {
+    if (!restoredState) resetCamera()
     if (restoredState) {
       for (const savedUnit of restoredState.units) addUnit(savedUnit.type, savedUnit)
       nextUnit = Math.max(...units.map(unit => unit.id)) + 1
@@ -550,7 +560,7 @@ for (const [type, part] of Object.entries(components)) {
     const unit = addUnit(type)
     renderSignals()
     $('part-buttons').parentElement.open = false
-    unit.visual.focus()
+    unit.visual.focus({preventScroll:true})
   }
   $('part-buttons').append(button)
 }
@@ -765,7 +775,7 @@ function attachSensorControls(unit) {
   syncControlsPanel()
 }
 
-function placeUnitInView(unit) {
+function placeUnitInView(unit, zoomOutAttempts = 0) {
   const bounds = visibleWorldBounds()
   const zoom = cameraScale()
   const width = unit.element.offsetWidth
@@ -798,7 +808,16 @@ function placeUnitInView(unit) {
   const maxOffsetY = Math.max(0, (bounds.bottom - bounds.top - height - gap * 2) / 2)
   const offsetX = Math.min((board?.element.offsetWidth ?? 0) / 2 + width / 2 + gap, maxOffsetX)
   const offsetY = Math.min((board?.element.offsetHeight ?? 0) / 2 + height / 2 + gap, maxOffsetY)
-  const isClear = (left, top) => units.every(existing => {
+  const isClearOfBoard = (left, top) => {
+    if (!board) return true
+    const boardLeft = board.element.offsetLeft - board.element.offsetWidth / 2
+    const boardTop = board.element.offsetTop - board.element.offsetHeight / 2
+    return left + width + gap <= boardLeft ||
+      boardLeft + board.element.offsetWidth + gap <= left ||
+      top + height + gap <= boardTop ||
+      boardTop + board.element.offsetHeight + gap <= top
+  }
+  const isClear = (left, top) => isClearOfBoard(left, top) && units.every(existing => {
     if (existing === unit || existing.type === 'board') return true
     const otherLeft = existing.element.offsetLeft
     const otherTop = existing.element.offsetTop
@@ -819,7 +838,7 @@ function placeUnitInView(unit) {
     if (position) return position
   }
 
-  const search = (areaMinLeft, areaMaxLeft, areaMinTop, areaMaxTop) => {
+  const search = (areaMinLeft, areaMaxLeft, areaMinTop, areaMaxTop, available = isClear) => {
     const positions = []
     const stepX = Math.max(40, width + gap)
     const stepY = Math.max(40, height + gap)
@@ -833,11 +852,14 @@ function placeUnitInView(unit) {
       }
     }
     positions.sort((a, b) => a.distance - b.distance)
-    return positions.find(position => isClear(position.left, position.top)) ?? null
+    return positions.find(position => available(position.left, position.top)) ?? null
   }
-  return search(minLeft, maxLeft, minTop, maxTop) ??
-    search(0, worldMaxLeft, 0, worldMaxTop) ??
-    { left: minLeft, top: minTop }
+  const position = search(minLeft, maxLeft, minTop, maxTop)
+  if (position) return position
+  if (zoomOutAttempts < 20 && zoomOutCamera()) {
+    return placeUnitInView(unit, zoomOutAttempts + 1)
+  }
+  return {left: minLeft, top: minTop}
 }
 
 function attachPartPins(unit, type, captionText) {
@@ -1055,7 +1077,24 @@ $('remove').onclick = () => {
   renderSignals()
   scheduleSave()
 }
-
+$('clear-circuit').onclick = () => {
+  stop()
+  cancelPin()
+  const board = units.find(unit => unit.type === 'board')
+  for (const unit of units) {
+    if (unit === board) continue
+    unit.model.dispose()
+    unit.element.remove()
+  }
+  units = board ? [board] : []
+  connections = []
+  nextUnit = board ? board.id + 1 : 0
+  clearSelection()
+  drawWires()
+  renderSignals()
+  $('circuit-tip').textContent = 'ล้างอุปกรณ์และสายไฟแล้ว'
+  saveState()
+}
 function cancelPin() {
   pendingPin?.element.classList.remove('active')
   pendingPin = null
@@ -1972,7 +2011,7 @@ initCamera(() => {
   clearSelection()
   cancelPin()
   drawWires()
-}, event => units[0]?.model.hitsBoard(event))
+}, event => units[0]?.model.hitsBoard(event), savedState?.camera, scheduleSave)
 initFold(drawWires, editorExpanded, expanded => {
   editorExpanded = expanded
   scheduleSave()
