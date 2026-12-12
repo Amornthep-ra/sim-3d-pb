@@ -277,19 +277,6 @@ void loop() {
   delay(800);
 }`,
   },
-  {
-    name: 'ตัวอย่างโค้ด: ไฟกระพริบ Blink LED (GPIO23)',
-    code: `void setup() {
-  pinMode(23, OUTPUT);
-}
-
-void loop() {
-  digitalWrite(23, HIGH);
-  delay(500);
-  digitalWrite(23, LOW);
-  delay(500);
-}`,
-  },
 ]
 
 const presetSelect = $('sketch-preset')
@@ -1725,8 +1712,11 @@ function compile(code) {
     if (t.type === 'id' && ['int', 'float', 'double', 'long', 'bool'].includes(t.value)) {
       idx++
       const name = consume('id').value
-      consume('sym', '=')
-      const expr = parseExpr()
+      let expr = { kind: 'lit', value: 0 }
+      if (peek()?.type === 'sym' && peek().value === '=') {
+        consume('sym', '=')
+        expr = parseExpr()
+      }
       consume('sym', ';')
       return { kind: 'assign', name, expr }
     }
@@ -1889,10 +1879,17 @@ function start() {
   units[0]?.model.setOledLines?.(['RUNNING...'])
   const servoAttachments = new Map()
   const servoWarnings = new Set()
+  const sensorWarnings = new Set()
 
   function warnServoOnce(name, message) {
     if (servoWarnings.has(name)) return
     servoWarnings.add(name)
+    log(message)
+  }
+
+  function warnSensorOnce(name, message) {
+    if (sensorWarnings.has(name)) return
+    sensorWarnings.add(name)
     log(message)
   }
 
@@ -1922,7 +1919,32 @@ function start() {
       }
     }
     if (expr.kind === 'hwRead') {
-      if (expr.fn === 'analogRead') return readAnalogValue(expr.pin)
+      if (expr.fn === 'analogRead') {
+        const analogSensor = findJstSensorOnPin(expr.pin)
+        const boardPin = units[0]?.pins[expr.pin]
+        const level = signalNetwork()
+        let irSensorPowered = false
+        if (boardPin) {
+          const seen = new Set([boardPin])
+          const queue = [boardPin]
+          for (const cur of queue) {
+            for (const c of connections) {
+              if (c.kind !== 'wire') continue
+              const nxt = cur === c.a ? c.b : cur === c.b ? c.a : null
+              if (nxt && !seen.has(nxt)) { seen.add(nxt); queue.push(nxt) }
+            }
+          }
+          irSensorPowered = queue.some(p => p.unit.type === 'ir_sensor' &&
+            p.name === 'AO' && level(p.unit.pins.VCC) === 1 && level(p.unit.pins.GND) === 0)
+        }
+        const analogPowered = analogSensor && isJstUnitPowered(analogSensor) &&
+          (analogSensor.type === 'ldr01' || analogSensor.type === 'soil01')
+        if (!analogPowered && !irSensorPowered) {
+          warnSensorOnce('analogRead:' + expr.pin,
+            `ต่อเซนเซอร์ LDR/Soil01 หรือจ่ายไฟให้เซนเซอร์ก่อนอ่าน analogRead(${expr.pin})`)
+        }
+        return readAnalogValue(expr.pin)
+      }
       if (expr.fn === 'digitalRead') return signalNetwork()(units[0].pins[expr.pin]) ?? 0
       if (expr.fn === 'dhtReadTemp' || expr.fn === 'dhtReadHumid') {
         const s = findJstSensorOnPin(expr.pin)
@@ -1931,15 +1953,32 @@ function start() {
         }
         const boardPin = units[0]?.pins[expr.pin]
         const signalLevel = signalNetwork()
-        const sensor = units.find(unit => unit.type === 'sensor' &&
-          directlyConnected(boardPin, unit.pins.DATA) &&
-          signalLevel(unit.pins.VCC) === 1 && signalLevel(unit.pins.GND) === 0)
-        if (sensor) return expr.fn === 'dhtReadTemp' ? sensor.sim.temp : sensor.sim.humid
+        const sensor = units.find(unit => unit.type === 'sensor' && directlyConnected(boardPin, unit.pins.DATA))
+        if (sensor && signalLevel(sensor.pins.VCC) === 1 && signalLevel(sensor.pins.GND) === 0) {
+          return expr.fn === 'dhtReadTemp' ? sensor.sim.temp : sensor.sim.humid
+        }
+        if (sensor) {
+          warnSensorOnce(expr.fn + ':' + expr.pin,
+            `จ่ายไฟ VCC และต่อ GND ให้เซนเซอร์ DHT ก่อนเรียก ${expr.fn}(${expr.pin})`)
+        } else if (s) {
+          warnSensorOnce(expr.fn + ':' + expr.pin,
+            `จ่ายไฟให้เซนเซอร์ DHT ก่อนเรียก ${expr.fn}(${expr.pin})`)
+        } else {
+          warnSensorOnce(expr.fn + ':' + expr.pin,
+            `ต่อเซนเซอร์ DHT11/DHT22 ที่พิน ${expr.pin} ก่อนเรียก ${expr.fn}(${expr.pin})`)
+        }
         return 0
       }
       if (expr.fn === 'ds18b20Read') {
         const s = findJstSensorOnPin(expr.pin)
         if (s?.type === 'ds18b20' && isJstUnitPowered(s)) return s.sim.waterTemp
+        if (s?.type === 'ds18b20') {
+          warnSensorOnce('ds18b20Read:' + expr.pin,
+            `จ่ายไฟให้เซนเซอร์ DS18B20 ก่อนเรียก ds18b20Read(${expr.pin})`)
+        } else {
+          warnSensorOnce('ds18b20Read:' + expr.pin,
+            `ต่อเซนเซอร์ DS18B20 ที่พิน ${expr.pin} ก่อนเรียก ds18b20Read(${expr.pin})`)
+        }
         return 0
       }
     }

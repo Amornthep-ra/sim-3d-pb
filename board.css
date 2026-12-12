@@ -20,7 +20,7 @@
   transform: none !important;
 }
 .unit.board-unit, .unit.board-unit.selected {
-  width: min(820px, 92vw);
+  width: min(820px, 96cqw);
   height: auto;
   aspect-ratio: 1.4;
   padding: 0;
@@ -313,7 +313,7 @@
   flex-direction: column;
   overflow: hidden;
   z-index: 2;
-  max-height: clamp(520px, 80vh, 620px);
+  max-height: 100%;
   transition: width 240ms ease, flex-basis 240ms ease, opacity 200ms ease, border-color 200ms ease;
 }
 .controls-inner {
