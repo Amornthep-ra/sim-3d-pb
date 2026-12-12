@@ -1673,20 +1673,38 @@ export function createPart3d(element, overlay, type) {
   partGroup.updateMatrixWorld(true)
   const initialBounds = new THREE.Box3().setFromObject(partGroup)
   const initialSphere = initialBounds.getBoundingSphere(new THREE.Sphere())
-  const initialSize = initialBounds.getSize(new THREE.Vector3())
+  const fitRadius = Math.max(initialSphere.radius + initialSphere.center.length(), 8)
+  const tightBounds = new THREE.Box3()
+  partGroup.traverse(obj => {
+    if (!obj.isMesh || !obj.visible) return
+    const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material
+    if (mat?.transparent && mat?.depthWrite === false) return
+    tightBounds.expandByObject(obj)
+  })
+  if (tightBounds.isEmpty()) tightBounds.copy(initialBounds)
+  const boundCorners = [
+    new THREE.Vector3(tightBounds.min.x, tightBounds.min.y, tightBounds.min.z),
+    new THREE.Vector3(tightBounds.min.x, tightBounds.min.y, tightBounds.max.z),
+    new THREE.Vector3(tightBounds.min.x, tightBounds.max.y, tightBounds.min.z),
+    new THREE.Vector3(tightBounds.min.x, tightBounds.max.y, tightBounds.max.z),
+    new THREE.Vector3(tightBounds.max.x, tightBounds.min.y, tightBounds.min.z),
+    new THREE.Vector3(tightBounds.max.x, tightBounds.min.y, tightBounds.max.z),
+    new THREE.Vector3(tightBounds.max.x, tightBounds.max.y, tightBounds.min.z),
+    new THREE.Vector3(tightBounds.max.x, tightBounds.max.y, tightBounds.max.z),
+  ]
 
   function fitCamera() {
     if (width === 0 || height === 0) return
     const aspect = width / height
     camera.aspect = aspect
-    const halfFov = THREE.MathUtils.degToRad(camera.fov / 2)
-    const tanHalf = Math.tan(halfFov)
-    const depthPad = initialSize.z * 0.55 + 3.2
-    const fitH = (initialSize.y * 1.22) / (2 * tanHalf) + depthPad
-    const fitW = (initialSize.x * 1.18) / (2 * tanHalf * aspect) + depthPad
-    const radius = Math.max(initialSphere.radius, 8)
-    baseDistance = Math.max(fitH, fitW, radius * 1.15)
-    camera.position.set(0, 0, Math.max(baseDistance * zoomFactor, radius * 1.25))
+    const halfFovY = THREE.MathUtils.degToRad(camera.fov / 2)
+    const halfFovX = Math.atan(Math.tan(halfFovY) * aspect)
+    const limitingHalfFov = Math.min(halfFovY, halfFovX)
+    const distanceForMargin = margin => Math.max((fitRadius * margin) / Math.sin(limitingHalfFov), 1)
+    baseDistance = distanceForMargin(1.14)
+    const minDistance = distanceForMargin(1.03)
+    minimumZoomFactor = minDistance / baseDistance
+    camera.position.set(0, 0, Math.max(baseDistance * zoomFactor, minDistance))
     camera.lookAt(0, 0, 0)
     camera.updateProjectionMatrix()
   }
@@ -1737,9 +1755,11 @@ export function createPart3d(element, overlay, type) {
     hitsBoard() {
       return true
     },
-    setRotation(pitch, yaw) {
+    setRotation(pitch, yaw, roll = 0) {
+      partGroup.rotation.order = 'XYZ'
       partGroup.rotation.x = THREE.MathUtils.degToRad(pitch)
       partGroup.rotation.y = THREE.MathUtils.degToRad(yaw)
+      partGroup.rotation.z = THREE.MathUtils.degToRad(-roll)
       render()
     },
     setSimState(nextState) {
@@ -1752,9 +1772,30 @@ export function createPart3d(element, overlay, type) {
     },
     zoomBy(deltaY) {
       const current = Math.max(zoomFactor, minimumZoomFactor)
-      zoomFactor = THREE.MathUtils.clamp(current * Math.exp(deltaY * 0.0015), 0.45, 2.8)
+      zoomFactor = THREE.MathUtils.clamp(current * Math.exp(deltaY * 0.0015), minimumZoomFactor, 2.6)
       fitCamera()
       render()
+    },
+    getProjectedBounds() {
+      if (width === 0 || height === 0) return null
+      partGroup.updateMatrixWorld(true)
+      let left = Infinity
+      let right = -Infinity
+      let top = Infinity
+      let bottom = -Infinity
+      const pt = new THREE.Vector3()
+      for (const corner of boundCorners) {
+        pt.copy(corner)
+        partGroup.localToWorld(pt)
+        pt.project(camera)
+        const sx = (pt.x * 0.5 + 0.5) * width
+        const sy = (0.5 - pt.y * 0.5) * height
+        if (sx < left) left = sx
+        if (sx > right) right = sx
+        if (sy < top) top = sy
+        if (sy > bottom) bottom = sy
+      }
+      return { left, right, top, bottom }
     },
     projectPoint({ name, x = 0, y = 0, z = 0 }) {
       if (width === 0 || height === 0) return { x: 0, y: 0 }

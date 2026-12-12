@@ -444,12 +444,14 @@ export function createNkp3d(element, overlay) {
   const board = new THREE.Group()
   scene.add(board)
   const { usbCable, pwrLedMat, drawOled } = buildBoard(board)
-  usbCable.visible = false
+  // Include the attached USB-C plug & cord in fitRadius so rotating 360° never clips the board or USB plug
+  usbCable.visible = true
   board.updateMatrixWorld(true)
   const cameraTarget = board.getWorldPosition(new THREE.Vector3())
   const bounds = new THREE.Box3().setFromObject(board)
   const boundsSphere = bounds.getBoundingSphere(new THREE.Sphere())
   const fitRadius = boundsSphere.radius + boundsSphere.center.distanceTo(cameraTarget)
+  usbCable.visible = false
 
   let width = 0
   let height = 0
@@ -510,9 +512,11 @@ export function createNkp3d(element, overlay) {
       }, camera)
       return ray.intersectObject(board, true).length > 0
     },
-    setRotation(pitch, yaw) {
+    setRotation(pitch, yaw, roll = 0) {
+      board.rotation.order = 'XYZ'
       board.rotation.x = THREE.MathUtils.degToRad(pitch)
       board.rotation.y = THREE.MathUtils.degToRad(yaw)
+      board.rotation.z = THREE.MathUtils.degToRad(-roll)
       render()
     },
     zoomBy(deltaY) {

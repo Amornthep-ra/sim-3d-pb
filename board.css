@@ -109,54 +109,47 @@
   width: 100%;
   height: 100%;
 }
+/* Square 3D bounding-sphere viewports so 360° rotation NEVER clips any part */
 .unit.webgl-part-unit {
-  width: 164px;
+  width: 172px;
 }
 .unit.webgl-part-unit .model-control {
   width: 100%;
-  height: 112px;
+  height: 172px;
 }
-.unit.webgl-part-unit[data-part="ir_sensor"] {
+.unit.webgl-part-unit[data-part="ir_sensor"],
+.unit.webgl-part-unit[data-part="soil01"],
+.unit.webgl-part-unit[data-part="ds18b20"],
+.unit.webgl-part-unit[data-part="water_pump"] {
   width: 186px;
 }
-.unit.webgl-part-unit[data-part="ir_sensor"] .model-control {
-  height: 70px;
-}
-.unit.webgl-part-unit[data-part="soil01"] {
-  width: 192px;
-}
-.unit.webgl-part-unit[data-part="soil01"] .model-control {
-  height: 72px;
-}
-.unit.webgl-part-unit[data-part="ds18b20"] {
-  width: 188px;
-}
-.unit.webgl-part-unit[data-part="ds18b20"] .model-control {
-  height: 78px;
-}
-.unit.webgl-part-unit[data-part="water_pump"] {
-  width: 172px;
-}
+.unit.webgl-part-unit[data-part="ir_sensor"] .model-control,
+.unit.webgl-part-unit[data-part="soil01"] .model-control,
+.unit.webgl-part-unit[data-part="ds18b20"] .model-control,
 .unit.webgl-part-unit[data-part="water_pump"] .model-control {
-  height: 94px;
+  height: 186px;
 }
-.unit.webgl-part-unit[data-part="ldr01"] {
-  width: 126px;
-}
-.unit.webgl-part-unit[data-part="ldr01"] .model-control {
-  height: 110px;
-}
+.unit.webgl-part-unit[data-part="ldr01"],
 .unit.webgl-part-unit[data-part="dht11"] {
-  width: 124px;
+  width: 158px;
 }
+.unit.webgl-part-unit[data-part="ldr01"] .model-control,
 .unit.webgl-part-unit[data-part="dht11"] .model-control {
-  height: 120px;
+  height: 158px;
 }
 .unit.webgl-part-unit .model-control.webgl-model {
   overflow: visible;
 }
 .unit.webgl-part-unit .pins {
   max-width: 192px;
+}
+.unit.webgl-part-unit .unit-caption {
+  position: absolute;
+  left: 50%;
+  top: 72%;
+  transform: translateX(-50%);
+  margin-top: 0;
+  z-index: 3;
 }
 
 /* 3D-projected terminal sockets glued onto physical pins/connectors of every 3D part */
@@ -172,7 +165,8 @@
   height: 7.5px;
   min-width: 0;
   padding: 0;
-  font: 800 8px/1 var(--mono);
+  font-size: 0;
+  line-height: 1;
   color: transparent;
   border: 1.5px solid #e2c278;
   border-radius: 50%;
@@ -184,6 +178,7 @@
 .part-pin.pin-pos {
   width: 14px;
   height: 14px;
+  font: 800 10px/1 var(--mono);
   color: #fff;
   background: #dc2626;
   border-color: #fecaca;
@@ -191,15 +186,18 @@
 .part-pin.pin-neg {
   width: 14px;
   height: 14px;
+  font: 800 10px/1 var(--mono);
   color: #f8fafc;
   background: #1e293b;
   border-color: #cbd5e1;
 }
-.part-pin.jst-socket {
-  width: 15px;
-  height: 15px;
+.part-pin.jst-socket,
+.pin.part-pin.jst-socket {
+  width: 14px;
+  height: 14px;
   border-radius: 4px;
   padding: 0;
+  font-size: 0;
   color: transparent;
   background: #f3f2ea;
   border: 2px solid #57dfbd;
@@ -450,15 +448,15 @@
   }
 }
 
-.pin.jst-socket {
+.pin.jst-socket:not(.part-pin):not(.board-pin) {
   background: #eff1e8;
   color: #12202d;
   border-color: #cbd5e1;
   font-weight: 800;
   padding: 2px 7px;
 }
-.pin.jst-socket.active,
-.pin.jst-socket:hover {
+.pin.jst-socket:not(.part-pin):not(.board-pin).active,
+.pin.jst-socket:not(.part-pin):not(.board-pin):hover {
   background: var(--sky);
   color: #061826;
   border-color: #cef2fe;
@@ -594,4 +592,220 @@
   color: var(--sky);
   font: 700 11px var(--mono);
   text-align: center;
+}
+
+/* Layout orientation & quick-rotate toolbar + on-model floating gizmo */
+.rotate-toolbar-group {
+  display: inline-flex;
+  gap: 4px;
+}
+.rotate-toolbar-group button {
+  min-width: 36px;
+  padding: 6px 9px;
+  font-size: 16px;
+  line-height: 1;
+}
+.rotate-gizmo {
+  position: absolute;
+  left: 50%;
+  top: -10px;
+  transform: translate(-50%, -100%);
+  display: none;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px;
+  border-radius: 999px;
+  background: #0b1628ee;
+  border: 1px solid #3c5b7c;
+  box-shadow: 0 6px 18px #0009;
+  z-index: 8;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+.unit.selected:not(.board-unit) > .rotate-gizmo {
+  display: inline-flex;
+}
+.rotate-gizmo button {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #dbeafe;
+  font: 700 13px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.rotate-gizmo button:hover {
+  background: #1d3550;
+  color: var(--sky);
+}
+.rotate-gizmo .rotate-dial {
+  min-width: 40px;
+  padding: 0 6px;
+  font: 700 10px/1 var(--mono);
+  color: var(--sky);
+  background: #13253c;
+  border: 1px solid #2b4766;
+  cursor: ew-resize;
+  user-select: none;
+  touch-action: none;
+}
+.rotate-gizmo .rotate-dial:hover,
+.rotate-gizmo .rotate-dial.dragging {
+  background: #173a4a;
+  border-color: var(--sky);
+  color: #ffffff;
+}
+
+/* Wire color palette & interactive waypoint handles */
+.wire-palette {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border: 1px solid #334a66;
+  border-radius: 8px;
+  background: #101b30;
+}
+.wire-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.wire-swatch {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #0b1424;
+  box-shadow: 0 0 0 1px #475569;
+  cursor: pointer;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.wire-swatch:hover {
+  transform: scale(1.15);
+}
+.wire-swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--sky);
+  transform: scale(1.12);
+}
+#wire-straighten {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+#wires .wire-waypoint {
+  pointer-events: auto;
+  cursor: move;
+}
+#wires .wire-mid-handle {
+  pointer-events: auto;
+  cursor: copy;
+  opacity: 0.72;
+  transition: opacity 0.12s;
+}
+#wires .wire-mid-handle:hover {
+  opacity: 1;
+}
+@keyframes short-pulse {
+  0%, 100% { filter: drop-shadow(0 0 4px #ff3b5c); }
+  50% { filter: drop-shadow(0 0 12px #ff3b5c); }
+}
+#wires .wire-shorted {
+  animation: short-pulse 0.8s ease-in-out infinite;
+}
+
+/* Real-time circuit diagnostics badge & popover */
+.diag-menu {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.diag-menu summary {
+  list-style: none;
+  font: 700 12px system-ui, "Noto Sans Thai", sans-serif;
+  padding: 7px 11px;
+  white-space: nowrap;
+}
+.diag-menu summary::-webkit-details-marker {
+  display: none;
+}
+#diag-badge.diag-ok {
+  color: #57dfbd;
+  border-color: #265955;
+  background: #0d2426;
+}
+#diag-badge.diag-warn {
+  color: #fde68a;
+  border-color: #b45309;
+  background: #2c1e0c;
+}
+#diag-badge.diag-error {
+  color: #fecaca;
+  border-color: #ef4444;
+  background: #3d121d;
+  box-shadow: 0 0 12px #ef444455;
+}
+.diag-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 280px;
+  max-width: 340px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 8px;
+  display: grid;
+  gap: 6px;
+  background: #0e192cf5;
+  border: 1px solid #3c5472;
+  border-radius: 10px;
+  box-shadow: 0 14px 28px #020612cc;
+  z-index: 35;
+}
+.diag-item {
+  width: 100%;
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: 7px;
+  border: 1px solid #2c405c;
+  background: #142238;
+  color: #e2ecf8;
+  font: 500 12px/1.4 system-ui, "Noto Sans Thai", sans-serif;
+  display: grid;
+  gap: 2px;
+}
+.diag-item:hover {
+  border-color: var(--sky);
+}
+.diag-item strong {
+  font-size: 12px;
+}
+.diag-item.error {
+  border-color: #dc2626;
+  background: #34131e;
+}
+.diag-item.error strong {
+  color: #fca5a5;
+}
+.diag-item.warn {
+  border-color: #d97706;
+  background: #2b1f0e;
+}
+.diag-item.warn strong {
+  color: #fde68a;
+}
+.diag-empty {
+  padding: 6px 8px;
+  font-size: 12px;
+  color: #86efac;
+}
+.unit.diag-warn-unit .model-control {
+  filter: drop-shadow(0 0 10px #f59e0baa);
+}
+.unit.diag-error-unit .model-control {
+  filter: drop-shadow(0 0 12px #ef4444cc);
 }

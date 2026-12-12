@@ -51,8 +51,19 @@
         <button id="jst-toggle" class="outline" aria-pressed="false" title="ต่อสาย JST 2.0 3-pin (แดง/ขาว/ดำ) จากพอร์ต A0–A8 ไปยังเซนเซอร์">สาย JST 2.0</button>
         <button id="usb-toggle" class="outline" aria-pressed="true" title="เสียบหรือถอดสาย USB Type-C เข้ากับพอร์ตบอร์ด NKP_ONE">USB Type-C: เสียบอยู่</button>
         <button id="view-toggle" class="outline" aria-pressed="true">มุมมอง 3D</button>
+        <div class="rotate-toolbar-group" role="group" aria-label="เครื่องมือหมุนและย้อนกลับ">
+          <button id="undo-btn" class="outline" type="button" disabled title="ย้อนกลับ (Ctrl+Z)" aria-label="ย้อนกลับ">↶</button>
+          <button id="redo-btn" class="outline" type="button" disabled title="ทำซ้ำ (Ctrl+Y)" aria-label="ทำซ้ำ">↷</button>
+          <button id="rotate-ccw" class="outline" type="button" disabled title="หมุนซ้าย 90° (Shift+R)" aria-label="หมุนซ้าย 90 องศา">↺</button>
+          <button id="rotate-cw" class="outline" type="button" disabled title="หมุนขวา 90° (R)" aria-label="หมุนขวา 90 องศา">↻</button>
+          <button id="flip-part" class="outline" type="button" disabled title="พลิกด้านหน้า/ด้านหลัง (F)" aria-label="พลิกด้านหน้าหรือด้านหลัง">⇄</button>
+        </div>
+        <div id="wire-palette" class="wire-palette" role="group" aria-label="ปรับแต่งสายไฟที่เลือก" hidden>
+          <div id="wire-swatches" class="wire-swatches"></div>
+          <button id="wire-straighten" class="outline" type="button" title="ล้างจุดหักมุมของสายไฟ">เส้นตรง</button>
+        </div>
         <button id="inspect-part" class="outline" disabled title="ดูโมเดล 3D ด้านหน้า/ด้านหลังของอุปกรณ์ที่เลือก">ดูโมเดล 3D</button>
-        <button id="remove" class="outline" disabled title="ลบที่เลือก หรือลากอุปกรณ์มาทิ้ง" aria-label="ลบที่เลือก">
+        <button id="remove" class="outline" disabled title="ลบที่เลือก (Delete) หรือลากอุปกรณ์มาทิ้ง" aria-label="ลบที่เลือก">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14M10 10v7m4-7v7"/>
           </svg>
@@ -60,6 +71,10 @@
         <button id="clear-circuit" class="outline" type="button" title="ล้างอุปกรณ์และสายไฟทั้งหมด">
           ล้างวงจร
         </button>
+        <details id="diag-menu" class="diag-menu">
+          <summary id="diag-badge" class="outline diag-ok" title="ตรวจสอบสถานะวงจรอัตโนมัติ">✓ วงจรปกติ</summary>
+          <div id="diag-list" class="diag-list"></div>
+        </details>
       </div>
       <div class="viewport-stage">
         <aside id="controls-panel" class="controls-panel" aria-label="ปรับค่าอุปกรณ์จำลอง" hidden>
