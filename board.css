@@ -64,3 +64,16 @@
 #cards:has(> :only-child) {
   grid-template-columns: minmax(0, 360px);
 }
+
+#remove {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  padding: 0;
+}
+#remove:is(.drop-target, :enabled:hover) {
+  color: #fecaca;
+  border-color: #fb7185;
+  background: #622133;
+}
+.unit-caption { user-select: none; }
