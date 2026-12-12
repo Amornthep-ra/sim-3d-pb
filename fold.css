@@ -1,29 +1,145 @@
+.lab-columns {
+  grid-template-columns: minmax(0, 3fr) 44px minmax(280px, 2fr);
+  transition: grid-template-columns 280ms ease;
+}
+
+.lab-columns > .viewport {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.lab-columns > #toggle-editor {
+  grid-column: 2;
+  grid-row: 1;
+  z-index: 3;
+  align-self: center;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 52px;
+  padding: 0;
+  border-radius: 8px;
+}
+
+.lab-columns > .editor {
+  grid-column: 3;
+  grid-row: 1;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  opacity: 1;
+  transform: translateX(0);
+  transition: opacity 280ms ease, transform 280ms ease, border-color 280ms ease;
+}
+
+.editor-content {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 17px;
+}
+
 .lab-columns.editor-folded {
-  grid-template-columns: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) 44px minmax(0, 0fr);
+}
+
+.lab-columns.editor-folded > .editor {
+  border-left-color: transparent;
+  opacity: 0;
+  transform: translateX(16px);
+  pointer-events: none;
 }
 
 #toggle-editor {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
+  position: relative;
+}
+
+#toggle-editor span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
   white-space: nowrap;
 }
 
+#toggle-editor svg {
+  transition: transform 280ms ease;
+}
+
 #toggle-editor[aria-expanded="false"] svg {
-  transform: scaleX(-1);
+  transform: rotate(180deg);
 }
 
 @media (max-width: 700px) {
-  .lab-top {
-    flex-wrap: wrap;
+  .lab-columns {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 44px auto;
   }
 
+  .lab-columns > .viewport {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .lab-columns > #toggle-editor {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: center;
+    align-self: end;
+    width: auto;
+    min-width: 48px;
+    height: 42px;
+    margin-left: 0;
+    padding: 8px 14px;
+    border-radius: 8px 8px 0 0;
+  }
+
+  #toggle-editor span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+  }
+
+  .lab-columns > .editor {
+    grid-column: 1;
+    grid-row: 3;
+    max-height: var(--editor-height, 1600px);
+    border-left: 0;
+    border-top: 1px solid var(--line);
+    transform: translateY(0);
+    transition: max-height 280ms ease, opacity 280ms ease, transform 280ms ease,
+      border-color 280ms ease;
+  }
+
+  .lab-columns > .editor > .editor-content {
+    flex: none;
+    height: max-content;
+    min-height: max-content;
+  }
+
+  .lab-columns.editor-folded {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) 44px minmax(0, 0fr);
+  }
+
+  .lab-columns.editor-folded > .editor {
+    max-height: 0;
+    border-top-color: transparent;
+    transform: translateY(-8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lab-columns,
+  .lab-columns > .editor,
   #toggle-editor svg {
-    transform: rotate(90deg);
-  }
-
-  #toggle-editor[aria-expanded="false"] svg {
-    transform: rotate(-90deg);
+    transition: none;
   }
 }
