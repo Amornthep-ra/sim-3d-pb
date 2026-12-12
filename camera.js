@@ -11,6 +11,26 @@ export function cameraScale() {
   return scale
 }
 
+function currentVisibleWorldBounds() {
+  const viewBounds = surface.getBoundingClientRect()
+  const worldBounds = world.getBoundingClientRect()
+  return {
+    left: Math.max(0, (viewBounds.left - worldBounds.left) / scale),
+    top: Math.max(0, (viewBounds.top - worldBounds.top) / scale),
+    right: Math.min(world.clientWidth, (viewBounds.right - worldBounds.left) / scale),
+    bottom: Math.min(world.clientHeight, (viewBounds.bottom - worldBounds.top) / scale),
+  }
+}
+
+export function visibleWorldBounds() {
+  let bounds = currentVisibleWorldBounds()
+  if (bounds.right <= bounds.left || bounds.bottom <= bounds.top) {
+    centerView()
+    bounds = currentVisibleWorldBounds()
+  }
+  return bounds
+}
+
 export function handActive() {
   return surface.classList.contains('hand-mode')
 }

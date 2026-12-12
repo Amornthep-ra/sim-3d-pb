@@ -1,4 +1,4 @@
-import {initCamera, cameraScale, selectMode, handActive} from './camera.js'
+import {initCamera, cameraScale, visibleWorldBounds, selectMode, handActive} from './camera.js'
 import {initFold} from './fold.js'
 import { nkpBoard, nkpSockets } from './nkp-board.js'
 import { drawNkp } from './nkp-model.js'
@@ -65,10 +65,147 @@ let timer = null
 let running = false
 let modes = {}
 let outputs = {}
+let restoringState = false
+let editorExpanded = true
+let saveTimer = null
+const STORAGE_KEY = 'circuit-by-prince-bot-lab-v1'
 
-function openLab() {
+function reportPersistenceError(error) {
+  console.error('Unable to access the saved circuit lab state.', error)
+  $('run-state').title = 'ไม่สามารถอ่านหรือบันทึกสถานะห้องทดลองได้'
+}
+
+function validateSavedState(state) {
+  if (!state || state.version !== 1 ||
+      !Number.isInteger(state.openedBoard) || state.openedBoard < 0 ||
+      state.openedBoard >= boards.length ||
+      typeof state.code !== 'string' || state.code.length > 20000 ||
+      typeof state.editorExpanded !== 'boolean' ||
+      !Array.isArray(state.units) || !Array.isArray(state.connections)) {
+    throw new Error('Saved circuit lab state has an unsupported format.')
+  }
+
+  const ids = new Set()
+  const savedUnits = state.units.map(unit => {
+    if (!unit || !Number.isSafeInteger(unit.id) || unit.id < 0 || ids.has(unit.id) ||
+        (unit.type !== 'board' && !Object.hasOwn(components, unit.type)) ||
+        !Number.isFinite(unit.left) || !Number.isFinite(unit.top) ||
+        typeof unit.closed !== 'boolean') {
+      throw new Error('Saved circuit lab contains an invalid component.')
+    }
+    ids.add(unit.id)
+    return {
+      id: unit.id,
+      type: unit.type,
+      left: unit.left,
+      top: unit.top,
+      closed: unit.closed,
+    }
+  })
+
+  if (savedUnits.filter(unit => unit.type === 'board').length !== 1) {
+    throw new Error('Saved circuit lab must contain exactly one board.')
+  }
+  savedUnits.sort((a, b) => a.type === 'board' ? -1 : b.type === 'board' ? 1 : a.id - b.id)
+
+  const pinNames = new Map(savedUnits.map(unit => [
+    unit.id,
+    new Set(unit.type === 'board'
+      ? Object.keys(boards[state.openedBoard].pins)
+      : components[unit.type].pins),
+  ]))
+  const savedConnections = state.connections.map(connection => {
+    if (!Array.isArray(connection) || connection.length !== 2) {
+      throw new Error('Saved circuit lab contains an invalid wire.')
+    }
+    const endpoints = connection.map(endpoint => {
+      if (!endpoint || !Number.isSafeInteger(endpoint.unitId) ||
+          typeof endpoint.name !== 'string' ||
+          !pinNames.get(endpoint.unitId)?.has(endpoint.name)) {
+        throw new Error('Saved circuit lab contains a wire to an unknown pin.')
+      }
+      return {unitId: endpoint.unitId, name: endpoint.name}
+    })
+    if (endpoints[0].unitId === endpoints[1].unitId &&
+        endpoints[0].name === endpoints[1].name) {
+      throw new Error('Saved circuit lab contains a wire connected to itself.')
+    }
+    return endpoints
+  })
+
+  return {
+    openedBoard: state.openedBoard,
+    units: savedUnits,
+    connections: savedConnections,
+    code: state.code,
+    editorExpanded: state.editorExpanded,
+  }
+}
+
+function readSavedState() {
+  let raw
+  try {
+    raw = localStorage.getItem(STORAGE_KEY)
+  } catch (error) {
+    reportPersistenceError(error)
+    return null
+  }
+  if (raw === null) return null
+  try {
+    return validateSavedState(JSON.parse(raw))
+  } catch (error) {
+    reportPersistenceError(error)
+    return null
+  }
+}
+
+function saveState() {
+  if (restoringState || openedBoard < 0 || $('lab').hidden) return
+  const state = {
+    version: 1,
+    openedBoard,
+    units: units.map(unit => ({
+      id: unit.id,
+      type: unit.type,
+      left: unit.element.offsetLeft,
+      top: unit.element.offsetTop,
+      closed: unit.closed,
+    })),
+    connections: connections.map(([a, b]) => [
+      {unitId: a.unit.id, name: a.name},
+      {unitId: b.unit.id, name: b.name},
+    ]),
+    code: $('code').value,
+    editorExpanded,
+  }
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+  } catch (error) {
+    reportPersistenceError(error)
+  }
+}
+
+function scheduleSave() {
+  if (restoringState || openedBoard < 0 || $('lab').hidden) return
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(saveState, 180)
+}
+
+function clearSavedState() {
+  clearTimeout(saveTimer)
+  try {
+    localStorage.removeItem(STORAGE_KEY)
+  } catch (error) {
+    reportPersistenceError(error)
+  }
+}
+
+window.addEventListener('pagehide', saveState)
+
+function openLab(restoredState = null) {
   const board = boards[activeBoard]
-  if (openedBoard !== activeBoard) {
+  const isNewLab = openedBoard !== activeBoard
+  if (isNewLab) {
     units.forEach(unit => {
       unit.model.dispose()
       unit.element.remove()
@@ -78,8 +215,26 @@ function openLab() {
     openedBoard = activeBoard
     clearSelection()
     nextUnit = 0
-    addUnit('board')
-    $('code').value = `void setup() {
+  }
+  $('lab-board').textContent = board.title
+  $('picker').hidden = true
+  $('lab').hidden = false
+
+  if (isNewLab) {
+    if (restoredState) {
+      for (const savedUnit of restoredState.units) addUnit(savedUnit.type, savedUnit)
+      nextUnit = Math.max(...units.map(unit => unit.id)) + 1
+      const unitsById = new Map(units.map(unit => [unit.id, unit]))
+      connections = restoredState.connections.map(([a, b]) => {
+        const first = unitsById.get(a.unitId)?.pins[a.name]
+        const second = unitsById.get(b.unitId)?.pins[b.name]
+        if (!first || !second) throw new Error('Unable to restore a wire to its saved pins.')
+        return [first, second]
+      })
+      $('code').value = restoredState.code
+    } else {
+      addUnit('board')
+      $('code').value = `void setup() {
   pinMode(${board.blink}, OUTPUT);
 }
 
@@ -89,21 +244,23 @@ void loop() {
   digitalWrite(${board.blink}, LOW);
   delay(500);
 }`
+    }
     $('code').dispatchEvent(new Event('input'))
     $('console').textContent = 'ต่อ LED ผ่านตัวต้านทานเข้ากับ ' + board.prefix + board.blink + ' และ GND แล้วกด Run'
+    renderSignals()
   }
-  $('lab-board').textContent = board.title
-  $('picker').hidden = true
-  $('lab').hidden = false
   window.scrollTo(0,0)
   drawWires()
   $('run').focus()
+  if (!restoringState) saveState()
 }
 $('back').onclick = () => {
   stop()
   cancelPin()
   $('lab').hidden = true
   $('picker').hidden = false
+  clearSavedState()
+  openedBoard = -1
   cards[activeBoard].focus()
 }
 $('view-toggle').onclick = event => {
@@ -163,24 +320,98 @@ function attachBoardPins(unit,board) {
   })
 }
 
-function addUnit(type) {
+function placeUnitInView(unit) {
+  const bounds = visibleWorldBounds()
+  const zoom = cameraScale()
+  const width = unit.element.offsetWidth
+  const height = unit.element.offsetHeight
+  const gap = 20 / zoom
+  const worldMaxLeft = Math.max(0, world.clientWidth - width)
+  const worldMaxTop = Math.max(0, world.clientHeight - height)
+  const requestedMinLeft = Math.max(0, bounds.left + gap)
+  const requestedMaxLeft = Math.min(worldMaxLeft, bounds.right - width - gap)
+  const requestedMinTop = Math.max(0, bounds.top + gap)
+  const requestedMaxTop = Math.min(worldMaxTop, bounds.bottom - height - gap)
+  const centerX = (bounds.left + bounds.right) / 2
+  const centerY = (bounds.top + bounds.bottom) / 2
+  const minLeft = requestedMinLeft <= requestedMaxLeft
+    ? requestedMinLeft
+    : Math.max(0, Math.min(worldMaxLeft, centerX - width / 2))
+  const maxLeft = requestedMinLeft <= requestedMaxLeft ? requestedMaxLeft : minLeft
+  const minTop = requestedMinTop <= requestedMaxTop
+    ? requestedMinTop
+    : Math.max(0, Math.min(worldMaxTop, centerY - height / 2))
+  const maxTop = requestedMinTop <= requestedMaxTop ? requestedMaxTop : minTop
+  const board = units.find(existing => existing.type === 'board')
+  const boardX = board?.element.offsetLeft ?? centerX
+  const boardY = board?.element.offsetTop ?? centerY
+  const boardIsVisible = boardX >= bounds.left && boardX <= bounds.right &&
+    boardY >= bounds.top && boardY <= bounds.bottom
+  const anchorX = boardIsVisible ? boardX : centerX
+  const anchorY = boardIsVisible ? boardY : centerY
+  const maxOffsetX = Math.max(0, (bounds.right - bounds.left - width - gap * 2) / 2)
+  const maxOffsetY = Math.max(0, (bounds.bottom - bounds.top - height - gap * 2) / 2)
+  const offsetX = Math.min((board?.element.offsetWidth ?? 0) / 2 + width / 2 + gap, maxOffsetX)
+  const offsetY = Math.min((board?.element.offsetHeight ?? 0) / 2 + height / 2 + gap, maxOffsetY)
+  const isClear = (left, top) => units.every(existing => {
+    if (existing === unit || existing.type === 'board') return true
+    const otherLeft = existing.element.offsetLeft
+    const otherTop = existing.element.offsetTop
+    return left + width + gap <= otherLeft || otherLeft + existing.element.offsetWidth + gap <= left ||
+      top + height + gap <= otherTop || otherTop + existing.element.offsetHeight + gap <= top
+  })
+  const tryPosition = (centerX, centerY) => {
+    const left = Math.max(minLeft, Math.min(maxLeft, centerX - width / 2))
+    const top = Math.max(minTop, Math.min(maxTop, centerY - height / 2))
+    return isClear(left, top) ? {left, top} : null
+  }
+  const nearby = [
+    [offsetX, 0], [-offsetX, 0], [0, offsetY], [0, -offsetY],
+    [offsetX, offsetY], [-offsetX, offsetY], [offsetX, -offsetY], [-offsetX, -offsetY],
+  ]
+  for (const [dx, dy] of nearby) {
+    const position = tryPosition(anchorX + dx, anchorY + dy)
+    if (position) return position
+  }
+
+  const search = (areaMinLeft, areaMaxLeft, areaMinTop, areaMaxTop) => {
+    const positions = []
+    const stepX = width + gap
+    const stepY = height + gap
+    for (let top = areaMinTop; top <= areaMaxTop; top += stepY) {
+      for (let left = areaMinLeft; left <= areaMaxLeft; left += stepX) {
+        positions.push({left, top, distance: (left + width / 2 - anchorX) ** 2 +
+          (top + height / 2 - anchorY) ** 2})
+      }
+    }
+    positions.sort((a, b) => a.distance - b.distance)
+    return positions.find(position => isClear(position.left, position.top)) ?? null
+  }
+  return search(minLeft, maxLeft, minTop, maxTop) ??
+    search(0, worldMaxLeft, 0, worldMaxTop) ??
+    {left: minLeft, top: minTop}
+}
+
+function addUnit(type, restoredUnit = null) {
   const board = boards[openedBoard]
   const element = document.createElement('div')
   element.className = 'unit'
-  const unit = {type,element,id:nextUnit++,pins:{},closed:false}
+  const unit = {
+    type,
+    element,
+    id: restoredUnit?.id ?? nextUnit++,
+    pins: {},
+    closed: restoredUnit?.closed ?? false,
+  }
+  nextUnit = Math.max(nextUnit, unit.id + 1)
   units.push(unit)
   const isBoard = type === 'board'
-  if (isBoard) {
+  if (restoredUnit) {
+    element.style.left = restoredUnit.left + 'px'
+    element.style.top = restoredUnit.top + 'px'
+  } else if (isBoard) {
     element.style.left = '50%'
     element.style.top = '50%'
-  } else {
-    const slot = unit.id - 1
-    const column = slot % 2
-    const row = Math.floor(slot / 2)
-    const centerX = world.clientWidth / 2
-    const centerY = world.clientHeight / 2
-    element.style.left = centerX + (column ? 190 : -330) + 'px'
-    element.style.top = centerY + (row === 0 ? -200 : 170 + (row - 1) * 150) + 'px'
   }
   const model = createModel(isBoard ? board : type)
   unit.model = model
@@ -199,14 +430,16 @@ function addUnit(type) {
   if (type === 'switch') {
     const toggle = document.createElement('button')
     toggle.className = 'switch-control'
-    toggle.textContent = 'OFF'
-    toggle.setAttribute('aria-pressed',false)
+    toggle.textContent = unit.closed ? 'ON' : 'OFF'
+    toggle.setAttribute('aria-pressed',unit.closed)
+    unit.visual.classList.toggle('closed',unit.closed)
     toggle.onclick = () => {
       unit.closed = !unit.closed
       toggle.textContent = unit.closed ? 'ON' : 'OFF'
       toggle.setAttribute('aria-pressed',unit.closed)
       unit.visual.classList.toggle('closed',unit.closed)
       renderSignals()
+      scheduleSave()
     }
     element.append(toggle)
   }
@@ -231,8 +464,14 @@ function addUnit(type) {
     element.append(pinRow)
   }
   world.append(element)
-  if (!isBoard) selectUnit(unit)
+  if (!isBoard && !restoringState) {
+    const position = placeUnitInView(unit)
+    element.style.left = position.left + 'px'
+    element.style.top = position.top + 'px'
+    selectUnit(unit)
+  }
   enableDrag(unit)
+  scheduleSave()
   return unit
 }
 function enableDrag(unit) {
@@ -260,6 +499,7 @@ function enableDrag(unit) {
       element.style.top = Math.max(offsetY,Math.min(world.clientHeight-element.offsetHeight+offsetY,top)) + 'px'
       trash.classList.toggle('drop-target',overTrash(move))
       drawWires()
+      scheduleSave()
     }
     function finish(event) {
       if (event.type !== 'blur' && event.pointerId !== e.pointerId) return
@@ -272,6 +512,7 @@ function enableDrag(unit) {
         selectUnit(unit)
         trash.click()
       }
+      scheduleSave()
     }
     window.addEventListener('pointermove', moveUnit)
     window.addEventListener('pointerup', finish)
@@ -304,6 +545,7 @@ $('remove').onclick = () => {
   clearSelection()
   drawWires()
   renderSignals()
+  scheduleSave()
 }
 function cancelPin() {
   pendingPin?.element.classList.remove('active')
@@ -327,6 +569,7 @@ function connect(pin) {
   cancelPin()
   drawWires()
   renderSignals()
+  scheduleSave()
 }
 function pinCenter(pin) {
   const rect = pin.element.getBoundingClientRect()
@@ -704,9 +947,25 @@ function createModel(item) {
   }
 }
 
+const savedState = readSavedState()
+editorExpanded = savedState?.editorExpanded ?? true
+$('code').addEventListener('input', scheduleSave)
+
 initCamera(() => {
   clearSelection()
   cancelPin()
   drawWires()
 }, event => units[0]?.model.hitsBoard(event))
-initFold(drawWires)
+initFold(drawWires, editorExpanded, expanded => {
+  editorExpanded = expanded
+  scheduleSave()
+})
+
+if (savedState) {
+  activeBoard = savedState.openedBoard
+  cards.forEach((card, index) => card.setAttribute('aria-pressed', index === activeBoard))
+  restoringState = true
+  openLab(savedState)
+  restoringState = false
+  saveState()
+}
