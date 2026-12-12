@@ -1,6 +1,6 @@
 const world = document.getElementById('world')
 const surface = world.closest('.world-wrap')
-const minScale = 0.4
+const minScale = 0.15
 const maxScale = 4
 let scale = 1
 let panX = 0
@@ -30,6 +30,19 @@ export function selectMode() {
 
 function updateView() {
   world.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`
+}
+
+function centerView() {
+  scale = 1
+  panX = 0
+  panY = 0
+  updateView()
+
+  const viewBounds = surface.getBoundingClientRect()
+  const worldBounds = world.getBoundingClientRect()
+  panX = viewBounds.left + viewBounds.width / 2 - (worldBounds.left + worldBounds.width / 2)
+  panY = viewBounds.top + viewBounds.height / 2 - (worldBounds.top + worldBounds.height / 2)
+  updateView()
 }
 
 function zoom(factor, point) {
@@ -63,9 +76,19 @@ export function initCamera(onChange, hitsBoard) {
   addButton('tool-select', 'เลือกอุปกรณ์และต่อสาย', () => { selectMode(); onChange() }, 'M4 3l16 10-7 1 4 6-3 2-4-7-5 5z')
   addButton('tool-hand', 'เลื่อน ย้าย หมุน และซูม', () => { setHand(true); onChange() },
     'M7 12V5a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-13 4l-4-6c-1-2 1-3 3-2l2 2Z')
+  addButton('tool-reset', 'จัดมุมมองให้อยู่กึ่งกลาง', centerView,
+    'M12 3v4m0 10v4M3 12h4m10 0h4M6.3 6.3l2.8 2.8m5.8 5.8 2.8 2.8m0-11.4-2.8 2.8m-5.8 5.8-2.8 2.8')
   surface.append(tools)
   selectMode()
   updateView()
+
+  const initialViewObserver = new ResizeObserver(() => {
+    const bounds = surface.getBoundingClientRect()
+    if (!bounds.width || !bounds.height) return
+    centerView()
+    initialViewObserver.disconnect()
+  })
+  initialViewObserver.observe(surface)
 
   surface.addEventListener('wheel', event => {
     if (!handActive() || !event.deltaY) return

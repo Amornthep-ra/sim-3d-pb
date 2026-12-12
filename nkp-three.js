@@ -332,7 +332,7 @@ export function createNkp3d(element, overlay) {
   element.append(renderer.domElement, overlay)
 
   const scene = new THREE.Scene()
-  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 2000)
+  const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 4000)
   scene.add(new THREE.HemisphereLight('#f0f5ff', '#183326', 2.1))
 
   const keyLight = new THREE.DirectionalLight('#fff0d7', 3.2)
@@ -353,34 +353,34 @@ export function createNkp3d(element, overlay) {
   const board = new THREE.Group()
   scene.add(board)
   buildBoard(board)
+  board.updateMatrixWorld(true)
+  const cameraTarget = board.getWorldPosition(new THREE.Vector3())
+  const bounds = new THREE.Box3().setFromObject(board)
+  const boundsSphere = bounds.getBoundingSphere(new THREE.Sphere())
+  const fitRadius = boundsSphere.radius + boundsSphere.center.distanceTo(cameraTarget)
 
   let width = 0
   let height = 0
   let baseDistance = 400
-  const cameraTarget = new THREE.Vector3()
   let minimumZoomFactor = 1
   let zoomFactor = 1
   let onUpdate = () => {}
   let disposed = false
 
   function fitCamera() {
-    board.updateMatrixWorld(true)
-    const bounds = new THREE.Box3().setFromObject(board)
-    const size = bounds.getSize(new THREE.Vector3())
-    const center = bounds.getCenter(new THREE.Vector3())
-    const halfFov = THREE.MathUtils.degToRad(camera.fov / 2)
-    const depthPadding = size.z / 2
+    const halfFovY = THREE.MathUtils.degToRad(camera.fov / 2)
+    const halfFovX = Math.atan(Math.tan(halfFovY) * camera.aspect)
+    const limitingHalfFov = Math.min(halfFovY, halfFovX)
     const distanceForMargin = margin => Math.max(
-      (size.x * margin) / (2 * Math.tan(halfFov) * camera.aspect) + depthPadding,
-      (size.y * margin) / (2 * Math.tan(halfFov)) + depthPadding,
-      size.z * 1.5,
+      (fitRadius * margin) / Math.sin(limitingHalfFov),
       1,
     )
-    baseDistance = distanceForMargin(1.26)
-    const minDistance = distanceForMargin(1.02)
+    baseDistance = distanceForMargin(1.15)
+    const minDistance = distanceForMargin(1.04)
     minimumZoomFactor = minDistance / baseDistance
-    camera.position.set(center.x, center.y, center.z + Math.max(baseDistance * zoomFactor, minDistance))
-    cameraTarget.copy(center)
+    zoomFactor = Math.max(zoomFactor, minimumZoomFactor)
+    camera.position.copy(cameraTarget)
+    camera.position.z += Math.max(baseDistance * zoomFactor, minDistance)
     camera.lookAt(cameraTarget)
     camera.updateProjectionMatrix()
   }
@@ -423,7 +423,7 @@ export function createNkp3d(element, overlay) {
     },
     zoomBy(deltaY) {
       const currentZoom = Math.max(zoomFactor, minimumZoomFactor)
-      zoomFactor = THREE.MathUtils.clamp(currentZoom * Math.exp(deltaY * 0.0015), 0.45, 3)
+      zoomFactor = THREE.MathUtils.clamp(currentZoom * Math.exp(deltaY * 0.0015), minimumZoomFactor, 2.5)
       fitCamera()
       render()
     },
