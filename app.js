@@ -526,15 +526,17 @@ $('jst-toggle').onclick = () => {
   }
 }
 
+function disposeUnit(unit) {
+  unit.model.dispose()
+  unit.element.remove()
+  unit.controlCard?.remove()
+}
+
 function openLab(restoredState = null) {
   const board = boards[activeBoard]
   const isNewLab = openedBoard !== activeBoard
   if (isNewLab) {
-    units.forEach(unit => {
-      unit.model.dispose()
-      unit.element.remove()
-      unit.controlCard?.remove()
-    })
+    units.forEach(disposeUnit)
     units = []
     connections = []
     syncControlsPanel()
@@ -1168,9 +1170,7 @@ $('remove').onclick = () => {
   if (selectedUnit && selectedUnit.type !== 'board') {
     connections = connections.filter(conn => conn.a.unit !== selectedUnit && conn.b.unit !== selectedUnit)
     if (pendingPin?.unit === selectedUnit) cancelPin()
-    selectedUnit.model.dispose()
-    selectedUnit.element.remove()
-    selectedUnit.controlCard?.remove()
+    disposeUnit(selectedUnit)
     units = units.filter(unit => unit !== selectedUnit)
     syncControlsPanel()
   }
@@ -1184,11 +1184,10 @@ $('clear-circuit').onclick = () => {
   cancelPin()
   const board = units.find(unit => unit.type === 'board')
   for (const unit of units) {
-    if (unit === board) continue
-    unit.model.dispose()
-    unit.element.remove()
+    if (unit !== board) disposeUnit(unit)
   }
   units = board ? [board] : []
+  syncControlsPanel()
   connections = []
   nextUnit = board ? board.id + 1 : 0
   clearSelection()
