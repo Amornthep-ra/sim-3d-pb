@@ -891,22 +891,37 @@ function addUnit(type, restoredUnit = null) {
 function enableDrag(unit) {
   const element = unit.element
   element.onpointerdown = e => {
-    if (!handActive() || e.button !== 0 || e.target.closest('button, input, select, label')) return
-    if (e.target.closest('.model-control') && !(unit.type === 'board' && e.shiftKey)) return
+    if (e.button !== 0 || e.target.closest('button, input, select, label')) return
+    const isBoard = unit.type === 'board'
+    const inHand = handActive()
+    if (isBoard) {
+      if (!inHand || (e.target.closest('.model-control') && !e.shiftKey)) return
+    } else if (inHand) {
+      // In Hand mode: drag caption or Shift+drag anywhere to move; drag 3D model to rotate
+      if (e.target.closest('.model-control') && !e.shiftKey) return
+    }
+    if (!inHand && !isBoard) selectUnit(unit)
     e.preventDefault()
     const trash = $('remove')
-    const isBoard = unit.type === 'board'
     const start = { x: e.clientX, y: e.clientY, left: element.offsetLeft, top: element.offsetTop }
+    let moved = false
     const overTrash = event => {
       const bounds = trash.getBoundingClientRect()
       return !isBoard && event.clientX >= bounds.left && event.clientX <= bounds.right &&
         event.clientY >= bounds.top && event.clientY <= bounds.bottom
     }
     function moveUnit(move) {
-      if (!handActive() || move.pointerId !== e.pointerId) return
+      if (move.pointerId !== e.pointerId) return
+      const dx = move.clientX - start.x
+      const dy = move.clientY - start.y
+      if (!moved && Math.hypot(dx, dy) < 3) return
+      if (!moved) {
+        moved = true
+        element.classList.add('dragging')
+      }
       const scale = cameraScale()
-      const left = start.left + (move.clientX - start.x) / scale
-      const top = start.top + (move.clientY - start.y) / scale
+      const left = start.left + dx / scale
+      const top = start.top + dy / scale
       const offsetX = isBoard ? element.offsetWidth / 2 : 0
       const offsetY = isBoard ? element.offsetHeight / 2 : 0
       element.style.left = Math.max(offsetX, Math.min(world.clientWidth - element.offsetWidth + offsetX, left)) + 'px'
@@ -921,12 +936,13 @@ function enableDrag(unit) {
       window.removeEventListener('pointerup', finish)
       window.removeEventListener('pointercancel', finish)
       window.removeEventListener('blur', finish)
+      element.classList.remove('dragging')
       trash.classList.remove('drop-target')
-      if (handActive() && event.type === 'pointerup' && overTrash(event)) {
+      if (moved && event.type === 'pointerup' && overTrash(event)) {
         selectUnit(unit)
         trash.click()
       }
-      scheduleSave()
+      if (moved) scheduleSave()
     }
     window.addEventListener('pointermove', moveUnit)
     window.addEventListener('pointerup', finish)
@@ -981,8 +997,8 @@ function cancelPin() {
   setJstMode(false)
   $('wire-toggle').setAttribute('aria-pressed', 'false')
   $('circuit-tip').textContent = handActive()
-    ? 'ลากพื้นเพื่อเลื่อน · ล้อเมาส์เพื่อซูม · ลากโมเดลเพื่อหมุน · ลากป้ายชื่อเพื่อย้าย · Shift + ลากเพื่อย้ายบอร์ด'
-    : 'คลิก "สาย JST 2.0" เพื่อต่อเซนเซอร์เข้าพอร์ต A0–A8 · หรือคลิกพินสองจุดเพื่อต่อสายจัมเปอร์'
+    ? 'ลากพื้นเพื่อเลื่อน · ล้อเมาส์เพื่อซูม · ลากโมเดลเพื่อหมุน · Shift + ลากเพื่อย้ายตำแหน่ง'
+    : 'ลากอุปกรณ์เพื่อย้ายตำแหน่ง · กด "สาย JST 2.0" หรือคลิกพินสองจุดเพื่อต่อสาย · ดับเบิลคลิกเพื่อดู 3D'
 }
 
 function connect(pin) {
@@ -1837,7 +1853,7 @@ function createModel(item) {
   element.addEventListener('pointerdown', event => {
     if (world.contains(element) && !handActive()) return
     if (event.button !== 0 || drag || event.target.closest('button')) return
-    if (event.shiftKey && element.closest('.board-unit')) return
+    if (event.shiftKey && element.closest('.unit')) return
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
     element.setPointerCapture(event.pointerId)
     element.classList.add('rotating')

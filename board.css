@@ -126,6 +126,15 @@
   box-shadow: none;
   padding: 2px;
 }
+.world-wrap:not(.hand-mode) .unit:not(.board-unit),
+.world-wrap:not(.hand-mode) .unit:not(.board-unit) :is(.unit-caption, .model-control) {
+  cursor: grab;
+}
+.unit.dragging,
+.unit.dragging :is(.unit-caption, .model-control) {
+  cursor: grabbing !important;
+  z-index: 4;
+}
 .unit:not(.board-unit).selected {
   outline: 0;
 }
