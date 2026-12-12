@@ -512,9 +512,11 @@ export function createNkp3d(element, overlay) {
       }, camera)
       return ray.intersectObject(board, true).length > 0
     },
-    setRotation(pitch, yaw) {
+    setRotation(pitch, yaw, roll = 0) {
+      board.rotation.order = 'XYZ'
       board.rotation.x = THREE.MathUtils.degToRad(pitch)
       board.rotation.y = THREE.MathUtils.degToRad(yaw)
+      board.rotation.z = THREE.MathUtils.degToRad(-roll)
       render()
     },
     zoomBy(deltaY) {

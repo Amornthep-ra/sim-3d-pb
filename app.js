@@ -358,6 +358,12 @@ function validateSavedState(state) {
     }
     ids.add(unit.id)
     const sim = unit.sim && typeof unit.sim === 'object' ? { ...unit.sim } : {}
+    const rotation = unit.rotation && typeof unit.rotation === 'object' &&
+      Number.isFinite(unit.rotation.pitch) &&
+      Number.isFinite(unit.rotation.yaw) &&
+      Number.isFinite(unit.rotation.roll)
+      ? { pitch: unit.rotation.pitch, yaw: unit.rotation.yaw, roll: unit.rotation.roll }
+      : null
     return {
       id: unit.id,
       type: unit.type,
@@ -365,6 +371,7 @@ function validateSavedState(state) {
       top: unit.top,
       closed: unit.closed,
       sim,
+      ...(rotation ? { rotation } : {}),
       ...(unit.type === 'servo' ? {servoAngle: unit.servoAngle ?? 90} : {}),
     }
   })
@@ -440,6 +447,7 @@ function serializeState() {
       top: unit.element.offsetTop,
       closed: unit.closed,
       sim: unit.sim ?? {},
+      rotation: unit.model.getAngles?.(),
       ...(unit.type === 'servo' ? {servoAngle: unit.servoAngle} : {}),
     })),
     connections: connections.map(conn => ({
@@ -984,12 +992,105 @@ function attachPartPins(unit, type, captionText) {
       socket.element.style.top = position.y + 'px'
     }
     const projected = unit.model.getProjectedBounds?.()
-    if (projected && unit.captionEl) {
-      const top = Math.max(8, Math.min(unit.visual.clientHeight - 4, projected.bottom + 6))
-      unit.captionEl.style.top = top + 'px'
+    if (projected) {
+      if (unit.captionEl) {
+        const top = Math.max(8, Math.min(unit.visual.clientHeight - 4, projected.bottom + 6))
+        unit.captionEl.style.top = top + 'px'
+      }
+      if (unit.rotateGizmo) {
+        unit.rotateGizmo.style.top = Math.max(-4, projected.top - 6) + 'px'
+      }
     }
     if (unit.element.isConnected) drawWires()
   })
+}
+
+function normalizeDeg(deg) {
+  return ((Math.round(deg) % 360) + 360) % 360
+}
+
+function attachRotateGizmo(unit) {
+  const gizmo = document.createElement('div')
+  gizmo.className = 'rotate-gizmo'
+  gizmo.setAttribute('role', 'group')
+  gizmo.setAttribute('aria-label', 'หมุนจัดแนวอุปกรณ์')
+  gizmo.addEventListener('pointerdown', e => e.stopPropagation())
+  gizmo.addEventListener('dblclick', e => e.stopPropagation())
+
+  const updateDialLabel = () => {
+    const { roll } = unit.model.getAngles()
+    dial.textContent = normalizeDeg(roll) + '°'
+  }
+
+  const makeBtn = (text, title, onClick) => {
+    const btn = document.createElement('button')
+    btn.type = 'button'
+    btn.textContent = text
+    btn.title = title
+    btn.setAttribute('aria-label', title)
+    btn.onclick = e => {
+      e.stopPropagation()
+      onClick()
+      updateDialLabel()
+      scheduleSave()
+    }
+    return btn
+  }
+
+  const ccwBtn = makeBtn('↺', 'หมุนซ้าย 90° (Shift+R)', () => unit.model.rotateBy(-90))
+  const cwBtn = makeBtn('↻', 'หมุนขวา 90° (R)', () => unit.model.rotateBy(90))
+  const flipBtn = makeBtn('⇄', 'พลิกด้านหน้า/ด้านหลัง (F)', () => unit.model.flipSide())
+  const resetBtn = makeBtn('⟳', 'คืนมุมเริ่มต้น', () => unit.model.reset())
+
+  const dial = document.createElement('button')
+  dial.type = 'button'
+  dial.className = 'rotate-dial'
+  dial.title = 'ลากซ้าย–ขวาเพื่อหมุนอิสระ (ทีละ 15°, กด Shift ค้างเพื่อปรับทีละ 1°) หรือคลิกเพื่อหมุน +45°'
+  dial.textContent = '0°'
+
+  let dialDrag = null
+  dial.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    e.preventDefault()
+    const { roll } = unit.model.getAngles()
+    dialDrag = { id: e.pointerId, startX: e.clientX, startRoll: roll, moved: false }
+    dial.setPointerCapture(e.pointerId)
+    dial.classList.add('dragging')
+  })
+  dial.addEventListener('pointermove', e => {
+    if (dialDrag?.id !== e.pointerId) return
+    const dx = e.clientX - dialDrag.startX
+    if (!dialDrag.moved && Math.abs(dx) < 4) return
+    dialDrag.moved = true
+    const raw = dialDrag.startRoll + dx * 1.4
+    const snapped = e.shiftKey ? Math.round(raw) : Math.round(raw / 15) * 15
+    unit.model.setRoll(snapped)
+    dial.textContent = normalizeDeg(snapped) + '°'
+  })
+  const endDialDrag = e => {
+    if (dialDrag?.id !== e.pointerId) return
+    const wasMoved = dialDrag.moved
+    dialDrag = null
+    dial.classList.remove('dragging')
+    if (!wasMoved) {
+      unit.model.rotateBy(45)
+      updateDialLabel()
+    }
+    scheduleSave()
+  }
+  dial.addEventListener('pointerup', endDialDrag)
+  dial.addEventListener('pointercancel', endDialDrag)
+  dial.addEventListener('lostpointercapture', () => {
+    dialDrag = null
+    dial.classList.remove('dragging')
+  })
+
+  gizmo.append(ccwBtn, dial, cwBtn, flipBtn, resetBtn)
+  unit.rotateGizmo = gizmo
+  unit.updateRotateDial = updateDialLabel
+  unit.element.append(gizmo)
+  updateDialLabel()
 }
 
 function addUnit(type, restoredUnit = null) {
@@ -1065,7 +1166,12 @@ function addUnit(type, restoredUnit = null) {
       }
       element.append(pinRow)
     }
+    attachRotateGizmo(unit)
     attachSensorControls(unit)
+  }
+  if (restoredUnit?.rotation) {
+    unit.model.setAngles(restoredUnit.rotation, false)
+    unit.updateRotateDial?.()
   }
   world.append(element)
   if (!isBoard && !restoringState) {
@@ -1149,6 +1255,10 @@ function selectUnit(unit) {
   unit.controlCard?.classList.add('selected')
   $('remove').disabled = unit.type === 'board'
   $('inspect-part').disabled = !isPrinceBotPart(unit.type)
+  $('rotate-ccw').disabled = false
+  $('rotate-cw').disabled = false
+  $('flip-part').disabled = false
+  unit.updateRotateDial?.()
   drawWires()
 }
 
@@ -1159,7 +1269,41 @@ function clearSelection() {
   selectedWire = -1
   $('remove').disabled = true
   $('inspect-part').disabled = true
+  $('rotate-ccw').disabled = true
+  $('rotate-cw').disabled = true
+  $('flip-part').disabled = true
 }
+
+function rotateSelected(deltaRoll) {
+  if (!selectedUnit) return
+  selectedUnit.model.rotateBy(deltaRoll)
+  selectedUnit.updateRotateDial?.()
+  scheduleSave()
+}
+
+function flipSelected() {
+  if (!selectedUnit) return
+  selectedUnit.model.flipSide()
+  selectedUnit.updateRotateDial?.()
+  scheduleSave()
+}
+
+$('rotate-ccw').onclick = () => rotateSelected(-90)
+$('rotate-cw').onclick = () => rotateSelected(90)
+$('flip-part').onclick = () => flipSelected()
+
+window.addEventListener('keydown', event => {
+  if ($('lab').hidden || !selectedUnit) return
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+  if (event.target.closest('textarea, input, select, [contenteditable]')) return
+  if (event.key === 'r' || event.key === 'R') {
+    event.preventDefault()
+    rotateSelected(event.shiftKey ? -90 : 90)
+  } else if (event.key === 'f' || event.key === 'F') {
+    event.preventDefault()
+    flipSelected()
+  }
+})
 
 $('inspect-part').onclick = () => {
   if (selectedUnit && isPrinceBotPart(selectedUnit.type)) inspectPart3d(selectedUnit.type)
@@ -2134,15 +2278,17 @@ function createModel(item) {
 
   let pitch = 20
   let yaw = -8
+  let roll = 0
   let targetPitch = pitch
   let targetYaw = yaw
+  let targetRoll = roll
   let drag = null
   let rotationFrame = 0
   let settleFrames = 0
 
   function render() {
-    if (sceneModel) sceneModel.setRotation(pitch, yaw)
-    else model.style.transform = `rotateX(${pitch}deg) rotateY(${yaw}deg)`
+    if (sceneModel) sceneModel.setRotation(pitch, yaw, roll)
+    else model.style.transform = `rotateX(${pitch}deg) rotateY(${yaw}deg) rotateZ(${roll}deg)`
     if (element.closest('.unit')) drawWires()
   }
 
@@ -2152,29 +2298,67 @@ function createModel(item) {
       rotationFrame = 0
       const pitchDelta = targetPitch - pitch
       const yawDelta = targetYaw - yaw
+      const rollDelta = targetRoll - roll
       pitch += pitchDelta * 0.32
       yaw += yawDelta * 0.32
+      roll += rollDelta * 0.32
       if (Math.abs(pitchDelta) < 0.1) pitch = targetPitch
       if (Math.abs(yawDelta) < 0.1) yaw = targetYaw
-      if (pitch !== targetPitch || yaw !== targetYaw) settleFrames = 8
+      if (Math.abs(rollDelta) < 0.1) roll = targetRoll
+      if (pitch !== targetPitch || yaw !== targetYaw || roll !== targetRoll) settleFrames = 8
       else if (settleFrames > 0) settleFrames--
       render()
-      if (pitch !== targetPitch || yaw !== targetYaw || settleFrames > 0) animateRotation()
+      if (pitch !== targetPitch || yaw !== targetYaw || roll !== targetRoll || settleFrames > 0) animateRotation()
     })
   }
 
-  const setView = (nextPitch, nextYaw) => {
+  const setView = (nextPitch, nextYaw, nextRoll = targetRoll) => {
     targetPitch = nextPitch
     targetYaw = nextYaw
+    targetRoll = nextRoll
     animateRotation()
   }
+
+  const setRoll = nextRoll => {
+    targetRoll = nextRoll
+    animateRotation()
+  }
+
+  const rotateBy = deltaRoll => {
+    targetRoll += deltaRoll
+    animateRotation()
+  }
+
+  const flipSide = () => {
+    targetYaw += 180
+    animateRotation()
+  }
+
+  const setAngles = ({ pitch: p = 20, yaw: y = -8, roll: r = 0 }, animate = false) => {
+    targetPitch = p
+    targetYaw = y
+    targetRoll = r
+    if (animate) {
+      animateRotation()
+    } else {
+      pitch = p
+      yaw = y
+      roll = r
+      sceneModel?.setRotation(pitch, yaw, roll)
+      render()
+    }
+  }
+
+  const getAngles = () => ({ pitch: targetPitch, yaw: targetYaw, roll: targetRoll })
 
   const reset = () => {
     pitch = 20
     yaw = -8
+    roll = 0
     targetPitch = pitch
     targetYaw = yaw
-    sceneModel?.setRotation(pitch, yaw)
+    targetRoll = roll
+    sceneModel?.setRotation(pitch, yaw, roll)
     render()
   }
   reset()
@@ -2224,6 +2408,11 @@ function createModel(item) {
     element,
     reset,
     setView,
+    setRoll,
+    rotateBy,
+    flipSide,
+    setAngles,
+    getAngles,
     dispose: () => sceneModel?.dispose(),
     hitsBoard: event => sceneModel?.hitsBoard(event),
     projectPoint: point => sceneModel?.projectPoint(point),

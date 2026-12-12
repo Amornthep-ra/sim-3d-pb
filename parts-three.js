@@ -1755,9 +1755,11 @@ export function createPart3d(element, overlay, type) {
     hitsBoard() {
       return true
     },
-    setRotation(pitch, yaw) {
+    setRotation(pitch, yaw, roll = 0) {
+      partGroup.rotation.order = 'XYZ'
       partGroup.rotation.x = THREE.MathUtils.degToRad(pitch)
       partGroup.rotation.y = THREE.MathUtils.degToRad(yaw)
+      partGroup.rotation.z = THREE.MathUtils.degToRad(-roll)
       render()
     },
     setSimState(nextState) {

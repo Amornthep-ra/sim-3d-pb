@@ -593,3 +593,69 @@
   font: 700 11px var(--mono);
   text-align: center;
 }
+
+/* Layout orientation & quick-rotate toolbar + on-model floating gizmo */
+.rotate-toolbar-group {
+  display: inline-flex;
+  gap: 4px;
+}
+.rotate-toolbar-group button {
+  min-width: 36px;
+  padding: 6px 9px;
+  font-size: 16px;
+  line-height: 1;
+}
+.rotate-gizmo {
+  position: absolute;
+  left: 50%;
+  top: -10px;
+  transform: translate(-50%, -100%);
+  display: none;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px;
+  border-radius: 999px;
+  background: #0b1628ee;
+  border: 1px solid #3c5b7c;
+  box-shadow: 0 6px 18px #0009;
+  z-index: 8;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+.unit.selected:not(.board-unit) > .rotate-gizmo {
+  display: inline-flex;
+}
+.rotate-gizmo button {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #dbeafe;
+  font: 700 13px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+.rotate-gizmo button:hover {
+  background: #1d3550;
+  color: var(--sky);
+}
+.rotate-gizmo .rotate-dial {
+  min-width: 40px;
+  padding: 0 6px;
+  font: 700 10px/1 var(--mono);
+  color: var(--sky);
+  background: #13253c;
+  border: 1px solid #2b4766;
+  cursor: ew-resize;
+  user-select: none;
+  touch-action: none;
+}
+.rotate-gizmo .rotate-dial:hover,
+.rotate-gizmo .rotate-dial.dragging {
+  background: #173a4a;
+  border-color: var(--sky);
+  color: #ffffff;
+}
