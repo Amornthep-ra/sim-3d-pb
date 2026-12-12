@@ -26,6 +26,7 @@ export function createPart3d(
   setSimState: (state: Record<string, unknown>) => void
   zoomBy: (deltaY: number) => void
   projectPoint: (point: { name?: string; x?: number; y?: number; z?: number }) => { x: number; y: number }
+  getProjectedBounds: () => { left: number; right: number; top: number; bottom: number } | null
   setOnUpdate: (callback: () => void) => void
   dispose: () => void
 }

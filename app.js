@@ -981,6 +981,11 @@ function attachPartPins(unit, type, captionText) {
       socket.element.style.left = position.x + 'px'
       socket.element.style.top = position.y + 'px'
     }
+    const projected = unit.model.getProjectedBounds?.()
+    if (projected && unit.captionEl) {
+      const top = Math.max(8, Math.min(unit.visual.clientHeight - 4, projected.bottom + 6))
+      unit.captionEl.style.top = top + 'px'
+    }
     if (unit.element.isConnected) drawWires()
   })
 }
@@ -1021,6 +1026,7 @@ function addUnit(type, restoredUnit = null) {
   const caption = document.createElement('div')
   caption.className = 'unit-caption'
   caption.textContent = isBoard ? board.title : components[type].label
+  unit.captionEl = caption
   if (!isBoard) element.append(caption)
   if (type === 'servo') {
     unit.servoArm = unit.visual.querySelector('.servo-rotor')
@@ -2222,6 +2228,7 @@ function createModel(item) {
     dispose: () => sceneModel?.dispose(),
     hitsBoard: event => sceneModel?.hitsBoard(event),
     projectPoint: point => sceneModel?.projectPoint(point),
+    getProjectedBounds: () => sceneModel?.getProjectedBounds?.() ?? null,
     setOnUpdate: callback => sceneModel?.setOnUpdate(callback),
     setSimState: state => sceneModel?.setSimState?.(state),
     setUsbConnected: connected => sceneModel?.setUsbConnected?.(connected),

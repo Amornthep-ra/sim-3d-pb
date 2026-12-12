@@ -109,54 +109,47 @@
   width: 100%;
   height: 100%;
 }
+/* Square 3D bounding-sphere viewports so 360° rotation NEVER clips any part */
 .unit.webgl-part-unit {
-  width: 164px;
+  width: 172px;
 }
 .unit.webgl-part-unit .model-control {
   width: 100%;
-  height: 112px;
+  height: 172px;
 }
-.unit.webgl-part-unit[data-part="ir_sensor"] {
+.unit.webgl-part-unit[data-part="ir_sensor"],
+.unit.webgl-part-unit[data-part="soil01"],
+.unit.webgl-part-unit[data-part="ds18b20"],
+.unit.webgl-part-unit[data-part="water_pump"] {
   width: 186px;
 }
-.unit.webgl-part-unit[data-part="ir_sensor"] .model-control {
-  height: 70px;
-}
-.unit.webgl-part-unit[data-part="soil01"] {
-  width: 192px;
-}
-.unit.webgl-part-unit[data-part="soil01"] .model-control {
-  height: 72px;
-}
-.unit.webgl-part-unit[data-part="ds18b20"] {
-  width: 188px;
-}
-.unit.webgl-part-unit[data-part="ds18b20"] .model-control {
-  height: 78px;
-}
-.unit.webgl-part-unit[data-part="water_pump"] {
-  width: 172px;
-}
+.unit.webgl-part-unit[data-part="ir_sensor"] .model-control,
+.unit.webgl-part-unit[data-part="soil01"] .model-control,
+.unit.webgl-part-unit[data-part="ds18b20"] .model-control,
 .unit.webgl-part-unit[data-part="water_pump"] .model-control {
-  height: 94px;
+  height: 186px;
 }
-.unit.webgl-part-unit[data-part="ldr01"] {
-  width: 126px;
-}
-.unit.webgl-part-unit[data-part="ldr01"] .model-control {
-  height: 110px;
-}
+.unit.webgl-part-unit[data-part="ldr01"],
 .unit.webgl-part-unit[data-part="dht11"] {
-  width: 124px;
+  width: 158px;
 }
+.unit.webgl-part-unit[data-part="ldr01"] .model-control,
 .unit.webgl-part-unit[data-part="dht11"] .model-control {
-  height: 120px;
+  height: 158px;
 }
 .unit.webgl-part-unit .model-control.webgl-model {
   overflow: visible;
 }
 .unit.webgl-part-unit .pins {
   max-width: 192px;
+}
+.unit.webgl-part-unit .unit-caption {
+  position: absolute;
+  left: 50%;
+  top: 72%;
+  transform: translateX(-50%);
+  margin-top: 0;
+  z-index: 3;
 }
 
 /* 3D-projected terminal sockets glued onto physical pins/connectors of every 3D part */
@@ -172,7 +165,8 @@
   height: 7.5px;
   min-width: 0;
   padding: 0;
-  font: 800 8px/1 var(--mono);
+  font-size: 0;
+  line-height: 1;
   color: transparent;
   border: 1.5px solid #e2c278;
   border-radius: 50%;
@@ -184,6 +178,7 @@
 .part-pin.pin-pos {
   width: 14px;
   height: 14px;
+  font: 800 10px/1 var(--mono);
   color: #fff;
   background: #dc2626;
   border-color: #fecaca;
@@ -191,15 +186,18 @@
 .part-pin.pin-neg {
   width: 14px;
   height: 14px;
+  font: 800 10px/1 var(--mono);
   color: #f8fafc;
   background: #1e293b;
   border-color: #cbd5e1;
 }
-.part-pin.jst-socket {
-  width: 15px;
-  height: 15px;
+.part-pin.jst-socket,
+.pin.part-pin.jst-socket {
+  width: 14px;
+  height: 14px;
   border-radius: 4px;
   padding: 0;
+  font-size: 0;
   color: transparent;
   background: #f3f2ea;
   border: 2px solid #57dfbd;
@@ -450,15 +448,15 @@
   }
 }
 
-.pin.jst-socket {
+.pin.jst-socket:not(.part-pin):not(.board-pin) {
   background: #eff1e8;
   color: #12202d;
   border-color: #cbd5e1;
   font-weight: 800;
   padding: 2px 7px;
 }
-.pin.jst-socket.active,
-.pin.jst-socket:hover {
+.pin.jst-socket:not(.part-pin):not(.board-pin).active,
+.pin.jst-socket:not(.part-pin):not(.board-pin):hover {
   background: var(--sky);
   color: #061826;
   border-color: #cef2fe;
