@@ -659,3 +659,153 @@
   border-color: var(--sky);
   color: #ffffff;
 }
+
+/* Wire color palette & interactive waypoint handles */
+.wire-palette {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  border: 1px solid #334a66;
+  border-radius: 8px;
+  background: #101b30;
+}
+.wire-swatches {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.wire-swatch {
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #0b1424;
+  box-shadow: 0 0 0 1px #475569;
+  cursor: pointer;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+.wire-swatch:hover {
+  transform: scale(1.15);
+}
+.wire-swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px var(--sky);
+  transform: scale(1.12);
+}
+#wire-straighten {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+#wires .wire-waypoint {
+  pointer-events: auto;
+  cursor: move;
+}
+#wires .wire-mid-handle {
+  pointer-events: auto;
+  cursor: copy;
+  opacity: 0.72;
+  transition: opacity 0.12s;
+}
+#wires .wire-mid-handle:hover {
+  opacity: 1;
+}
+@keyframes short-pulse {
+  0%, 100% { filter: drop-shadow(0 0 4px #ff3b5c); }
+  50% { filter: drop-shadow(0 0 12px #ff3b5c); }
+}
+#wires .wire-shorted {
+  animation: short-pulse 0.8s ease-in-out infinite;
+}
+
+/* Real-time circuit diagnostics badge & popover */
+.diag-menu {
+  position: relative;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.diag-menu summary {
+  list-style: none;
+  font: 700 12px system-ui, "Noto Sans Thai", sans-serif;
+  padding: 7px 11px;
+  white-space: nowrap;
+}
+.diag-menu summary::-webkit-details-marker {
+  display: none;
+}
+#diag-badge.diag-ok {
+  color: #57dfbd;
+  border-color: #265955;
+  background: #0d2426;
+}
+#diag-badge.diag-warn {
+  color: #fde68a;
+  border-color: #b45309;
+  background: #2c1e0c;
+}
+#diag-badge.diag-error {
+  color: #fecaca;
+  border-color: #ef4444;
+  background: #3d121d;
+  box-shadow: 0 0 12px #ef444455;
+}
+.diag-list {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  min-width: 280px;
+  max-width: 340px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 8px;
+  display: grid;
+  gap: 6px;
+  background: #0e192cf5;
+  border: 1px solid #3c5472;
+  border-radius: 10px;
+  box-shadow: 0 14px 28px #020612cc;
+  z-index: 35;
+}
+.diag-item {
+  width: 100%;
+  text-align: left;
+  padding: 7px 9px;
+  border-radius: 7px;
+  border: 1px solid #2c405c;
+  background: #142238;
+  color: #e2ecf8;
+  font: 500 12px/1.4 system-ui, "Noto Sans Thai", sans-serif;
+  display: grid;
+  gap: 2px;
+}
+.diag-item:hover {
+  border-color: var(--sky);
+}
+.diag-item strong {
+  font-size: 12px;
+}
+.diag-item.error {
+  border-color: #dc2626;
+  background: #34131e;
+}
+.diag-item.error strong {
+  color: #fca5a5;
+}
+.diag-item.warn {
+  border-color: #d97706;
+  background: #2b1f0e;
+}
+.diag-item.warn strong {
+  color: #fde68a;
+}
+.diag-empty {
+  padding: 6px 8px;
+  font-size: 12px;
+  color: #86efac;
+}
+.unit.diag-warn-unit .model-control {
+  filter: drop-shadow(0 0 10px #f59e0baa);
+}
+.unit.diag-error-unit .model-control {
+  filter: drop-shadow(0 0 12px #ef4444cc);
+}

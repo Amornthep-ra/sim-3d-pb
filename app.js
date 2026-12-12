@@ -296,9 +296,11 @@ if (presetSelect) {
 }
 
 let units = []
-let connections = [] // Array of { a, b, kind: 'wire' | 'jst' }
+let connections = [] // Array of { a, b, kind: 'wire' | 'jst', color?: string, points?: Array<{x:number,y:number}> }
 let nextUnit = 0
 let pendingPin = null
+let pendingWaypoints = []
+let pendingCursor = null
 let jstMode = false
 let usbConnected = true
 let selectedUnit = null
@@ -312,6 +314,22 @@ let oledBuffer = []
 let restoringState = false
 let editorExpanded = true
 let saveTimer = null
+let activeWireColor = '#38bdf8'
+let shortedWireIndices = new Set()
+let currentDiagnostics = []
+const WIRE_COLORS = [
+  { hex: '#ef4444', label: 'แดง (VCC / 5V)' },
+  { hex: '#1f2937', label: 'ดำ (GND)' },
+  { hex: '#38bdf8', label: 'ฟ้า (สัญญาณ)' },
+  { hex: '#22c55e', label: 'เขียว' },
+  { hex: '#eab308', label: 'เหลือง' },
+  { hex: '#f97316', label: 'ส้ม' },
+  { hex: '#a855f7', label: 'ม่วง' },
+  { hex: '#e2e8f0', label: 'ขาว' },
+]
+const historyStack = []
+let historyIndex = -1
+const MAX_HISTORY = 40
 const STORAGE_KEY = 'circuit-by-prince-bot-lab-v1'
 
 function reportPersistenceError(error) {
@@ -392,7 +410,17 @@ function validateSavedState(state) {
         endpoints[0].name === endpoints[1].name) {
       throw new Error('สายไฟเชื่อมปลายเดียวกัน')
     }
-    return { a: endpoints[0], b: endpoints[1], kind }
+    const color = !Array.isArray(connection) && typeof connection?.color === 'string' &&
+      /^#[0-9a-fA-F]{3,8}$/.test(connection.color)
+      ? connection.color
+      : undefined
+    const points = !Array.isArray(connection) && Array.isArray(connection?.points)
+      ? connection.points
+        .filter(pt => pt && Number.isFinite(pt.x) && Number.isFinite(pt.y))
+        .slice(0, 24)
+        .map(pt => ({ x: Math.round(pt.x), y: Math.round(pt.y) }))
+      : []
+    return { a: endpoints[0], b: endpoints[1], kind, ...(color ? { color } : {}), points }
   })
 
   return {
@@ -441,6 +469,8 @@ function serializeState() {
       a: { unitId: conn.a.unit.id, name: conn.a.name },
       b: { unitId: conn.b.unit.id, name: conn.b.name },
       kind: conn.kind,
+      ...(conn.color ? { color: conn.color } : {}),
+      ...(conn.points?.length ? { points: conn.points.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) } : {}),
     })),
     code: $('code').value,
     editorExpanded,
@@ -449,9 +479,83 @@ function serializeState() {
   }
 }
 
+function updateHistoryButtons() {
+  const undoBtn = $('undo-btn')
+  const redoBtn = $('redo-btn')
+  if (undoBtn) undoBtn.disabled = historyIndex <= 0
+  if (redoBtn) redoBtn.disabled = historyIndex < 0 || historyIndex >= historyStack.length - 1
+}
+
+function pushHistory() {
+  if (restoringState || openedBoard < 0 || $('lab').hidden) return
+  const snapshot = JSON.stringify(serializeState())
+  if (historyStack[historyIndex] === snapshot) return
+  historyStack.splice(historyIndex + 1)
+  historyStack.push(snapshot)
+  if (historyStack.length > MAX_HISTORY) historyStack.shift()
+  historyIndex = historyStack.length - 1
+  updateHistoryButtons()
+}
+
+function applyHistorySnapshot(rawSnapshot) {
+  if (!rawSnapshot) return
+  let parsed
+  try {
+    parsed = validateSavedState(JSON.parse(rawSnapshot))
+  } catch {
+    return
+  }
+  stop()
+  cancelPin()
+  restoringState = true
+  try {
+    for (const unit of units) disposeUnit(unit)
+    units = []
+    connections = []
+    syncControlsPanel()
+    clearSelection()
+    nextUnit = 0
+    for (const savedUnit of parsed.units) addUnit(savedUnit.type, savedUnit)
+    nextUnit = Math.max(...units.map(unit => unit.id)) + 1
+    const unitsById = new Map(units.map(unit => [unit.id, unit]))
+    connections = parsed.connections.map(({ a, b, kind, color, points }) => {
+      const first = unitsById.get(a.unitId)?.pins[a.name]
+      const second = unitsById.get(b.unitId)?.pins[b.name]
+      if (!first || !second) throw new Error('Unable to restore wire.')
+      return { a: first, b: second, kind, ...(color ? { color } : {}), points: points ?? [] }
+    })
+    usbConnected = parsed.usbConnected
+    updateUsbUi()
+    $('code').value = parsed.code
+    $('code').dispatchEvent(new Event('input'))
+    drawWires()
+    renderSignals()
+  } finally {
+    restoringState = false
+  }
+  saveState()
+  updateHistoryButtons()
+}
+
+function undo() {
+  if (historyIndex <= 0) return
+  historyIndex--
+  applyHistorySnapshot(historyStack[historyIndex])
+}
+
+function redo() {
+  if (historyIndex < 0 || historyIndex >= historyStack.length - 1) return
+  historyIndex++
+  applyHistorySnapshot(historyStack[historyIndex])
+}
+
+$('undo-btn')?.addEventListener('click', undo)
+$('redo-btn')?.addEventListener('click', redo)
+
 function saveState() {
   if (restoringState || openedBoard < 0 || $('lab').hidden) return
   const state = serializeState()
+  pushHistory()
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
   } catch (error) {
@@ -549,11 +653,11 @@ function openLab(restoredState = null) {
       for (const savedUnit of restoredState.units) addUnit(savedUnit.type, savedUnit)
       nextUnit = Math.max(...units.map(unit => unit.id)) + 1
       const unitsById = new Map(units.map(unit => [unit.id, unit]))
-      connections = restoredState.connections.map(({ a, b, kind }) => {
+      connections = restoredState.connections.map(({ a, b, kind, color, points }) => {
         const first = unitsById.get(a.unitId)?.pins[a.name]
         const second = unitsById.get(b.unitId)?.pins[b.name]
         if (!first || !second) throw new Error('Unable to restore a wire to its saved pins.')
-        return { a: first, b: second, kind }
+        return { a: first, b: second, kind, ...(color ? { color } : {}), points: points ?? [] }
       })
       usbConnected = restoredState.usbConnected
       updateUsbUi()
@@ -572,7 +676,11 @@ function openLab(restoredState = null) {
   window.scrollTo(0, 0)
   drawWires()
   $('run').focus()
-  if (!restoringState) saveState()
+  if (!restoringState) {
+    historyStack.length = 0
+    historyIndex = -1
+    saveState()
+  }
 }
 
 $('back').onclick = () => {
@@ -1235,6 +1343,66 @@ function enableDrag(unit) {
   }
 }
 
+function updateWirePalette() {
+  const palette = $('wire-palette')
+  const swatchesEl = $('wire-swatches')
+  const straightenBtn = $('wire-straighten')
+  if (!palette) return
+  const conn = selectedWire !== -1 ? connections[selectedWire] : null
+  palette.hidden = !conn
+  if (!conn) return
+  if (swatchesEl) {
+    swatchesEl.hidden = conn.kind !== 'wire'
+    const currentColor = conn.color ?? activeWireColor
+    for (const btn of swatchesEl.querySelectorAll('.wire-swatch')) {
+      btn.setAttribute('aria-pressed', String(btn.dataset.color === currentColor))
+    }
+  }
+  if (straightenBtn) {
+    straightenBtn.hidden = !(conn.points?.length)
+  }
+}
+
+const wireSwatchesEl = $('wire-swatches')
+if (wireSwatchesEl) {
+  for (const { hex, label } of WIRE_COLORS) {
+    const swatch = document.createElement('button')
+    swatch.type = 'button'
+    swatch.className = 'wire-swatch'
+    swatch.dataset.color = hex
+    swatch.style.background = hex
+    swatch.title = 'เปลี่ยนสีสายไฟ: ' + label
+    swatch.setAttribute('aria-label', 'เปลี่ยนสีสายไฟ ' + label)
+    swatch.setAttribute('aria-pressed', String(hex === activeWireColor))
+    swatch.onclick = () => {
+      activeWireColor = hex
+      if (selectedWire !== -1 && connections[selectedWire]?.kind === 'wire') {
+        connections[selectedWire].color = hex
+        updateWirePalette()
+        drawWires()
+        saveState()
+      }
+    }
+    wireSwatchesEl.append(swatch)
+  }
+}
+
+$('wire-straighten')?.addEventListener('click', () => {
+  if (selectedWire === -1 || !connections[selectedWire]) return
+  connections[selectedWire].points = []
+  updateWirePalette()
+  drawWires()
+  saveState()
+})
+
+function selectWireAt(index) {
+  clearSelection()
+  selectedWire = index
+  $('remove').disabled = false
+  updateWirePalette()
+  drawWires()
+}
+
 function selectUnit(unit) {
   clearSelection()
   selectedUnit = unit
@@ -1246,6 +1414,7 @@ function selectUnit(unit) {
   $('rotate-cw').disabled = false
   $('flip-part').disabled = false
   unit.updateRotateDial?.()
+  updateWirePalette()
   drawWires()
 }
 
@@ -1259,6 +1428,7 @@ function clearSelection() {
   $('rotate-ccw').disabled = true
   $('rotate-cw').disabled = true
   $('flip-part').disabled = true
+  updateWirePalette()
 }
 
 function rotateSelected(deltaRoll) {
@@ -1280,9 +1450,33 @@ $('rotate-cw').onclick = () => rotateSelected(90)
 $('flip-part').onclick = () => flipSelected()
 
 window.addEventListener('keydown', event => {
-  if ($('lab').hidden || !selectedUnit) return
-  if (event.ctrlKey || event.metaKey || event.altKey) return
+  if ($('lab').hidden) return
   if (event.target.closest('textarea, input, select, [contenteditable]')) return
+  if (event.key === 'Escape' && pendingPin) {
+    event.preventDefault()
+    cancelPin()
+    return
+  }
+  if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+    if (event.key === 'z' || event.key === 'Z') {
+      event.preventDefault()
+      if (event.shiftKey) redo()
+      else undo()
+      return
+    }
+    if (event.key === 'y' || event.key === 'Y') {
+      event.preventDefault()
+      redo()
+      return
+    }
+  }
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+  if ((event.key === 'Delete' || event.key === 'Backspace') && (selectedWire !== -1 || (selectedUnit && selectedUnit.type !== 'board'))) {
+    event.preventDefault()
+    $('remove').click()
+    return
+  }
+  if (!selectedUnit) return
   if (event.key === 'r' || event.key === 'R') {
     event.preventDefault()
     rotateSelected(event.shiftKey ? -90 : 90)
@@ -1330,11 +1524,36 @@ $('clear-circuit').onclick = () => {
 function cancelPin() {
   pendingPin?.element.classList.remove('active')
   pendingPin = null
+  pendingWaypoints = []
+  pendingCursor = null
   setJstMode(false)
   $('wire-toggle').setAttribute('aria-pressed', 'false')
   $('circuit-tip').textContent = handActive()
     ? 'ลากพื้นเพื่อเลื่อน · ล้อเมาส์เพื่อซูม · ลากโมเดลเพื่อหมุน · Shift + ลากเพื่อย้ายตำแหน่ง'
-    : 'ลากอุปกรณ์เพื่อย้ายตำแหน่ง · กด "สาย JST 2.0" หรือคลิกพินสองจุดเพื่อต่อสาย · ดับเบิลคลิกเพื่อดู 3D'
+    : 'ลากอุปกรณ์เพื่อย้ายตำแหน่ง · คลิกพินแล้วคลิกพื้นว่างเพื่อดัดจุดหักมุมสาย · Delete เพื่อลบ · Ctrl+Z ย้อนกลับ'
+  drawWires()
+}
+
+function defaultColorForPins(pinA, pinB) {
+  const names = [pinA.name, pinB.name]
+  if (names.some(n => ['5V', '3V3', 'VBUS', 'VCC', '+'].includes(n))) return '#ef4444'
+  if (names.some(n => ['GND', 'AGND', '-'].includes(n))) return '#1f2937'
+  return activeWireColor
+}
+
+function clientToWorldPoint(clientX, clientY, snap = true) {
+  const origin = $('wires').getBoundingClientRect()
+  const scale = cameraScale()
+  let x = (clientX - origin.left) / scale
+  let y = (clientY - origin.top) / scale
+  if (snap) {
+    x = Math.round(x / 16) * 16
+    y = Math.round(y / 16) * 16
+  }
+  return {
+    x: Math.max(8, Math.min(world.clientWidth - 8, x)),
+    y: Math.max(8, Math.min(world.clientHeight - 8, y)),
+  }
 }
 
 function connect(pin) {
@@ -1347,16 +1566,19 @@ function connect(pin) {
       return
     }
     pendingPin = pin
+    pendingWaypoints = []
+    pendingCursor = null
     pin.element.classList.add('active')
     if (wantJst) {
       setJstMode(true)
       $('circuit-tip').textContent = pin.unit.type === 'board'
-        ? `เลือกช่อง JST 2.0 ของเซนเซอร์เพื่อเสียบเข้ากับ ${pin.port} (${pin.name})`
-        : `เลือกพอร์ต JST 2.0 (A0–A8) บนบอร์ด NKP_ONE เพื่อเสียบสายจาก ${components[pin.unit.type].shortLabel}`
+        ? `เลือกช่อง JST 2.0 ของเซนเซอร์เพื่อเสียบเข้ากับ ${pin.port} (${pin.name}) · คลิกพื้นที่ว่างเพื่อวางจุดหักมุม`
+        : `เลือกพอร์ต JST 2.0 (A0–A8) บนบอร์ด NKP_ONE เพื่อเสียบสายจาก ${components[pin.unit.type].shortLabel} · คลิกพื้นที่ว่างเพื่อวางจุดหักมุม`
     } else {
       $('wire-toggle').setAttribute('aria-pressed', 'true')
-      $('circuit-tip').textContent = 'เลือกพินปลายทางสำหรับ ' + pin.name
+      $('circuit-tip').textContent = `เลือกพินปลายทางสำหรับ ${pin.name} · คลิกพื้นที่ว่างเพื่อวางจุดหักมุม (Esc ยกเลิก)`
     }
+    drawWires()
     return
   }
 
@@ -1375,7 +1597,7 @@ function connect(pin) {
     }
     // Replace any existing JST cable already plugged into either socket (just like a physical JST plug!)
     connections = connections.filter(c => !(c.kind === 'jst' && (c.a === pendingPin || c.b === pendingPin || c.a === pin || c.b === pin)))
-    connections.push({ a: pendingPin, b: pin, kind: 'jst' })
+    connections.push({ a: pendingPin, b: pin, kind: 'jst', points: [...pendingWaypoints] })
   } else {
     if (pin.isJst && pin.unit.type !== 'board') {
       $('circuit-tip').textContent = 'เซนเซอร์นี้ใช้หัวต่อ JST 2.0 3-pin กรุณาต่อเข้าพอร์ต A0–A8 ด้วยสาย JST 2.0'
@@ -1384,13 +1606,122 @@ function connect(pin) {
     const exists = connections.some(c =>
       (c.a === pendingPin && c.b === pin) || (c.a === pin && c.b === pendingPin))
     if (!exists) {
-      connections.push({ a: pendingPin, b: pin, kind: 'wire' })
+      connections.push({
+        a: pendingPin,
+        b: pin,
+        kind: 'wire',
+        color: defaultColorForPins(pendingPin, pin),
+        points: [...pendingWaypoints],
+      })
     }
   }
   cancelPin()
-  drawWires()
   renderSignals()
-  scheduleSave()
+  drawWires()
+  saveState()
+}
+
+// Live wire preview + click empty workspace to add wire bend waypoints
+const worldSurface = world.closest('.world-wrap')
+worldSurface.addEventListener('pointermove', event => {
+  if (!pendingPin || handActive()) return
+  pendingCursor = clientToWorldPoint(event.clientX, event.clientY, !event.shiftKey)
+  drawWires()
+})
+worldSurface.addEventListener('pointerdown', event => {
+  if (handActive()) return
+  if (!pendingPin) {
+    if (event.button === 0 && !event.target.closest('.unit, .pin, .camera-tools, .rotate-gizmo, .wire-waypoint, .wire-mid-handle, [data-index]')) {
+      if (selectedUnit || selectedWire !== -1) {
+        clearSelection()
+        drawWires()
+      }
+    }
+    return
+  }
+  if (event.button === 2) {
+    event.preventDefault()
+    cancelPin()
+    return
+  }
+  if (event.button !== 0) return
+  if (event.target.closest('.pin, button, .camera-tools, .rotate-gizmo')) return
+  if (event.target.closest('.unit:not(.board-unit)')) return
+  const pt = clientToWorldPoint(event.clientX, event.clientY, !event.shiftKey)
+  pendingWaypoints.push(pt)
+  pendingCursor = pt
+  drawWires()
+})
+worldSurface.addEventListener('contextmenu', event => {
+  if (pendingPin) {
+    event.preventDefault()
+    cancelPin()
+  }
+})
+
+function buildRoundedPath(pts, radius = 14) {
+  if (pts.length < 2) return ''
+  if (pts.length === 2) {
+    const [p1, p2] = pts
+    const lift = Math.max(26, Math.abs(p1.x - p2.x) * 0.24)
+    return `M${p1.x} ${p1.y} C${p1.x} ${p1.y - lift} ${p2.x} ${p2.y - lift} ${p2.x} ${p2.y}`
+  }
+  let d = `M${pts[0].x} ${pts[0].y}`
+  for (let i = 1; i < pts.length - 1; i++) {
+    const prev = pts[i - 1]
+    const curr = pts[i]
+    const next = pts[i + 1]
+    const v1x = prev.x - curr.x
+    const v1y = prev.y - curr.y
+    const v2x = next.x - curr.x
+    const v2y = next.y - curr.y
+    const len1 = Math.hypot(v1x, v1y) || 1
+    const len2 = Math.hypot(v2x, v2y) || 1
+    const r = Math.min(radius, len1 * 0.45, len2 * 0.45)
+    const startX = curr.x + (v1x / len1) * r
+    const startY = curr.y + (v1y / len1) * r
+    const endX = curr.x + (v2x / len2) * r
+    const endY = curr.y + (v2y / len2) * r
+    d += ` L${startX} ${startY} Q${curr.x} ${curr.y} ${endX} ${endY}`
+  }
+  const last = pts[pts.length - 1]
+  d += ` L${last.x} ${last.y}`
+  return d
+}
+
+function offsetPolyline(pts, offset) {
+  if (offset === 0) return pts
+  return pts.map((p, i) => {
+    const prev = pts[Math.max(0, i - 1)]
+    const next = pts[Math.min(pts.length - 1, i + 1)]
+    const dx = next.x - prev.x
+    const dy = next.y - prev.y
+    const len = Math.hypot(dx, dy) || 1
+    return { x: p.x + (-dy / len) * offset, y: p.y + (dx / len) * offset }
+  })
+}
+
+function startWaypointDrag(event, conn, wpIndex) {
+  event.stopPropagation()
+  event.preventDefault()
+  const move = e => {
+    if (e.pointerId !== event.pointerId) return
+    conn.points[wpIndex] = clientToWorldPoint(e.clientX, e.clientY, !e.shiftKey)
+    drawWires()
+  }
+  const finish = e => {
+    if (e.type !== 'blur' && e.pointerId !== event.pointerId) return
+    window.removeEventListener('pointermove', move)
+    window.removeEventListener('pointerup', finish)
+    window.removeEventListener('pointercancel', finish)
+    window.removeEventListener('blur', finish)
+    updateWirePalette()
+    saveState()
+  }
+  window.addEventListener('pointermove', move)
+  window.addEventListener('pointerup', finish)
+  window.addEventListener('pointercancel', finish)
+  window.addEventListener('blur', finish)
 }
 
 function pinCenter(pin) {
@@ -1430,8 +1761,10 @@ function drawWires() {
   connections.forEach((conn, index) => {
     const [x1, y1] = pinCenter(conn.a)
     const [x2, y2] = pinCenter(conn.b)
-    const lift = Math.max(26, Math.abs(x1 - x2) * 0.24)
+    const pts = [{ x: x1, y: y1 }, ...(conn.points ?? []), { x: x2, y: y2 }]
     const selected = index === selectedWire
+    const shorted = shortedWireIndices.has(index)
+    const dMain = buildRoundedPath(pts)
 
     const onWireClick = event => {
       const socket = document.elementsFromPoint(event.clientX, event.clientY)
@@ -1440,28 +1773,18 @@ function drawWires() {
         socket.click()
         return
       }
-      clearSelection()
-      selectedWire = index
-      $('remove').disabled = false
-      drawWires()
+      selectWireAt(index)
     }
 
     if (conn.kind === 'jst') {
-      // Real 3-wire JST 2.0 ribbon cable (Red = VCC, White = Signal, Black = GND) + white JST plugs on both ends!
-      const g = svgEl('g')
-      const dx = x2 - x1
-      const dy = y2 - y1
-      const len = Math.hypot(dx, dy) || 1
-      const nx = -dy / len
-      const ny = dx / len
+      const g = svgEl('g', shorted ? { class: 'wire-shorted' } : {})
       const strands = [
         { off: -3.2, color: selected ? '#fca5a5' : '#ef4444' }, // Red VCC
         { off: 0, color: selected ? '#ffffff' : '#f1f5f9' },    // White Signal
         { off: 3.2, color: selected ? '#cbd5e1' : '#1e293b' },  // Black GND
       ]
-      // Invisible fat hit target so selecting the JST cable is easy
       const hit = svgEl('path', {
-        d: `M${x1} ${y1} C${x1} ${y1 - lift} ${x2} ${y2 - lift} ${x2} ${y2}`,
+        d: dMain,
         stroke: 'transparent',
         'stroke-width': 16,
         fill: 'none',
@@ -1471,10 +1794,8 @@ function drawWires() {
       g.append(hit)
 
       for (const s of strands) {
-        const ox = nx * s.off
-        const oy = ny * s.off
         const path = svgEl('path', {
-          d: `M${x1 + ox} ${y1 + oy} C${x1 + ox} ${y1 + oy - lift} ${x2 + ox} ${y2 + oy - lift} ${x2 + ox} ${y2 + oy}`,
+          d: buildRoundedPath(offsetPolyline(pts, s.off)),
           stroke: s.color,
           fill: 'none',
           'stroke-width': selected ? 3.2 : 2.3,
@@ -1486,19 +1807,100 @@ function drawWires() {
       drawJstPlugSvg(g, x1, y1, -90, selected)
       drawJstPlugSvg(g, x2, y2, -90, selected)
       svg.append(g)
-      return
+    } else {
+      const strokeColor = shorted
+        ? '#ff3b5c'
+        : selected
+          ? '#ffffff'
+          : (conn.color ?? ['#38bdf8', '#34d399', '#f8a960', '#bc9cfc'][index % 4])
+      const hit = svgEl('path', {
+        d: dMain,
+        stroke: 'transparent',
+        'stroke-width': 14,
+        fill: 'none',
+        'data-index': index,
+      })
+      hit.onclick = onWireClick
+      svg.append(hit)
+
+      const path = svgEl('path', {
+        d: dMain,
+        stroke: strokeColor,
+        fill: 'none',
+        'stroke-width': selected || shorted ? 4.5 : 3,
+        'stroke-linecap': 'round',
+        ...(shorted ? { class: 'wire-shorted' } : {}),
+      })
+      path.style.pointerEvents = 'none'
+      svg.append(path)
     }
 
-    const path = svgEl('path', {
-      d: `M${x1} ${y1} C${x1} ${y1 - lift} ${x2} ${y2 - lift} ${x2} ${y2}`,
-      stroke: selected ? '#fff' : ['#38bdf8', '#34d399', '#f8a960', '#bc9cfc'][index % 4],
-      fill: 'none',
-      'stroke-width': selected ? 5 : 3,
-      'data-index': index,
-    })
-    path.onclick = onWireClick
-    svg.append(path)
+    // Interactive waypoint & segment midpoint handles when this wire is selected
+    if (selected) {
+      conn.points ??= []
+      for (let i = 0; i < pts.length - 1; i++) {
+        const mx = (pts[i].x + pts[i + 1].x) / 2
+        const my = pts[i].y + (pts[i + 1].y - pts[i].y) / 2 - (pts.length === 2 ? Math.max(26, Math.abs(x1 - x2) * 0.24) * 0.72 : 0)
+        const mid = svgEl('circle', {
+          cx: mx, cy: my, r: 5,
+          fill: '#0f1d33',
+          stroke: '#57dfbd',
+          'stroke-width': 1.6,
+          class: 'wire-mid-handle',
+        })
+        mid.addEventListener('pointerdown', e => {
+          if (e.button !== 0) return
+          conn.points.splice(i, 0, { x: mx, y: my })
+          startWaypointDrag(e, conn, i)
+          drawWires()
+        })
+        svg.append(mid)
+      }
+      conn.points.forEach((wp, wpIdx) => {
+        const dot = svgEl('circle', {
+          cx: wp.x, cy: wp.y, r: 6.5,
+          fill: '#57dfbd',
+          stroke: '#071422',
+          'stroke-width': 2,
+          class: 'wire-waypoint',
+        })
+        dot.addEventListener('pointerdown', e => {
+          if (e.button !== 0) return
+          startWaypointDrag(e, conn, wpIdx)
+        })
+        dot.addEventListener('dblclick', e => {
+          e.stopPropagation()
+          conn.points.splice(wpIdx, 1)
+          updateWirePalette()
+          drawWires()
+          saveState()
+        })
+        svg.append(dot)
+      })
+    }
   })
+
+  // Live preview wire while user is routing a new wire
+  if (pendingPin && pendingCursor) {
+    const [sx, sy] = pinCenter(pendingPin)
+    const previewPts = [{ x: sx, y: sy }, ...pendingWaypoints, pendingCursor]
+    const preview = svgEl('path', {
+      d: buildRoundedPath(previewPts),
+      stroke: jstMode ? '#57dfbd' : activeWireColor,
+      fill: 'none',
+      'stroke-width': jstMode ? 4 : 3,
+      'stroke-dasharray': '7 5',
+      'stroke-linecap': 'round',
+      opacity: 0.85,
+    })
+    preview.style.pointerEvents = 'none'
+    svg.append(preview)
+    for (const wp of pendingWaypoints) {
+      const dot = svgEl('circle', { cx: wp.x, cy: wp.y, r: 4.5, fill: '#57dfbd', stroke: '#071422', 'stroke-width': 1.5 })
+      dot.style.pointerEvents = 'none'
+      svg.append(dot)
+    }
+  }
 }
 window.addEventListener('resize', drawWires)
 
@@ -1649,6 +2051,179 @@ function readAnalogValue(pinName) {
   return 0
 }
 
+function diagnoseCircuit(level) {
+  const issues = []
+  const nextShorted = new Set()
+  const board = units[0]
+
+  // Clear previous unit warning/error classes
+  for (const unit of units) {
+    unit.element.classList.remove('diag-warn-unit', 'diag-error-unit')
+  }
+
+  if (board && usbConnected) {
+    // 1. Detect zero-resistance direct short circuits (5V/HIGH <-> GND/LOW or conflicting OUTPUTs)
+    const directEdges = []
+    connections.forEach((c, idx) => {
+      if (c.kind === 'wire') directEdges.push({ a: c.a, b: c.b, idx })
+    })
+    for (const pin of board.sockets) {
+      if (pin !== board.pins[pin.name]) directEdges.push({ a: pin, b: board.pins[pin.name], idx: -1 })
+    }
+    for (const unit of units) {
+      if (unit.type === 'switch' && unit.closed) {
+        directEdges.push({ a: unit.pins['1'], b: unit.pins['2'], idx: -1 })
+      }
+    }
+
+    const drives = new Map()
+    for (const [name, pin] of Object.entries(board.pins)) {
+      if (['GND', 'AGND'].includes(name)) drives.set(pin, { v: 0, name })
+      if (['5V', '3V3', 'VBUS'].includes(name)) drives.set(pin, { v: 1, name })
+      if (modes[name] === 'OUTPUT') drives.set(pin, { v: outputs[name] ?? 0, name })
+    }
+
+    const visited = new Set()
+    for (const [startPin] of drives) {
+      if (visited.has(startPin)) continue
+      const compPins = new Set([startPin])
+      const compWireIdxs = new Set()
+      const queue = [startPin]
+      visited.add(startPin)
+      for (const cur of queue) {
+        for (const edge of directEdges) {
+          const nxt = cur === edge.a ? edge.b : cur === edge.b ? edge.a : null
+          if (nxt) {
+            if (edge.idx >= 0) compWireIdxs.add(edge.idx)
+            if (!compPins.has(nxt)) {
+              compPins.add(nxt)
+              visited.add(nxt)
+              queue.push(nxt)
+            }
+          }
+        }
+      }
+      const highs = []
+      const lows = []
+      for (const p of compPins) {
+        const d = drives.get(p)
+        if (!d) continue
+        if (d.v === 1) highs.push(d.name)
+        else lows.push(d.name)
+      }
+      if (highs.length && lows.length) {
+        for (const wi of compWireIdxs) nextShorted.add(wi)
+        const firstWire = [...compWireIdxs][0] ?? -1
+        issues.push({
+          severity: 'error',
+          title: `⚡ ลัดวงจร (Short Circuit): ${highs[0]} ↔ ${lows[0]}`,
+          detail: 'ห้ามต่อไฟเลี้ยง/เอาต์พุต HIGH ตรงเข้า GND หรือ LOW โดยไม่ผ่านโหลด/ตัวต้านทาน',
+          wireIndex: firstWire,
+        })
+      }
+    }
+  }
+
+  const hasWireOnPin = pin => connections.some(c => c.a === pin || c.b === pin)
+
+  for (const unit of units) {
+    if (unit.type === 'board') continue
+    if (unit.type === 'led') {
+      const directShort = level(unit.pins.A, true) === 1 && level(unit.pins.K, true) === 0
+      if (directShort) {
+        unit.element.classList.add('diag-error-unit')
+        issues.push({
+          severity: 'warn',
+          title: '💡 LED ต่อตรงไม่ผ่านตัวต้านทาน',
+          detail: 'ควรต่อตัวต้านทาน 220 Ω อนุกรมกับขา A หรือ K เพื่อป้องกันหลอดขาด',
+          unit,
+        })
+      }
+    } else if (unit.type === 'water_pump') {
+      if (level(unit.pins['+']) === 0 && level(unit.pins['-']) === 1) {
+        unit.element.classList.add('diag-warn-unit')
+        issues.push({
+          severity: 'warn',
+          title: '💧 ปั๊มน้ำ 3–6V ต่อขั้วกลับด้าน (+ / -)',
+          detail: 'สลับสายให้ขั้ว + (แดง) รับไฟบวก/M1 และขั้ว - (ดำ) ต่อ GND',
+          unit,
+        })
+      }
+    } else if (['ldr01', 'soil01', 'dht11', 'ds18b20'].includes(unit.type)) {
+      const hasJst = connections.some(c => c.kind === 'jst' && (c.a.unit === unit || c.b.unit === unit))
+      if (!hasJst) {
+        unit.element.classList.add('diag-warn-unit')
+        issues.push({
+          severity: 'warn',
+          title: `🔌 ${components[unit.type].shortLabel} ยังไม่ได้เสียบสาย JST 2.0`,
+          detail: 'คลิกช่อง JST 2.0 บนตัวเซนเซอร์ แล้วคลิกพอร์ต A0–A8 บนบอร์ด NKP_ONE',
+          unit,
+        })
+      }
+    } else if (['ir_sensor', 'servo', 'sensor', 'ic'].includes(unit.type)) {
+      const anyConnected = Object.values(unit.pins).some(hasWireOnPin)
+      const vccOk = level(unit.pins.VCC) === 1
+      const gndOk = level(unit.pins.GND) === 0
+      if (anyConnected && (!vccOk || !gndOk)) {
+        unit.element.classList.add('diag-warn-unit')
+        issues.push({
+          severity: 'warn',
+          title: `🔋 ${components[unit.type].label} ไฟเลี้ยงยังไม่ครบ`,
+          detail: `ตรวจสอบสาย ${!vccOk ? 'VCC → 5V' : ''}${!vccOk && !gndOk ? ' และ ' : ''}${!gndOk ? 'GND → GND' : ''}`,
+          unit,
+        })
+      }
+    }
+  }
+
+  const prevShortKey = [...shortedWireIndices].join(',')
+  shortedWireIndices = nextShorted
+  currentDiagnostics = issues
+  if (prevShortKey !== [...shortedWireIndices].join(',')) drawWires()
+
+  const badge = $('diag-badge')
+  const list = $('diag-list')
+  if (badge && list) {
+    const errors = issues.filter(i => i.severity === 'error')
+    badge.classList.remove('diag-ok', 'diag-warn', 'diag-error')
+    if (errors.length) {
+      badge.classList.add('diag-error')
+      badge.textContent = `✕ ลัดวงจร (${errors.length})`
+    } else if (issues.length) {
+      badge.classList.add('diag-warn')
+      badge.textContent = `⚠ ${issues.length} คำเตือน`
+    } else {
+      badge.classList.add('diag-ok')
+      badge.textContent = '✓ วงจรปกติ'
+    }
+    list.replaceChildren()
+    if (!issues.length) {
+      const ok = document.createElement('div')
+      ok.className = 'diag-empty'
+      ok.textContent = '✓ ไม่พบจุดลัดวงจรหรือการต่อไฟผิดพลาด'
+      list.append(ok)
+    } else {
+      for (const issue of issues) {
+        const btn = document.createElement('button')
+        btn.type = 'button'
+        btn.className = `diag-item ${issue.severity}`
+        btn.innerHTML = `<strong>${issue.title}</strong><span>${issue.detail}</span>`
+        btn.onclick = () => {
+          $('diag-menu').open = false
+          if (issue.unit) selectUnit(issue.unit)
+          else if (issue.wireIndex >= 0) selectWireAt(issue.wireIndex)
+        }
+        list.append(btn)
+      }
+    }
+  }
+
+  if (running && shortedWireIndices.size > 0) {
+    stop()
+    log('⚡ หยุดอัตโนมัติ: ตรวจพบการลัดวงจร (Short Circuit) กรุณาแก้ไขสายสีแดงก่อนรันใหม่')
+  }
+}
+
 function renderSignals() {
   if (!units.length) return
   const level = usbConnected ? signalNetwork() : () => undefined
@@ -1702,6 +2277,7 @@ function renderSignals() {
       })
     }
   }
+  diagnoseCircuit(level)
 }
 
 // ---------- Safe Arduino-Style Parser & Executor ----------
@@ -2007,6 +2583,12 @@ function stop() {
 function start() {
   if (!usbConnected) {
     $('console').textContent = 'ยังไม่ได้เสียบสาย USB Type-C — กดปุ่ม "USB Type-C" ด้านบนเพื่อเสียบสายเข้าบอร์ด NKP_ONE ก่อนกด Run'
+    return
+  }
+  renderSignals()
+  if (shortedWireIndices.size > 0) {
+    $('console').textContent = '⚡ ไม่สามารถเริ่มจำลองได้: ตรวจพบการลัดวงจร (Short Circuit) กรุณาแก้ไขสายสีแดงก่อนกด Run'
+    $('diag-menu').open = true
     return
   }
   let program
