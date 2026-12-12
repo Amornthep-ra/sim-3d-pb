@@ -918,6 +918,7 @@ function addUnit(type, restoredUnit = null) {
   } else {
     if (isPrinceBotPart(type)) {
       element.classList.add('webgl-part-unit')
+      element.dataset.part = type
       element.addEventListener('dblclick', event => {
         if (!event.target.closest('button, input, label')) inspectPart3d(type)
       })

@@ -1680,11 +1680,13 @@ export function createPart3d(element, overlay, type) {
     const aspect = width / height
     camera.aspect = aspect
     const halfFov = THREE.MathUtils.degToRad(camera.fov / 2)
+    const tanHalf = Math.tan(halfFov)
+    const depthPad = initialSize.z * 0.55 + 3.2
+    const fitH = (initialSize.y * 1.22) / (2 * tanHalf) + depthPad
+    const fitW = (initialSize.x * 1.18) / (2 * tanHalf * aspect) + depthPad
     const radius = Math.max(initialSphere.radius, 8)
-    const fitH = (radius * 1.24) / Math.tan(halfFov)
-    const fitW = (radius * 1.24) / (Math.tan(halfFov) * aspect)
-    baseDistance = Math.max(fitH, fitW, initialSize.length() * 0.9)
-    camera.position.set(0, 0, Math.max(baseDistance * zoomFactor, radius * 1.4))
+    baseDistance = Math.max(fitH, fitW, radius * 1.15)
+    camera.position.set(0, 0, Math.max(baseDistance * zoomFactor, radius * 1.25))
     camera.lookAt(0, 0, 0)
     camera.updateProjectionMatrix()
   }
