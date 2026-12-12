@@ -62,3 +62,24 @@
   .sketch-editor #sketch-colors { visibility: hidden; }
   .sketch-editor.highlighted #code { color: CanvasText; caret-color: CanvasText; }
 }
+.editor-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.editor-heading h2 { margin-bottom: 10px; }
+#code-example {
+  max-width: 220px;
+  min-width: 170px;
+  padding: 8px 10px;
+  border: 1px solid #33445d;
+  border-radius: 8px;
+  color: var(--text);
+  background: #142034;
+  font: 13px system-ui, sans-serif;
+}
+@media (max-width: 700px) {
+  .editor-heading { align-items: flex-start; }
+  #code-example { min-width: 0; max-width: 48%; }
+}
