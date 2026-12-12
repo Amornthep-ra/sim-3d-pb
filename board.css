@@ -87,7 +87,6 @@
   background: #622133;
 }
 .unit-caption { user-select: none; }
-
 /* 3D PrinceBot component library cards & workspace units */
 .parts-showcase {
   padding-top: 6px;
@@ -556,4 +555,43 @@
   letter-spacing: 0.12em;
   color: var(--sky);
   border-top: 1px solid #2b3d57;
+}
+
+.servo-rotor {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0;
+  height: 0;
+  transform-style: preserve-3d;
+  pointer-events: none;
+  transition: transform 280ms ease;
+}
+.servo-horn {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  width: 48px;
+  height: 8px;
+  border: 1px solid #8e9ba8;
+  border-radius: 5px;
+  background: linear-gradient(#fff,#c8d1d8);
+  box-shadow: 0 1px 3px #0008;
+}
+.servo-hub {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  width: 12px;
+  height: 12px;
+  border: 1px solid #9a6f1b;
+  border-radius: 50%;
+  background: #f3cb4d;
+  transform: translateZ(2px);
+}
+.servo-angle-readout {
+  display: block;
+  color: var(--sky);
+  font: 700 11px var(--mono);
+  text-align: center;
 }

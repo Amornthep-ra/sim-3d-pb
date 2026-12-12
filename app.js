@@ -112,10 +112,71 @@ const components = {
   led: { label: 'LED', pins: ['A', 'K'] },
   resistor: { label: 'ตัวต้านทาน 220 Ω', pins: ['1', '2'] },
   switch: { label: 'สวิตช์', pins: ['1', '2'] },
+  sensor: { label: 'DHT22', pins: ['VCC', 'DATA', 'NC', 'GND'] },
+  servo: { label: 'Servo Motor', pins: ['SIG', 'VCC', 'GND'] },
   ic: { label: 'IC 74HC00', pins: ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'] },
 }
 
 const SKETCH_PRESETS = [
+  {
+    name: 'ตัวอย่างโค้ด: ไฟกะพริบ (Blink GPIO13)',
+    code: `void setup() {
+  pinMode(13, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(13, HIGH);
+  delay(500);
+  digitalWrite(13, LOW);
+  delay(500);
+}`,
+  },
+  {
+    name: 'ตัวอย่างโค้ด: สวิตช์คุม LED',
+    code: `// ต่อสวิตช์ระหว่าง GPIO13 กับ GND และ LED ผ่านตัวต้านทานที่ GPIO23
+void setup() {
+  pinMode(13, INPUT_PULLUP);
+  pinMode(23, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(23, !digitalRead(13));
+  delay(20);
+}`,
+  },
+  {
+    name: 'ตัวอย่างโค้ด: หมุน Servo 0°–180° (GPIO23)',
+    code: `#include <Servo.h>
+Servo myServo;
+
+void setup() {
+  myServo.attach(23);
+}
+
+void loop() {
+  myServo.write(0);
+  delay(500);
+  myServo.write(90);
+  delay(500);
+  myServo.write(180);
+  delay(500);
+}`,
+  },
+  {
+    name: 'ตัวอย่างโค้ด: อ่านค่า DHT22 แสดงผล Serial',
+    code: `// ต่อ VCC, GND และ DATA ของ DHT22 เข้ากับบอร์ด (ตัวอย่างใช้ DATA ที่ GPIO13)
+void setup() {
+  Serial.begin(115200);
+}
+
+void loop() {
+  Serial.print("อุณหภูมิ: ");
+  Serial.println(dhtReadTemp(13));
+  Serial.print("ความชื้น: ");
+  Serial.println(dhtReadHumid(13));
+  delay(1000);
+}`,
+  },
   {
     name: 'ตัวอย่างโค้ด: รดน้ำอัตโนมัติ (Soil01 A0 → ปั๊มน้ำ M1)',
     code: `// ต่อสาย JST 2.0: Soil01 ↔ พอร์ต A0
@@ -257,6 +318,7 @@ let selectedUnit = null
 let selectedWire = -1
 let timer = null
 let running = false
+let ledSafetyWarningShown = false
 let modes = {}
 let outputs = {}
 let oledBuffer = []
@@ -277,11 +339,11 @@ function validateSavedState(state) {
       typeof state.code !== 'string' || state.code.length > 20000 ||
       typeof state.editorExpanded !== 'boolean' ||
       !Array.isArray(state.units) || !Array.isArray(state.connections)) {
-    throw new Error('Saved circuit lab state has an unsupported format.')
+    throw new Error('รูปแบบไฟล์วงจรไม่ถูกต้องหรือไม่รองรับ')
   }
   const camera = state.camera ?? null
   if (camera !== null && !isValidCameraState(camera)) {
-    throw new Error('Saved circuit lab contains an invalid camera position.')
+    throw new Error('ตำแหน่งกล้องในไฟล์ไม่ถูกต้อง')
   }
 
   const ids = new Set()
@@ -289,8 +351,10 @@ function validateSavedState(state) {
     if (!unit || !Number.isSafeInteger(unit.id) || unit.id < 0 || ids.has(unit.id) ||
         (unit.type !== 'board' && !Object.hasOwn(components, unit.type)) ||
         !Number.isFinite(unit.left) || !Number.isFinite(unit.top) ||
-        typeof unit.closed !== 'boolean') {
-      throw new Error('Saved circuit lab contains an invalid component.')
+        typeof unit.closed !== 'boolean' ||
+        (unit.type === 'servo' && unit.servoAngle !== undefined &&
+          (!Number.isInteger(unit.servoAngle) || unit.servoAngle < 0 || unit.servoAngle > 180))) {
+      throw new Error('พบข้อมูลอุปกรณ์ไม่ถูกต้อง')
     }
     ids.add(unit.id)
     const sim = unit.sim && typeof unit.sim === 'object' ? { ...unit.sim } : {}
@@ -301,11 +365,12 @@ function validateSavedState(state) {
       top: unit.top,
       closed: unit.closed,
       sim,
+      ...(unit.type === 'servo' ? {servoAngle: unit.servoAngle ?? 90} : {}),
     }
   })
 
   if (savedUnits.filter(unit => unit.type === 'board').length !== 1) {
-    throw new Error('Saved circuit lab must contain exactly one board.')
+    throw new Error('วงจรต้องมีบอร์ดหนึ่งตัว')
   }
   savedUnits.sort((a, b) => a.type === 'board' ? -1 : b.type === 'board' ? 1 : a.id - b.id)
 
@@ -325,13 +390,13 @@ function validateSavedState(state) {
       if (!endpoint || !Number.isSafeInteger(endpoint.unitId) ||
           typeof endpoint.name !== 'string' ||
           !pinNames.get(endpoint.unitId)?.has(endpoint.name)) {
-        throw new Error('Saved circuit lab contains a wire to an unknown pin.')
+        throw new Error('สายไฟเชื่อมกับพินที่ไม่มีอยู่')
       }
       return { unitId: endpoint.unitId, name: endpoint.name }
     })
     if (endpoints[0].unitId === endpoints[1].unitId &&
         endpoints[0].name === endpoints[1].name) {
-      throw new Error('Saved circuit lab contains a wire connected to itself.')
+      throw new Error('สายไฟเชื่อมปลายเดียวกัน')
     }
     return { a: endpoints[0], b: endpoints[1], kind }
   })
@@ -364,9 +429,8 @@ function readSavedState() {
   }
 }
 
-function saveState() {
-  if (restoringState || openedBoard < 0 || $('lab').hidden) return
-  const state = {
+function serializeState() {
+  return {
     version: 1,
     openedBoard,
     units: units.map(unit => ({
@@ -376,6 +440,7 @@ function saveState() {
       top: unit.element.offsetTop,
       closed: unit.closed,
       sim: unit.sim ?? {},
+      ...(unit.type === 'servo' ? {servoAngle: unit.servoAngle} : {}),
     })),
     connections: connections.map(conn => ({
       a: { unitId: conn.a.unit.id, name: conn.a.name },
@@ -387,6 +452,11 @@ function saveState() {
     usbConnected,
     camera: getCameraState(),
   }
+}
+
+function saveState() {
+  if (restoringState || openedBoard < 0 || $('lab').hidden) return
+  const state = serializeState()
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
   } catch (error) {
@@ -684,7 +754,7 @@ function syncControlsPanel() {
 
 function attachSensorControls(unit) {
   const type = unit.type
-  const hasControls = ['ldr01', 'soil01', 'dht11', 'ds18b20', 'ir_sensor', 'water_pump', 'switch'].includes(type)
+  const hasControls = ['ldr01', 'soil01', 'dht11', 'sensor', 'ds18b20', 'ir_sensor', 'water_pump', 'switch'].includes(type)
   if (!hasControls) return
 
   const card = document.createElement('div')
@@ -747,6 +817,13 @@ function attachSensorControls(unit) {
     const r2 = createRangeRow('ความชื้น', 20, 90, 1, unit.sim.humid, v => `${v}%`,
       v => { unit.sim.humid = v; renderSignals(); scheduleSave() })
     box.append(r1.row, r2.row)
+  } else if (type === 'sensor') {
+    unit.sim = { temp: unit.sim.temp ?? 25, humid: unit.sim.humid ?? 55 }
+    const r1 = createRangeRow('อุณหภูมิ', -10, 60, 1, unit.sim.temp, v => `${v}°C`,
+      v => { unit.sim.temp = v; renderSignals(); scheduleSave() })
+    const r2 = createRangeRow('ความชื้น', 0, 100, 1, unit.sim.humid, v => `${v}%`,
+      v => { unit.sim.humid = v; renderSignals(); scheduleSave() })
+    box.append(r1.row, r2.row)
   } else if (type === 'ds18b20') {
     unit.sim = { waterTemp: unit.sim.waterTemp ?? 26.5 }
     const { row } = createRangeRow('อุณหภูมิน้ำ', 0, 100, 0.5, unit.sim.waterTemp, v => `${v.toFixed(1)}°C`,
@@ -773,6 +850,17 @@ function attachSensorControls(unit) {
   unit.controlCard = card
   $('controls-list')?.append(card)
   syncControlsPanel()
+}
+
+function updateServoDisplay(unit) {
+  unit.servoArm.style.transform = `translate3d(0,-16px,23px) rotateZ(${unit.servoAngle}deg)`
+  unit.servoAngleLabel.textContent = `${unit.servoAngle}°`
+}
+
+function setServoAngle(unit, angle) {
+  unit.servoAngle = Math.max(0, Math.min(180, angle))
+  updateServoDisplay(unit)
+  scheduleSave()
 }
 
 function placeUnitInView(unit, zoomOutAttempts = 0) {
@@ -908,6 +996,7 @@ function addUnit(type, restoredUnit = null) {
     pins: {},
     closed: restoredUnit?.closed ?? false,
     sim: restoredUnit?.sim ? { ...restoredUnit.sim } : {},
+    ...(type === 'servo' ? {servoAngle: restoredUnit?.servoAngle ?? 90} : {}),
   }
   nextUnit = Math.max(nextUnit, unit.id + 1)
   units.push(unit)
@@ -933,6 +1022,13 @@ function addUnit(type, restoredUnit = null) {
   caption.className = 'unit-caption'
   caption.textContent = isBoard ? board.title : components[type].label
   if (!isBoard) element.append(caption)
+  if (type === 'servo') {
+    unit.servoArm = unit.visual.querySelector('.servo-rotor')
+    unit.servoAngleLabel = document.createElement('span')
+    unit.servoAngleLabel.className = 'servo-angle-readout'
+    element.append(unit.servoAngleLabel)
+    updateServoDisplay(unit)
+  }
   if (isBoard) {
     element.classList.add('board-unit')
     unit.sockets = []
@@ -1360,6 +1456,30 @@ function signalNetwork() {
   return level
 }
 
+function directlyConnected(first, second) {
+  if (!first || !second) return false
+  const board = units.find(unit => unit.type === 'board')
+  const edges = connections.filter(connection => connection.kind === 'wire')
+    .map(connection => [connection.a, connection.b])
+  for (const pin of board?.sockets ?? []) {
+    const boardPin = board.pins[pin.name]
+    if (pin !== boardPin) edges.push([pin, boardPin])
+  }
+  const seen = new Set([first])
+  const queue = [first]
+  for (const current of queue) {
+    if (current === second) return true
+    for (const [a, b] of edges) {
+      const next = current === a ? b : current === b ? a : null
+      if (next && !seen.has(next)) {
+        seen.add(next)
+        queue.push(next)
+      }
+    }
+  }
+  return false
+}
+
 function readAnalogValue(pinName) {
   const jstSensor = findJstSensorOnPin(pinName)
   if (jstSensor && isJstUnitPowered(jstSensor)) {
@@ -1400,6 +1520,11 @@ function renderSignals() {
     if (unit.type === 'led') {
       unit.visual.classList.toggle('lit', running && level(unit.pins.A) === 1 && level(unit.pins.K) === 0 &&
         (level(unit.pins.A, true) !== 1 || level(unit.pins.K, true) !== 0))
+      if (running && !ledSafetyWarningShown &&
+          level(unit.pins.A, true) === 1 && level(unit.pins.K, true) === 0) {
+        ledSafetyWarningShown = true
+        log('⚠ หลอด LED ต้องต่อผ่านตัวต้านทาน 220Ω เพื่อป้องกันหลอดขาด')
+      }
     } else if (unit.type === 'water_pump') {
       const active = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
       unit.element.classList.toggle('pump-active', active)
@@ -1421,6 +1546,10 @@ function renderSignals() {
       unit.element.classList.toggle('powered', powered)
       unit.controlCard?.classList.toggle('powered', powered)
       unit.model.setSimState?.({ powered })
+    } else if (unit.type === 'sensor') {
+      const powered = level(unit.pins.VCC) === 1 && level(unit.pins.GND) === 0
+      unit.element.classList.toggle('powered', powered)
+      unit.controlCard?.classList.toggle('powered', powered)
     } else if (unit.type === 'ds18b20') {
       const powered = isJstUnitPowered(unit)
       unit.element.classList.toggle('powered', powered)
@@ -1470,8 +1599,13 @@ function tokenizeCode(src) {
 function compile(code) {
   if (code.length > 20000) throw Error('โค้ดต้องมีความยาวไม่เกิน 20,000 ตัวอักษร')
   const board = boards[openedBoard]
-  const tokens = tokenizeCode(code)
+  const source = code.replace(/^[ \t]*#include[ \t]*<([^>\r\n]+)>[ \t\r]*$/gm, (line, library) => {
+    if (library !== 'Servo.h') throw Error('ยังไม่รองรับไลบรารี ' + library)
+    return ''
+  })
+  const tokens = tokenizeCode(source)
   let idx = 0
+  const servoNames = new Set()
 
   const peek = (offset = 0) => tokens[idx + offset]
   const consume = (type, value) => {
@@ -1614,6 +1748,39 @@ function compile(code) {
       }
       throw Error('ไม่รองรับ Serial.' + method)
     }
+    if (t.type === 'id' && peek(1)?.type === 'sym' && peek(1).value === '.') {
+      const name = consume('id').value
+      consume('sym', '.')
+      const method = consume('id').value
+      consume('sym', '(')
+      const args = []
+      if (!(peek()?.type === 'sym' && peek().value === ')')) {
+        args.push(parseExpr())
+        while (peek()?.type === 'sym' && peek().value === ',') {
+          consume('sym', ',')
+          args.push(parseExpr())
+        }
+      }
+      consume('sym', ')')
+      consume('sym', ';')
+      if (!servoNames.has(name)) throw Error('ยังไม่ได้ประกาศ Servo ' + name)
+      if (method === 'attach') {
+        if (args.length !== 1) throw Error(name + '.attach() ต้องระบุพิน 1 ค่า')
+        const rawPin = args[0].kind === 'var' ? args[0].name :
+          args[0].kind === 'lit' ? String(args[0].value) : null
+        if (!rawPin) throw Error('ระบุพินไม่ถูกต้องใน ' + name + '.attach()')
+        const pin = resolvePinName(rawPin, board)
+        if (!['GPIO23', 'GPIO19', 'GPIO18', 'GPIO5'].includes(pin)) {
+          throw Error('Servo รองรับพอร์ต SERVO 1–4 (GPIO23, GPIO19, GPIO18, GPIO5) เท่านั้น')
+        }
+        return { kind: 'servoAttach', name, pin }
+      }
+      if (method === 'write') {
+        if (args.length !== 1) throw Error(name + '.write() ต้องระบุมุม 1 ค่า')
+        return { kind: 'servoWrite', name, expr: args[0] }
+      }
+      throw Error('ไม่รองรับ Servo.' + method)
+    }
     if (t.type === 'id' && peek(1)?.type === 'sym' && peek(1).value === '=') {
       const name = consume('id').value
       consume('sym', '=')
@@ -1659,6 +1826,14 @@ function compile(code) {
 
   const program = {}
   while (idx < tokens.length) {
+    if (peek()?.type === 'id' && peek().value === 'Servo') {
+      consume('id', 'Servo')
+      const name = consume('id').value
+      consume('sym', ';')
+      if (servoNames.has(name)) throw Error('ประกาศ Servo ซ้ำกัน: ' + name)
+      servoNames.add(name)
+      continue
+    }
     consume('id', 'void')
     const fnName = consume('id').value
     if (fnName !== 'setup' && fnName !== 'loop') throw Error('รองรับเฉพาะ void setup() และ void loop()')
@@ -1704,6 +1879,7 @@ function start() {
   }
   modes = {}
   outputs = {}
+  ledSafetyWarningShown = false
   oledBuffer = []
   const env = {}
   running = true
@@ -1712,6 +1888,14 @@ function start() {
   $('run').textContent = '■  Stop'
   $('console').textContent = 'อัปโหลดผ่าน USB-C และเริ่มจำลอง ' + boards[openedBoard].title
   units[0]?.model.setOledLines?.(['RUNNING...'])
+  const servoAttachments = new Map()
+  const servoWarnings = new Set()
+
+  function warnServoOnce(name, message) {
+    if (servoWarnings.has(name)) return
+    servoWarnings.add(name)
+    log(message)
+  }
 
   function evalExpr(expr) {
     if (expr.kind === 'lit') return expr.value
@@ -1746,6 +1930,12 @@ function start() {
         if (s?.type === 'dht11' && isJstUnitPowered(s)) {
           return expr.fn === 'dhtReadTemp' ? s.sim.temp : s.sim.humid
         }
+        const boardPin = units[0]?.pins[expr.pin]
+        const signalLevel = signalNetwork()
+        const sensor = units.find(unit => unit.type === 'sensor' &&
+          directlyConnected(boardPin, unit.pins.DATA) &&
+          signalLevel(unit.pins.VCC) === 1 && signalLevel(unit.pins.GND) === 0)
+        if (sensor) return expr.fn === 'dhtReadTemp' ? sensor.sim.temp : sensor.sim.humid
         return 0
       }
       if (expr.fn === 'ds18b20Read') {
@@ -1788,6 +1978,22 @@ function start() {
         outputs[stmt.pin] = Number(Boolean(evalExpr(stmt.expr)))
       } else if (stmt.kind === 'assign') {
         env[stmt.name] = evalExpr(stmt.expr)
+      } else if (stmt.kind === 'servoAttach') {
+        servoAttachments.set(stmt.name, stmt.pin)
+      } else if (stmt.kind === 'servoWrite') {
+        const pinName = servoAttachments.get(stmt.name)
+        if (!pinName) {
+          warnServoOnce(stmt.name, `เรียก ${stmt.name}.attach(pin) ก่อน write()`)
+        } else {
+          const boardPin = units[0]?.pins[pinName]
+          const servo = units.find(unit => unit.type === 'servo' &&
+            directlyConnected(boardPin, unit.pins.SIG))
+          if (servo) {
+            setServoAngle(servo, Math.round(Math.max(0, Math.min(180, Number(evalExpr(stmt.expr)) || 0))))
+          } else {
+            warnServoOnce(stmt.name, `เชื่อม ${pinName} เข้ากับขา SIG ของ Servo Motor ก่อน`)
+          }
+        }
       } else if (stmt.kind === 'print') {
         log(String(evalExpr(stmt.expr)))
       } else if (stmt.kind === 'if') {
@@ -1881,6 +2087,26 @@ function makePartModel(model, type) {
     for (const x of [-13, 13]) add({ w: 5, h: 24, d: 5, x, y: 27, paint: metalPaint })
     add({ w: 47, h: 33, d: 21, paint: chipPaint, edge: '#161a21' })
     add({ w: 15, h: 14, d: 14, z: 17, paint: '#626e76', edge: '#303c45' }).classList.add('switch-model-slider')
+  } else if (type === 'servo') {
+    add({ w: 66, h: 35, d: 31, z: 3, paint: 'linear-gradient(145deg,#3491df,#12518c)', edge: '#173d66' }).textContent = 'SERVO'
+    add({ w: 16, h: 9, d: 8, y: -21, z: 17, paint: '#e7edf2', edge: '#9ba7b1' })
+    const rotor = document.createElement('div')
+    rotor.className = 'servo-rotor'
+    const horn = document.createElement('div')
+    horn.className = 'servo-horn'
+    const hub = document.createElement('div')
+    hub.className = 'servo-hub'
+    rotor.append(horn, hub)
+    model.append(rotor)
+  } else if (type === 'sensor') {
+    for (const x of [-15, -5, 5, 15]) add({ w: 3, h: 27, d: 4, x, y: 35, paint: metalPaint })
+    add({
+      w: 57,
+      h: 57,
+      d: 21,
+      paint: 'repeating-linear-gradient(90deg,#dae2e6 0 4px,#8e9ca5 4px 6px)',
+      edge: '#a5b0b9',
+    }).textContent = 'DHT22'
   }
 }
 
