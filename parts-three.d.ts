@@ -25,7 +25,7 @@ export function createPart3d(
   setRotation: (pitch: number, yaw: number) => void
   setSimState: (state: Record<string, unknown>) => void
   zoomBy: (deltaY: number) => void
-  projectPoint: (point: { x?: number; y?: number; z?: number }) => { x: number; y: number }
+  projectPoint: (point: { name?: string; x?: number; y?: number; z?: number }) => { x: number; y: number }
   setOnUpdate: (callback: () => void) => void
   dispose: () => void
 }

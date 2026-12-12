@@ -812,6 +812,41 @@ function placeUnitInView(unit) {
     { left: minLeft, top: minTop }
 }
 
+function attachPartPins(unit, type, captionText) {
+  const overlay = unit.visual.querySelector('.model-object')
+  const isJstPart = components[type].connector === 'jst'
+  unit.sockets = []
+  for (const name of components[type].pins) {
+    const pin = document.createElement('button')
+    const classes = ['pin', 'part-pin']
+    if (isJstPart) classes.push('jst-socket')
+    if (name === '+') classes.push('pin-pos')
+    if (name === '-') classes.push('pin-neg')
+    pin.className = classes.join(' ')
+    pin.type = 'button'
+    pin.dataset.name = isJstPart ? 'JST 2.0 (VCC·S·GND)' : name
+    pin.textContent = name
+    pin.title = isJstPart
+      ? `${captionText} · คลิกเพื่อเสียบสาย JST 2.0 3-pin เข้าพอร์ต A0–A8`
+      : `${captionText} · ขั้ว ${name}`
+    pin.setAttribute('aria-label', `${captionText} ${name}`)
+    pin.style.transform = 'translate(-50%,-50%)'
+    const socket = { unit, name, isJst: isJstPart, element: pin }
+    unit.pins[name] = socket
+    unit.sockets.push(socket)
+    pin.onclick = () => connect(socket)
+    overlay.append(pin)
+  }
+  unit.model.setOnUpdate(() => {
+    for (const socket of unit.sockets) {
+      const position = unit.model.projectPoint({ name: socket.name })
+      socket.element.style.left = position.x + 'px'
+      socket.element.style.top = position.y + 'px'
+    }
+    if (unit.element.isConnected) drawWires()
+  })
+}
+
 function addUnit(type, restoredUnit = null) {
   const board = boards[openedBoard]
   const element = document.createElement('div')
@@ -858,22 +893,23 @@ function addUnit(type, restoredUnit = null) {
       element.addEventListener('dblclick', event => {
         if (!event.target.closest('button, input, label')) inspectPart3d(type)
       })
+      attachPartPins(unit, type, caption.textContent)
+    } else {
+      const pinRow = document.createElement('div')
+      pinRow.className = 'pins'
+      for (const name of components[type].pins) {
+        const pin = document.createElement('button')
+        pin.className = 'pin'
+        pin.textContent = name
+        pin.title = name
+        pin.setAttribute('aria-label', caption.textContent + ' ' + name)
+        const connectionPoint = { unit, name, isJst: false, element: pin }
+        unit.pins[name] = connectionPoint
+        pin.onclick = () => connect(connectionPoint)
+        pinRow.append(pin)
+      }
+      element.append(pinRow)
     }
-    const pinRow = document.createElement('div')
-    pinRow.className = 'pins'
-    const isJstPart = components[type].connector === 'jst'
-    for (const name of components[type].pins) {
-      const pin = document.createElement('button')
-      pin.className = isJstPart ? 'pin jst-socket' : 'pin'
-      pin.textContent = name
-      pin.title = isJstPart ? 'คลิกเพื่อเสียบสาย JST 2.0 3-pin เข้าพอร์ต A0–A8 ของบอร์ด' : name
-      pin.setAttribute('aria-label', caption.textContent + ' ' + name)
-      const connectionPoint = { unit, name, isJst: isJstPart, element: pin }
-      unit.pins[name] = connectionPoint
-      pin.onclick = () => connect(connectionPoint)
-      pinRow.append(pin)
-    }
-    element.append(pinRow)
     attachSensorControls(unit)
   }
   world.append(element)
@@ -1808,7 +1844,7 @@ function createModel(item) {
   function render() {
     if (sceneModel) sceneModel.setRotation(pitch, yaw)
     else model.style.transform = `rotateX(${pitch}deg) rotateY(${yaw}deg)`
-    if (element.closest('.board-unit')) drawWires()
+    if (element.closest('.unit')) drawWires()
   }
 
   function animateRotation() {
