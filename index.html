@@ -32,6 +32,10 @@
     <div class="section-head"><div><div class="eyebrow">BOARD LIBRARY</div><h2 id="board-heading">บอร์ดที่รองรับ</h2></div><span class="count">1 บอร์ด</span></div>
     <div class="cards" id="cards"></div>
   </section>
+  <section class="choose parts-showcase" aria-labelledby="parts-heading">
+    <div class="section-head"><div><div class="eyebrow">3D COMPONENT LIBRARY</div><h2 id="parts-heading">โมเดลอุปกรณ์ 3D (PrinceBot)</h2></div><span class="count" id="parts-count">8 อุปกรณ์</span></div>
+    <div class="cards part-cards" id="part-cards"></div>
+  </section>
 </main>
 <main id="lab" hidden>
   <div class="lab-top"><button class="outline" id="back">‹ เลือกบอร์ด</button><strong id="lab-board"></strong><div class="spacer"></div><span id="run-state" role="status">พร้อมทดลอง</span><button id="run" class="primary">▷ &nbsp; Run</button></div>
@@ -41,10 +45,13 @@
         <details class="part-menu">
           <summary class="outline">+ เพิ่มอุปกรณ์</summary>
           <div id="part-buttons">
-            <button id="wire-toggle" class="outline" aria-pressed="false">+ สายไฟ</button>
+            <button id="wire-toggle" class="outline" aria-pressed="false">+ สายจัมเปอร์ (1 เส้น)</button>
           </div>
         </details>
+        <button id="jst-toggle" class="outline" aria-pressed="false" title="ต่อสาย JST 2.0 3-pin (แดง/ขาว/ดำ) จากพอร์ต A0–A8 ไปยังเซนเซอร์">สาย JST 2.0</button>
+        <button id="usb-toggle" class="outline" aria-pressed="true" title="เสียบหรือถอดสาย USB Type-C เข้ากับพอร์ตบอร์ด NKP_ONE">USB Type-C: เสียบอยู่</button>
         <button id="view-toggle" class="outline" aria-pressed="true">มุมมอง 3D</button>
+        <button id="inspect-part" class="outline" disabled title="ดูโมเดล 3D ด้านหน้า/ด้านหลังของอุปกรณ์ที่เลือก">ดูโมเดล 3D</button>
         <button id="remove" class="outline" disabled title="ลบที่เลือก หรือลากอุปกรณ์มาทิ้ง" aria-label="ลบที่เลือก">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14M10 10v7m4-7v7"/>
@@ -54,16 +61,26 @@
           ล้างวงจร
         </button>
       </div>
-      <div class="world-wrap"><div id="world" class="world tilted"><svg id="wires" aria-hidden="true"></svg></div></div>
+      <div class="viewport-stage">
+        <aside id="controls-panel" class="controls-panel" aria-label="ปรับค่าอุปกรณ์จำลอง" hidden>
+          <div class="controls-inner">
+            <div class="controls-head">
+              <span>ปรับค่าอุปกรณ์</span>
+              <small id="controls-count"></small>
+            </div>
+            <div id="controls-list" class="controls-list"></div>
+          </div>
+        </aside>
+        <button id="toggle-controls" class="outline" type="button" hidden aria-controls="controls-panel" aria-expanded="true" title="พับแผงปรับค่าอุปกรณ์" aria-label="พับแผงปรับค่าอุปกรณ์">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="m15 5-7 7 7 7"/>
+          </svg>
+        </button>
+        <div class="world-wrap"><div id="world" class="world tilted"><svg id="wires" aria-hidden="true"></svg></div></div>
+      </div>
       <div id="circuit-tip" role="status">คลิกอุปกรณ์เพื่อเลือก · คลิกพินสองจุดเพื่อต่อสาย</div>
     </section>
-    <section class="editor"><div class="editor-content"><div class="editor-heading"><div><div class="eyebrow">CODE EDITOR</div><h2>เขียนโค้ด</h2></div><select id="code-example" aria-label="ตัวอย่างโค้ด">
-      <option value="">ตัวอย่างโค้ด</option>
-      <option value="blink">ไฟกะพริบ (GPIO13)</option>
-      <option value="switch-led">สวิตช์คุม LED</option>
-      <option value="servo">หมุน Servo 0°–180°</option>
-      <option value="dht22">อ่านค่า DHT22 แสดงผล Serial</option>
-    </select></div><label for="code">Arduino-style sketch</label><div class="sketch-editor">
+    <section class="editor"><div class="editor-content"><div class="eyebrow">CODE EDITOR</div><div class="editor-head"><h2>เขียนโค้ด</h2><select id="sketch-preset" aria-label="เลือกตัวอย่างโค้ด"></select></div><label for="code">Arduino-style sketch</label><div class="sketch-editor">
       <pre id="sketch-colors" aria-hidden="true"></pre>
       <textarea id="code" maxlength="20000" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
     </div><h3>ผลการจำลอง</h3><pre id="console" aria-live="polite">กด Run เพื่อเริ่มจำลอง</pre></div></section>
@@ -81,7 +98,9 @@
       <div class="view-title">
         <span>มุมมอง 3D</span>
         <div class="view-actions">
-          <button class="outline" id="reset-board">คืนมุมมอง</button>
+          <button class="outline" id="view-front" type="button">ด้านหน้า</button>
+          <button class="outline" id="view-back" type="button">ด้านหลัง</button>
+          <button class="outline" id="reset-board" type="button">คืนมุมมอง</button>
         </div>
       </div>
       <div id="board-model"></div>
@@ -96,6 +115,6 @@
   </div>
   <div class="board-dialog-foot"><form method="dialog"><button class="outline">กลับไปเลือกบอร์ด</button></form><button class="primary" id="start">เริ่มทดลอง</button></div>
 </dialog>
-<dialog id="help"><h2>วิธีใช้งาน</h2><ol><li>เลือกบอร์ดและดูข้อมูลไฟเลี้ยงกับหน้าที่พิน</li><li>กดเริ่มทดลอง จากนั้นเพิ่มอุปกรณ์และคลิกพินสองจุดเพื่อต่อสาย</li><li>ต่อพินดิจิทัลผ่านตัวต้านทานไปยังขา A ของ LED แล้วต่อขา K ไป GND</li><li>เลือกเครื่องมือรูปมือเพื่อลากเลื่อนพื้นที่ หมุนโมเดล หรือซูมด้วยล้อเมาส์ กด Shift ค้างแล้วลากเพื่อย้ายบอร์ด</li><li>ในโหมดมือ ลากป้ายชื่ออุปกรณ์ไปที่ถังขยะเพื่อลบพร้อมสายที่ต่ออยู่</li><li>แก้พินในโค้ดให้ตรงกับวงจร แล้วกด Run เพื่อดูผล</li></ol><p>รองรับคำสั่ง pinMode, digitalWrite, digitalRead, delay และ Serial เบื้องต้น</p><form method="dialog"><button class="primary">เข้าใจแล้ว</button></form></dialog>
+<dialog id="help"><h2>วิธีใช้งาน</h2><ol><li>เลือกบอร์ด NKP_ONE แล้วกดเริ่มทดลอง (สาย USB Type-C จะเสียบเข้าพอร์ตบอร์ดให้อัตโนมัติ สามารถกดปุ่ม USB Type-C เพื่อเสียบ/ถอดได้)</li><li>กด "+ เพิ่มอุปกรณ์" เพื่อวางเซนเซอร์ (LDR01, Soil01, DHT11, DS18B20, IR Sensor) หรือปั๊มน้ำ 3–6V</li><li>สำหรับเซนเซอร์หัวต่อ JST 2.0 กด "สาย JST 2.0" (หรือคลิกปุ่ม JST 2.0 บนตัวเซนเซอร์) แล้วคลิกพอร์ต A0–A8 ของบอร์ดเพื่อเสียบสาย 3 เส้น (แดง/ขาว/ดำ) ได้ทันที</li><li>สำหรับ IR Sensor, ปั๊มน้ำ หรือ LED ใช้สายจัมเปอร์คลิกต่อทีละขา (เช่น ปั๊มน้ำ + เข้า M1 และ - เข้า GND)</li><li>เลื่อนแถบปรับค่าจำลองบนตัวเซนเซอร์ (แสง, ความชื้นดิน, อุณหภูมิ, ระยะ IR + หมุน Trimpot) แล้วเลือกตัวอย่างโค้ดหรือเขียนโค้ดเอง จากนั้นกด Run</li></ol><p>รองรับ pinMode, digitalWrite, digitalRead, analogRead, dhtReadTemp, dhtReadHumid, ds18b20Read, ตัวแปร, เงื่อนไข if/else, delay และ Serial</p><form method="dialog"><button class="primary">เข้าใจแล้ว</button></form></dialog>
 </body>
 </html>

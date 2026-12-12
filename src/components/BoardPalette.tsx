@@ -1,6 +1,14 @@
 import type { ComponentType } from '../types'
 
 const parts: Array<{ type: ComponentType; name: string; icon: string }> = [
+  { type: 'ldr01', name: 'LDR01 Light', icon: 'LDR' },
+  { type: 'soil01', name: 'Soil Moisture', icon: 'SOIL' },
+  { type: 'water_pump', name: 'Water Pump 3-6V', icon: 'PUMP' },
+  { type: 'usb_c_cable', name: 'USB Type-C', icon: 'USB' },
+  { type: 'jst_cable', name: 'JST 2.0 3-Pin', icon: 'JST' },
+  { type: 'dht11', name: 'DHT11 Module', icon: 'DHT' },
+  { type: 'ds18b20', name: 'DS18B20 WT02', icon: 'WT02' },
+  { type: 'ir_sensor', name: 'IR Sensor', icon: 'IR' },
   { type: 'esp32', name: 'ESP32', icon: 'ESP' },
   { type: 'arduino', name: 'Arduino Uno', icon: 'A+' },
   { type: 'led', name: 'LED', icon: 'LED' },

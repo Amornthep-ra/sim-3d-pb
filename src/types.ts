@@ -5,6 +5,14 @@ export type ComponentType =
   | 'sensor'
   | 'servo'
   | 'oled'
+  | 'ldr01'
+  | 'soil01'
+  | 'water_pump'
+  | 'usb_c_cable'
+  | 'jst_cable'
+  | 'dht11'
+  | 'ds18b20'
+  | 'ir_sensor'
 
 export interface CircuitComponent {
   id: string

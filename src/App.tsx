@@ -15,6 +15,14 @@ const componentNames: Record<ComponentType, string> = {
   sensor: 'Sensor',
   servo: 'Servo Motor',
   oled: 'OLED Display',
+  ldr01: 'LDR01 Light Module',
+  soil01: 'Soil01 Moisture Module',
+  water_pump: 'Mini Water Pump 3-6V',
+  usb_c_cable: 'USB Type-C Cable',
+  jst_cable: 'JST 2.0 3-Pin Cable',
+  dht11: 'DHT11 Module',
+  ds18b20: 'DS18B20 Water Temp (WT02)',
+  ir_sensor: 'IR Infrared Sensor',
 }
 
 export default function App() {

@@ -3,15 +3,24 @@ import {
   resetCamera, zoomOutCamera, selectMode, handActive,
 } from './camera.js'
 import {initFold} from './fold.js'
-import { nkpBoard, nkpSockets } from './nkp-board.js'
+import { nkpBoard, nkpSockets, portAliases } from './nkp-board.js'
 import { drawNkp } from './nkp-model.js'
 import { createNkp3d } from './nkp-three.js'
+import {
+  PRINCEBOT_PARTS,
+  PRINCEBOT_CABLES,
+  createPart3d,
+  isPrinceBotPart,
+  getPartMeta,
+} from './parts-three.js'
 
 const $ = id => document.getElementById(id)
 const boards = [nkpBoard]
 let activeBoard = 0
 let openedBoard = -1
 let activeBoardView = null
+let inspectedPartType = null
+
 const cards = boards.map((board, index) => {
   const button = document.createElement('button')
   button.className = 'card'
@@ -22,9 +31,11 @@ const cards = boards.map((board, index) => {
   $('cards').append(button)
   return button
 })
+
 function selectBoard(index) {
+  inspectedPartType = null
   activeBoard = index
-  cards.forEach((card,i) => card.setAttribute('aria-pressed',i===index))
+  cards.forEach((card, i) => card.setAttribute('aria-pressed', i === index))
   const board = boards[index]
   const list = Object.entries(board.pins).map(([pin, role]) => `<li><b>${pin}</b><span>${role}</span></li>`).join('')
   $('board-title').textContent = board.title
@@ -32,37 +43,277 @@ function selectBoard(index) {
   $('board-specs').innerHTML = `<div><small>ไฟเลี้ยงบอร์ด</small><strong>${board.power}</strong></div><div><small>แรงดันลอจิก</small><strong>${board.logic}</strong></div>`
   $('board-pins').innerHTML = list
   $('board-pins').scrollTop = 0
+  $('board-source').hidden = false
   $('board-source').href = board.source
+  $('start').textContent = 'เริ่มทดลอง'
   activeBoardView?.dispose()
   activeBoardView = createModel(board)
+  activeBoardView.setUsbConnected?.(true)
   $('board-model').replaceChildren(activeBoardView.element)
+  $('view-front').onclick = () => activeBoardView?.setView(14, -12)
+  $('view-back').onclick = () => activeBoardView?.setView(14, 168)
   $('reset-board').onclick = activeBoardView.reset
   $('board-dialog').showModal()
 }
-$('board-dialog').addEventListener('close',() => {
+
+function inspectPart3d(type) {
+  const meta = getPartMeta(type)
+  if (!meta) return
+  inspectedPartType = Object.hasOwn(PRINCEBOT_PARTS, type) ? type : null
+  $('board-title').textContent = meta.label
+  $('board-about').textContent = meta.description
+  $('board-specs').innerHTML = `<div><small>ประเภทอุปกรณ์</small><strong>${meta.category}</strong></div><div><small>การเชื่อมต่อ</small><strong>${meta.pins.join(' / ')}</strong></div>`
+  $('board-pins').innerHTML = (meta.pinDetails ?? meta.pins.map(p => [p, meta.shortLabel]))
+    .map(([pin, desc]) => `<li><b>${pin}</b><span>${desc}</span></li>`).join('')
+  $('board-pins').scrollTop = 0
+  $('board-source').hidden = true
+  $('start').textContent = $('lab').hidden
+    ? (inspectedPartType ? 'เปิดห้องทดลองพร้อมอุปกรณ์นี้' : 'เปิดห้องทดลองเพื่อใช้งานสายนี้')
+    : 'ปิดหน้าต่าง'
+  activeBoardView?.dispose()
+  activeBoardView = createModel(type)
+  $('board-model').replaceChildren(activeBoardView.element)
+  $('view-front').onclick = () => activeBoardView?.setView(12, -10)
+  $('view-back').onclick = () => activeBoardView?.setView(12, 170)
+  $('reset-board').onclick = activeBoardView.reset
+  $('board-dialog').showModal()
+}
+
+$('board-dialog').addEventListener('close', () => {
   activeBoardView?.dispose()
   activeBoardView = null
 })
 $('start').onclick = () => {
+  const partToAdd = inspectedPartType
+  const wasInLab = !$('lab').hidden
   $('board-dialog').close()
+  if (wasInLab) return
   openLab()
+  if (partToAdd) {
+    const unit = addUnit(partToAdd)
+    renderSignals()
+    unit.visual.focus()
+  }
 }
 $('guide').onclick = () => $('help').showModal()
-setTimeout(() => $('welcome').remove(),1400)
+setTimeout(() => $('welcome').remove(), 1400)
 
 const world = $('world')
 const components = {
-  led:{label:'LED', pins:['A','K']},
-  resistor:{label:'ตัวต้านทาน 220 Ω',pins:['1','2']},
-  switch:{label:'สวิตช์',pins:['1','2']},
-  sensor:{label:'DHT22',pins:['VCC','DATA','NC','GND']},
-  servo:{label:'Servo Motor',pins:['SIG','VCC','GND']},
-  ic:{label:'IC 74HC00',pins:['1A','1B','1Y','2A','2B','2Y','GND','3Y','3A','3B','4Y','4A','4B','VCC']}
+  ...Object.fromEntries(
+    Object.entries(PRINCEBOT_PARTS).map(([key, part]) => [key, {
+      label: part.label,
+      shortLabel: part.shortLabel,
+      pins: part.pins,
+      connector: part.connector,
+      princebot: true,
+    }]),
+  ),
+  led: { label: 'LED', pins: ['A', 'K'] },
+  resistor: { label: 'ตัวต้านทาน 220 Ω', pins: ['1', '2'] },
+  switch: { label: 'สวิตช์', pins: ['1', '2'] },
+  sensor: { label: 'DHT22', pins: ['VCC', 'DATA', 'NC', 'GND'] },
+  servo: { label: 'Servo Motor', pins: ['SIG', 'VCC', 'GND'] },
+  ic: { label: 'IC 74HC00', pins: ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'] },
 }
+
+const SKETCH_PRESETS = [
+  {
+    name: 'ตัวอย่างโค้ด: ไฟกะพริบ (Blink GPIO13)',
+    code: `void setup() {
+  pinMode(13, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(13, HIGH);
+  delay(500);
+  digitalWrite(13, LOW);
+  delay(500);
+}`,
+  },
+  {
+    name: 'ตัวอย่างโค้ด: สวิตช์คุม LED',
+    code: `// ต่อสวิตช์ระหว่าง GPIO13 กับ GND และ LED ผ่านตัวต้านทานที่ GPIO23
+void setup() {
+  pinMode(13, INPUT_PULLUP);
+  pinMode(23, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(23, !digitalRead(13));
+  delay(20);
+}`,
+  },
+  {
+    name: 'ตัวอย่างโค้ด: หมุน Servo 0°–180° (GPIO23)',
+    code: `#include <Servo.h>
+Servo myServo;
+
+void setup() {
+  myServo.attach(23);
+}
+
+void loop() {
+  myServo.write(0);
+  delay(500);
+  myServo.write(90);
+  delay(500);
+  myServo.write(180);
+  delay(500);
+}`,
+  },
+  {
+    name: 'ตัวอย่างโค้ด: อ่านค่า DHT22 แสดงผล Serial',
+    code: `// ต่อ VCC, GND และ DATA ของ DHT22 เข้ากับบอร์ด (ตัวอย่างใช้ DATA ที่ GPIO13)
+void setup() {
+  Serial.begin(115200);
+}
+
+void loop() {
+  Serial.print("อุณหภูมิ: ");
+  Serial.println(dhtReadTemp(13));
+  Serial.print("ความชื้น: ");
+  Serial.println(dhtReadHumid(13));
+  delay(1000);
+}`,
+  },
+  {
+    name: 'ตัวอย่างโค้ด: รดน้ำอัตโนมัติ (Soil01 A0 → ปั๊มน้ำ M1)',
+    code: `// ต่อสาย JST 2.0: Soil01 ↔ พอร์ต A0
+// ต่อสายจัมเปอร์: ปั๊มน้ำ (+) ↔ M1, (-) ↔ GND
+void setup() {
+  Serial.begin(115200);
+  pinMode(M1, OUTPUT);
+}
+
+void loop() {
+  int soil = analogRead(A0);
+  Serial.println(soil);
+  if (soil < 1800) {
+    digitalWrite(M1, HIGH);
+    Serial.println("ดินแห้ง -> เปิดปั๊มน้ำ");
+  } else {
+    digitalWrite(M1, LOW);
+    Serial.println("ดินชื้น -> ปิดปั๊มน้ำ");
+  }
+  delay(800);
+}`,
+  },
+  {
+    name: 'ตัวอย่างโค้ด: วัดแสงอัตโนมัติ (LDR01 A0 → GPIO23)',
+    code: `// ต่อสาย JST 2.0: LDR01 ↔ พอร์ต A0
+// ต่อ LED ผ่านตัวต้านทานเข้ากับ GPIO23 และ GND
+void setup() {
+  Serial.begin(115200);
+  pinMode(23, OUTPUT);
+}
+
+void loop() {
+  int light = analogRead(A0);
+  Serial.println(light);
+  if (light < 1500) {
+    digitalWrite(23, HIGH);
+    Serial.println("มืด -> เปิดไฟ");
+  } else {
+    digitalWrite(23, LOW);
+    Serial.println("สว่าง -> ปิดไฟ");
+  }
+  delay(600);
+}`,
+  },
+  {
+    name: 'ตัวอย่างโค้ด: IR Sensor ตรวจจับวัตถุ (DO → A2)',
+    code: `// ต่อสายจัมเปอร์: IR VCC↔5V, GND↔GND, DO↔GPIO32(A2)
+void setup() {
+  Serial.begin(115200);
+  pinMode(A2, INPUT);
+  pinMode(23, OUTPUT);
+}
+
+void loop() {
+  int detected = digitalRead(A2);
+  if (detected == 0) {
+    digitalWrite(23, HIGH);
+    Serial.println("ตรวจพบวัตถุ/เปลวไฟ!");
+  } else {
+    digitalWrite(23, LOW);
+    Serial.println("ปกติ");
+  }
+  delay(500);
+}`,
+  },
+  {
+    name: 'ตัวอย่างโค้ด: อ่านค่า DHT11 (JST → A0)',
+    code: `// ต่อสาย JST 2.0: DHT11 ↔ พอร์ต A0
+void setup() {
+  Serial.begin(115200);
+}
+
+void loop() {
+  float temp = dhtReadTemp(A0);
+  float humid = dhtReadHumid(A0);
+  Serial.println(temp);
+  Serial.println(humid);
+  delay(1000);
+}`,
+  },
+  {
+    name: 'ตัวอย่างโค้ด: วัดอุณหภูมิในน้ำ DS18B20 (JST → A0)',
+    code: `// ต่อสาย JST 2.0: DS18B20 (WT02) ↔ พอร์ต A0
+void setup() {
+  Serial.begin(115200);
+  pinMode(M1, OUTPUT);
+}
+
+void loop() {
+  float waterTemp = ds18b20Read(A0);
+  Serial.println(waterTemp);
+  if (waterTemp > 35) {
+    digitalWrite(M1, HIGH);
+    Serial.println("น้ำร้อน -> เปิดปั๊มระบาย");
+  } else {
+    digitalWrite(M1, LOW);
+  }
+  delay(800);
+}`,
+  },
+  {
+    name: 'ตัวอย่างโค้ด: ไฟกระพริบ Blink LED (GPIO23)',
+    code: `void setup() {
+  pinMode(23, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(23, HIGH);
+  delay(500);
+  digitalWrite(23, LOW);
+  delay(500);
+}`,
+  },
+]
+
+const presetSelect = $('sketch-preset')
+if (presetSelect) {
+  SKETCH_PRESETS.forEach((preset, idx) => {
+    const opt = document.createElement('option')
+    opt.value = String(idx)
+    opt.textContent = preset.name
+    presetSelect.append(opt)
+  })
+  presetSelect.onchange = () => {
+    const preset = SKETCH_PRESETS[Number(presetSelect.value)]
+    if (!preset) return
+    $('code').value = preset.code
+    $('code').dispatchEvent(new Event('input'))
+  }
+}
+
 let units = []
-let connections = []
+let connections = [] // Array of { a, b, kind: 'wire' | 'jst' }
 let nextUnit = 0
 let pendingPin = null
+let jstMode = false
+let usbConnected = true
 let selectedUnit = null
 let selectedWire = -1
 let timer = null
@@ -70,6 +321,7 @@ let running = false
 let ledSafetyWarningShown = false
 let modes = {}
 let outputs = {}
+let oledBuffer = []
 let restoringState = false
 let editorExpanded = true
 let saveTimer = null
@@ -105,12 +357,14 @@ function validateSavedState(state) {
       throw new Error('พบข้อมูลอุปกรณ์ไม่ถูกต้อง')
     }
     ids.add(unit.id)
+    const sim = unit.sim && typeof unit.sim === 'object' ? { ...unit.sim } : {}
     return {
       id: unit.id,
       type: unit.type,
       left: unit.left,
       top: unit.top,
       closed: unit.closed,
+      sim,
       ...(unit.type === 'servo' ? {servoAngle: unit.servoAngle ?? 90} : {}),
     }
   })
@@ -123,26 +377,28 @@ function validateSavedState(state) {
   const pinNames = new Map(savedUnits.map(unit => [
     unit.id,
     new Set(unit.type === 'board'
-      ? Object.keys(boards[state.openedBoard].pins)
+      ? [...Object.keys(boards[state.openedBoard].pins), ...Object.keys(portAliases)]
       : components[unit.type].pins),
   ]))
   const savedConnections = state.connections.map(connection => {
-    if (!Array.isArray(connection) || connection.length !== 2) {
-      throw new Error('พบข้อมูลสายไฟไม่ถูกต้อง')
+    const rawPair = Array.isArray(connection) ? connection : [connection?.a, connection?.b]
+    const kind = !Array.isArray(connection) && connection?.kind === 'jst' ? 'jst' : 'wire'
+    if (rawPair.length !== 2) {
+      throw new Error('Saved circuit lab contains an invalid wire.')
     }
-    const endpoints = connection.map(endpoint => {
+    const endpoints = rawPair.map(endpoint => {
       if (!endpoint || !Number.isSafeInteger(endpoint.unitId) ||
           typeof endpoint.name !== 'string' ||
           !pinNames.get(endpoint.unitId)?.has(endpoint.name)) {
         throw new Error('สายไฟเชื่อมกับพินที่ไม่มีอยู่')
       }
-      return {unitId: endpoint.unitId, name: endpoint.name}
+      return { unitId: endpoint.unitId, name: endpoint.name }
     })
     if (endpoints[0].unitId === endpoints[1].unitId &&
         endpoints[0].name === endpoints[1].name) {
       throw new Error('สายไฟเชื่อมปลายเดียวกัน')
     }
-    return endpoints
+    return { a: endpoints[0], b: endpoints[1], kind }
   })
 
   return {
@@ -151,6 +407,7 @@ function validateSavedState(state) {
     connections: savedConnections,
     code: state.code,
     editorExpanded: state.editorExpanded,
+    usbConnected: typeof state.usbConnected === 'boolean' ? state.usbConnected : true,
     camera,
   }
 }
@@ -182,14 +439,17 @@ function serializeState() {
       left: unit.element.offsetLeft,
       top: unit.element.offsetTop,
       closed: unit.closed,
+      sim: unit.sim ?? {},
       ...(unit.type === 'servo' ? {servoAngle: unit.servoAngle} : {}),
     })),
-    connections: connections.map(([a, b]) => [
-      {unitId: a.unit.id, name: a.name},
-      {unitId: b.unit.id, name: b.name},
-    ]),
+    connections: connections.map(conn => ({
+      a: { unitId: conn.a.unit.id, name: conn.a.name },
+      b: { unitId: conn.b.unit.id, name: conn.b.name },
+      kind: conn.kind,
+    })),
     code: $('code').value,
     editorExpanded,
+    usbConnected,
     camera: getCameraState(),
   }
 }
@@ -221,6 +481,51 @@ function clearSavedState() {
 
 window.addEventListener('pagehide', saveState)
 
+function updateUsbUi() {
+  const btn = $('usb-toggle')
+  if (btn) {
+    btn.setAttribute('aria-pressed', String(usbConnected))
+    btn.textContent = usbConnected ? 'USB Type-C: เสียบอยู่' : 'USB Type-C: ถอดออก'
+  }
+  const boardUnit = units[0]
+  boardUnit?.model.setUsbConnected?.(usbConnected)
+  if (!usbConnected && running) {
+    stop()
+    log('ถอดสาย USB Type-C แล้ว — หยุดการจำลอง')
+  }
+  renderSignals()
+}
+
+$('usb-toggle').onclick = () => {
+  usbConnected = !usbConnected
+  updateUsbUi()
+  $('circuit-tip').textContent = usbConnected
+    ? 'เสียบสาย USB Type-C เข้าพอร์ต NKP_ONE แล้ว (จ่ายไฟ + เชื่อม Serial พร้อมใช้งาน)'
+    : 'ถอดสาย USB Type-C ออกแล้ว — กดปุ่ม USB Type-C อีกครั้งเพื่อเสียบกลับ'
+  scheduleSave()
+}
+
+function setJstMode(active) {
+  jstMode = active
+  world.classList.toggle('jst-mode', active)
+  $('jst-toggle').setAttribute('aria-pressed', String(active))
+  if (active) {
+    $('wire-toggle').setAttribute('aria-pressed', 'false')
+    $('circuit-tip').textContent = 'โหมดสาย JST 2.0 3-pin: คลิกพอร์ต A0–A8 ของบอร์ด และคลิกช่อง JST 2.0 ของเซนเซอร์เพื่อเสียบสาย 3 เส้น'
+  }
+}
+
+$('jst-toggle').onclick = () => {
+  selectMode()
+  $('part-buttons').parentElement.open = false
+  if (jstMode) {
+    cancelPin()
+  } else {
+    cancelPin()
+    setJstMode(true)
+  }
+}
+
 function openLab(restoredState = null) {
   const board = boards[activeBoard]
   const isNewLab = openedBoard !== activeBoard
@@ -228,9 +533,11 @@ function openLab(restoredState = null) {
     units.forEach(unit => {
       unit.model.dispose()
       unit.element.remove()
+      unit.controlCard?.remove()
     })
     units = []
     connections = []
+    syncControlsPanel()
     openedBoard = activeBoard
     clearSelection()
     nextUnit = 0
@@ -245,35 +552,32 @@ function openLab(restoredState = null) {
       for (const savedUnit of restoredState.units) addUnit(savedUnit.type, savedUnit)
       nextUnit = Math.max(...units.map(unit => unit.id)) + 1
       const unitsById = new Map(units.map(unit => [unit.id, unit]))
-      connections = restoredState.connections.map(([a, b]) => {
+      connections = restoredState.connections.map(({ a, b, kind }) => {
         const first = unitsById.get(a.unitId)?.pins[a.name]
         const second = unitsById.get(b.unitId)?.pins[b.name]
         if (!first || !second) throw new Error('Unable to restore a wire to its saved pins.')
-        return [first, second]
+        return { a: first, b: second, kind }
       })
+      usbConnected = restoredState.usbConnected
+      updateUsbUi()
       $('code').value = restoredState.code
     } else {
       addUnit('board')
-      $('code').value = `void setup() {
-  pinMode(${board.blink}, OUTPUT);
-}
-
-void loop() {
-  digitalWrite(${board.blink}, HIGH);
-  delay(500);
-  digitalWrite(${board.blink}, LOW);
-  delay(500);
-}`
+      usbConnected = true
+      updateUsbUi()
+      $('code').value = SKETCH_PRESETS[0].code
+      if (presetSelect) presetSelect.value = '0'
     }
     $('code').dispatchEvent(new Event('input'))
-    $('console').textContent = 'ต่อ LED ผ่านตัวต้านทานเข้ากับ ' + board.prefix + board.blink + ' และ GND แล้วกด Run'
+    $('console').textContent = 'เพิ่มเซนเซอร์แล้วกด "สาย JST 2.0" เพื่อเสียบเข้าพอร์ต A0–A8 หรือใช้สายจัมเปอร์ จากนั้นกด Run'
     renderSignals()
   }
-  window.scrollTo(0,0)
+  window.scrollTo(0, 0)
   drawWires()
   $('run').focus()
   if (!restoringState) saveState()
 }
+
 $('back').onclick = () => {
   stop()
   cancelPin()
@@ -283,23 +587,40 @@ $('back').onclick = () => {
   openedBoard = -1
   cards[activeBoard].focus()
 }
+
 $('view-toggle').onclick = event => {
   const tilted = world.classList.toggle('tilted')
   event.currentTarget.textContent = tilted ? 'มุมมอง 3D' : 'มุมมองด้านบน'
-  event.currentTarget.setAttribute('aria-pressed',tilted)
+  event.currentTarget.setAttribute('aria-pressed', tilted)
   drawWires()
 }
+
 $('wire-toggle').onclick = () => {
   selectMode()
   $('part-buttons').parentElement.open = false
   if ($('wire-toggle').getAttribute('aria-pressed') === 'true') {
     cancelPin()
   } else {
-    $('wire-toggle').setAttribute('aria-pressed','true')
-    $('circuit-tip').textContent = 'เลือกพินต้นทางและพินปลายทาง'
+    cancelPin()
+    $('wire-toggle').setAttribute('aria-pressed', 'true')
+    $('circuit-tip').textContent = 'โหมดสายจัมเปอร์: เลือกพินต้นทางและพินปลายทาง'
   }
 }
-for (const [type,part] of Object.entries(components)) {
+
+// Populate "+ เพิ่มอุปกรณ์" menu (only functional hardware components, NOT coiled cables!)
+let addedBasicDivider = false
+const pbHeader = document.createElement('div')
+pbHeader.className = 'part-menu-divider'
+pbHeader.textContent = 'PRINCEBOT SENSORS & PUMP'
+$('part-buttons').append(pbHeader)
+for (const [type, part] of Object.entries(components)) {
+  if (!part.princebot && !addedBasicDivider) {
+    addedBasicDivider = true
+    const divider = document.createElement('div')
+    divider.className = 'part-menu-divider'
+    divider.textContent = 'BASIC PARTS'
+    $('part-buttons').append(divider)
+  }
   const button = document.createElement('button')
   button.className = 'outline'
   button.textContent = '+ ' + part.label
@@ -313,19 +634,43 @@ for (const [type,part] of Object.entries(components)) {
   }
   $('part-buttons').append(button)
 }
-function attachBoardPins(unit,board) {
+
+// Populate landing-page 3D Component Showcase (6 hardware + 2 straight ready-to-plug cable previews)
+const partCardsEl = $('part-cards')
+if (partCardsEl) {
+  const showcaseEntries = [
+    ...Object.entries(PRINCEBOT_PARTS),
+    ...Object.entries(PRINCEBOT_CABLES),
+  ]
+  for (const [type, part] of showcaseEntries) {
+    const button = document.createElement('button')
+    button.className = 'card'
+    button.type = 'button'
+    button.innerHTML = `<span class="board-art"><span class="part-card-preview"></span></span><span class="card-caption"><strong>${part.label}</strong><small>${part.category}</small></span>`
+    const previewModel = createModel(type)
+    previewModel.element.tabIndex = -1
+    previewModel.setView(16, -16)
+    button.querySelector('.part-card-preview').append(previewModel.element)
+    button.onclick = () => inspectPart3d(type)
+    partCardsEl.append(button)
+  }
+}
+
+function attachBoardPins(unit, board) {
   const overlay = unit.visual.querySelector('.model-object')
-  for (const {name,x,y,z = 8} of nkpSockets()) {
+  for (const { name, port, isJst = false, x, y, z = 8 } of nkpSockets()) {
     const pin = document.createElement('button')
-    pin.className = 'pin board-pin'
-    pin.dataset.name = name
+    pin.className = isJst ? 'pin board-pin jst-socket' : 'pin board-pin'
+    const displayLabel = port ? `${port} (${name})` : name
+    pin.dataset.name = displayLabel
     pin.type = 'button'
-    pin.textContent = name
-    pin.setAttribute('aria-label', board.title + ' ' + name)
-    pin.title = name + ' · ' + board.pins[name]
+    pin.textContent = displayLabel
+    pin.setAttribute('aria-label', board.title + ' ' + displayLabel)
+    pin.title = displayLabel + ' · ' + board.pins[name]
     pin.style.transform = 'translate(-50%,-50%)'
-    const socket = {unit,name,element:pin,x,y,z}
+    const socket = { unit, name, port, isJst, element: pin, x, y, z }
     unit.pins[name] ??= socket
+    if (port) unit.pins[port] = socket
     unit.sockets.push(socket)
     pin.onclick = () => connect(socket)
     overlay.append(pin)
@@ -338,6 +683,173 @@ function attachBoardPins(unit,board) {
     }
     if (unit.element.isConnected) drawWires()
   })
+}
+
+function createRangeRow(labelText, min, max, step, value, formatValue, onInput) {
+  const row = document.createElement('label')
+  row.className = 'sensor-row'
+  const top = document.createElement('div')
+  top.className = 'sensor-row-top'
+  const nameSpan = document.createElement('span')
+  nameSpan.textContent = labelText
+  const valEl = document.createElement('b')
+  valEl.textContent = formatValue(value)
+  top.append(nameSpan, valEl)
+
+  const input = document.createElement('input')
+  input.type = 'range'
+  input.min = String(min)
+  input.max = String(max)
+  input.step = String(step)
+  input.value = String(value)
+  input.addEventListener('pointerdown', e => e.stopPropagation())
+  input.addEventListener('input', () => {
+    const num = Number(input.value)
+    valEl.textContent = formatValue(num)
+    onInput(num)
+  })
+  row.append(top, input)
+  return { row, valEl, input }
+}
+
+let controlsFolded = false
+
+function setControlsFolded(folded) {
+  controlsFolded = folded
+  const stage = $('controls-panel')?.closest('.viewport-stage')
+  const toggle = $('toggle-controls')
+  const panel = $('controls-panel')
+  if (stage) stage.classList.toggle('controls-folded', folded)
+  if (panel) {
+    panel.inert = folded
+    panel.setAttribute('aria-hidden', String(folded))
+  }
+  if (toggle) {
+    toggle.setAttribute('aria-expanded', String(!folded))
+    toggle.title = folded ? 'เปิดแผงปรับค่าอุปกรณ์' : 'พับแผงปรับค่าอุปกรณ์'
+    toggle.setAttribute('aria-label', toggle.title)
+  }
+  requestAnimationFrame(drawWires)
+  setTimeout(drawWires, 260)
+}
+
+$('toggle-controls')?.addEventListener('click', () => {
+  setControlsFolded(!controlsFolded)
+})
+
+function syncControlsPanel() {
+  const panel = $('controls-panel')
+  const list = $('controls-list')
+  const count = $('controls-count')
+  const toggle = $('toggle-controls')
+  if (!panel || !list) return
+  const cardsCount = list.children.length
+  const wasHidden = panel.hidden
+  panel.hidden = cardsCount === 0
+  if (toggle) toggle.hidden = cardsCount === 0
+  if (count) count.textContent = cardsCount ? `${cardsCount} อุปกรณ์` : ''
+  if (cardsCount === 0 && controlsFolded) setControlsFolded(false)
+  if (wasHidden !== panel.hidden) requestAnimationFrame(drawWires)
+}
+
+function attachSensorControls(unit) {
+  const type = unit.type
+  const hasControls = ['ldr01', 'soil01', 'dht11', 'sensor', 'ds18b20', 'ir_sensor', 'water_pump', 'switch'].includes(type)
+  if (!hasControls) return
+
+  const card = document.createElement('div')
+  card.className = 'control-card'
+
+  const head = document.createElement('div')
+  head.className = 'control-card-head'
+  const title = document.createElement('strong')
+  title.textContent = components[type].label
+  const dot = document.createElement('span')
+  dot.className = 'control-dot'
+  dot.title = 'สถานะไฟเลี้ยง / การทำงาน'
+  head.append(title, dot)
+  head.onclick = () => selectUnit(unit)
+  card.append(head)
+
+  const box = document.createElement('div')
+  box.className = 'sensor-controls'
+
+  if (type === 'water_pump') {
+    const status = document.createElement('div')
+    status.className = 'pump-status'
+    status.textContent = 'หยุดทำงาน (OFF)'
+    unit.statusEl = status
+    box.append(status)
+  } else if (type === 'switch') {
+    const toggle = document.createElement('button')
+    toggle.className = 'switch-control'
+    toggle.type = 'button'
+    toggle.textContent = unit.closed ? 'ON' : 'OFF'
+    toggle.setAttribute('aria-pressed', String(unit.closed))
+    unit.visual.classList.toggle('closed', unit.closed)
+    card.classList.toggle('powered', unit.closed)
+    toggle.onclick = () => {
+      unit.closed = !unit.closed
+      toggle.textContent = unit.closed ? 'ON' : 'OFF'
+      toggle.setAttribute('aria-pressed', String(unit.closed))
+      unit.visual.classList.toggle('closed', unit.closed)
+      card.classList.toggle('powered', unit.closed)
+      renderSignals()
+      scheduleSave()
+    }
+    box.append(toggle)
+  } else if (type === 'ldr01') {
+    unit.sim = { light: unit.sim.light ?? 55 }
+    const { row } = createRangeRow('แสง', 0, 100, 1, unit.sim.light,
+      v => `${v}% (ADC ${Math.round((v / 100) * 4095)})`,
+      v => { unit.sim.light = v; renderSignals(); scheduleSave() })
+    box.append(row)
+  } else if (type === 'soil01') {
+    unit.sim = { moisture: unit.sim.moisture ?? 30 }
+    const { row } = createRangeRow('ความชื้นดิน', 0, 100, 1, unit.sim.moisture,
+      v => `${v}% (ADC ${Math.round((v / 100) * 4095)})`,
+      v => { unit.sim.moisture = v; renderSignals(); scheduleSave() })
+    box.append(row)
+  } else if (type === 'dht11') {
+    unit.sim = { temp: unit.sim.temp ?? 28, humid: unit.sim.humid ?? 65 }
+    const r1 = createRangeRow('อุณหภูมิ', 0, 50, 1, unit.sim.temp, v => `${v}°C`,
+      v => { unit.sim.temp = v; renderSignals(); scheduleSave() })
+    const r2 = createRangeRow('ความชื้น', 20, 90, 1, unit.sim.humid, v => `${v}%`,
+      v => { unit.sim.humid = v; renderSignals(); scheduleSave() })
+    box.append(r1.row, r2.row)
+  } else if (type === 'sensor') {
+    unit.sim = { temp: unit.sim.temp ?? 25, humid: unit.sim.humid ?? 55 }
+    const r1 = createRangeRow('อุณหภูมิ', -10, 60, 1, unit.sim.temp, v => `${v}°C`,
+      v => { unit.sim.temp = v; renderSignals(); scheduleSave() })
+    const r2 = createRangeRow('ความชื้น', 0, 100, 1, unit.sim.humid, v => `${v}%`,
+      v => { unit.sim.humid = v; renderSignals(); scheduleSave() })
+    box.append(r1.row, r2.row)
+  } else if (type === 'ds18b20') {
+    unit.sim = { waterTemp: unit.sim.waterTemp ?? 26.5 }
+    const { row } = createRangeRow('อุณหภูมิน้ำ', 0, 100, 0.5, unit.sim.waterTemp, v => `${v.toFixed(1)}°C`,
+      v => { unit.sim.waterTemp = v; renderSignals(); scheduleSave() })
+    box.append(row)
+  } else if (type === 'ir_sensor') {
+    unit.sim = { irLevel: unit.sim.irLevel ?? 25, threshold: unit.sim.threshold ?? 50 }
+    const updateBadge = () => {
+      const det = unit.sim.irLevel >= unit.sim.threshold
+      if (unit.irBadge) unit.irBadge.textContent = det ? 'DO: LOW (ตรวจพบ!)' : 'DO: HIGH (ปกติ)'
+    }
+    const r1 = createRangeRow('ระยะ/IR', 0, 100, 1, unit.sim.irLevel, v => `${v}%`,
+      v => { unit.sim.irLevel = v; updateBadge(); renderSignals(); scheduleSave() })
+    const r2 = createRangeRow('เกณฑ์ 3362', 10, 95, 1, unit.sim.threshold, v => `${v}%`,
+      v => { unit.sim.threshold = v; updateBadge(); renderSignals(); scheduleSave() })
+    const badge = document.createElement('div')
+    badge.className = 'pump-status'
+    unit.irBadge = badge
+    updateBadge()
+    box.append(r1.row, r2.row, badge)
+  }
+
+  card.append(box)
+  unit.controlCard = card
+  $('controls-list')?.append(card)
+  syncControlsPanel()
 }
 
 function updateServoDisplay(unit) {
@@ -400,14 +912,14 @@ function placeUnitInView(unit, zoomOutAttempts = 0) {
     return left + width + gap <= otherLeft || otherLeft + existing.element.offsetWidth + gap <= left ||
       top + height + gap <= otherTop || otherTop + existing.element.offsetHeight + gap <= top
   })
-  const tryPosition = (centerX, centerY) => {
-    const left = Math.max(minLeft, Math.min(maxLeft, centerX - width / 2))
-    const top = Math.max(minTop, Math.min(maxTop, centerY - height / 2))
-    return isClear(left, top) ? {left, top} : null
+  const tryPosition = (cx, cy) => {
+    const left = Math.max(minLeft, Math.min(maxLeft, cx - width / 2))
+    const top = Math.max(minTop, Math.min(maxTop, cy - height / 2))
+    return isClear(left, top) ? { left, top } : null
   }
   const nearby = [
-    [offsetX, 0], [-offsetX, 0], [0, offsetY], [0, -offsetY],
-    [offsetX, offsetY], [-offsetX, offsetY], [offsetX, -offsetY], [-offsetX, -offsetY],
+    [-offsetX, 0], [offsetX, 0], [0, -offsetY], [0, offsetY],
+    [-offsetX, -offsetY], [-offsetX, offsetY], [offsetX, -offsetY], [offsetX, offsetY],
   ]
   for (const [dx, dy] of nearby) {
     const position = tryPosition(anchorX + dx, anchorY + dy)
@@ -416,12 +928,15 @@ function placeUnitInView(unit, zoomOutAttempts = 0) {
 
   const search = (areaMinLeft, areaMaxLeft, areaMinTop, areaMaxTop, available = isClear) => {
     const positions = []
-    const stepX = width + gap
-    const stepY = height + gap
+    const stepX = Math.max(40, width + gap)
+    const stepY = Math.max(40, height + gap)
     for (let top = areaMinTop; top <= areaMaxTop; top += stepY) {
       for (let left = areaMinLeft; left <= areaMaxLeft; left += stepX) {
-        positions.push({left, top, distance: (left + width / 2 - anchorX) ** 2 +
-          (top + height / 2 - anchorY) ** 2})
+        positions.push({
+          left,
+          top,
+          distance: (left + width / 2 - anchorX) ** 2 + (top + height / 2 - anchorY) ** 2,
+        })
       }
     }
     positions.sort((a, b) => a.distance - b.distance)
@@ -435,6 +950,41 @@ function placeUnitInView(unit, zoomOutAttempts = 0) {
   return {left: minLeft, top: minTop}
 }
 
+function attachPartPins(unit, type, captionText) {
+  const overlay = unit.visual.querySelector('.model-object')
+  const isJstPart = components[type].connector === 'jst'
+  unit.sockets = []
+  for (const name of components[type].pins) {
+    const pin = document.createElement('button')
+    const classes = ['pin', 'part-pin']
+    if (isJstPart) classes.push('jst-socket')
+    if (name === '+') classes.push('pin-pos')
+    if (name === '-') classes.push('pin-neg')
+    pin.className = classes.join(' ')
+    pin.type = 'button'
+    pin.dataset.name = isJstPart ? 'JST 2.0 (VCC·S·GND)' : name
+    pin.textContent = name
+    pin.title = isJstPart
+      ? `${captionText} · คลิกเพื่อเสียบสาย JST 2.0 3-pin เข้าพอร์ต A0–A8`
+      : `${captionText} · ขั้ว ${name}`
+    pin.setAttribute('aria-label', `${captionText} ${name}`)
+    pin.style.transform = 'translate(-50%,-50%)'
+    const socket = { unit, name, isJst: isJstPart, element: pin }
+    unit.pins[name] = socket
+    unit.sockets.push(socket)
+    pin.onclick = () => connect(socket)
+    overlay.append(pin)
+  }
+  unit.model.setOnUpdate(() => {
+    for (const socket of unit.sockets) {
+      const position = unit.model.projectPoint({ name: socket.name })
+      socket.element.style.left = position.x + 'px'
+      socket.element.style.top = position.y + 'px'
+    }
+    if (unit.element.isConnected) drawWires()
+  })
+}
+
 function addUnit(type, restoredUnit = null) {
   const board = boards[openedBoard]
   const element = document.createElement('div')
@@ -445,6 +995,7 @@ function addUnit(type, restoredUnit = null) {
     id: restoredUnit?.id ?? nextUnit++,
     pins: {},
     closed: restoredUnit?.closed ?? false,
+    sim: restoredUnit?.sim ? { ...restoredUnit.sim } : {},
     ...(type === 'servo' ? {servoAngle: restoredUnit?.servoAngle ?? 90} : {}),
   }
   nextUnit = Math.max(nextUnit, unit.id + 1)
@@ -462,9 +1013,9 @@ function addUnit(type, restoredUnit = null) {
   unit.visual = model.element
   element.append(unit.visual)
   element.addEventListener('pointerdown', event => {
-    if (!handActive() && !event.target.closest('button')) selectUnit(unit)
+    if (!handActive() && !event.target.closest('button, input, select, label')) selectUnit(unit)
   })
-  unit.visual.addEventListener('focus',() => {
+  unit.visual.addEventListener('focus', () => {
     if (!handActive()) selectUnit(unit)
   })
   const caption = document.createElement('div')
@@ -478,41 +1029,35 @@ function addUnit(type, restoredUnit = null) {
     element.append(unit.servoAngleLabel)
     updateServoDisplay(unit)
   }
-  if (type === 'switch') {
-    const toggle = document.createElement('button')
-    toggle.className = 'switch-control'
-    toggle.textContent = unit.closed ? 'ON' : 'OFF'
-    toggle.setAttribute('aria-pressed',unit.closed)
-    unit.visual.classList.toggle('closed',unit.closed)
-    toggle.onclick = () => {
-      unit.closed = !unit.closed
-      toggle.textContent = unit.closed ? 'ON' : 'OFF'
-      toggle.setAttribute('aria-pressed',unit.closed)
-      unit.visual.classList.toggle('closed',unit.closed)
-      renderSignals()
-      scheduleSave()
-    }
-    element.append(toggle)
-  }
   if (isBoard) {
     element.classList.add('board-unit')
     unit.sockets = []
-    attachBoardPins(unit,board)
+    attachBoardPins(unit, board)
   } else {
-    const pinRow = document.createElement('div')
-    pinRow.className = 'pins'
-    for (const name of components[type].pins) {
-      const pin = document.createElement('button')
-      pin.className = 'pin'
-      pin.textContent = name
-      pin.title = name
-      pin.setAttribute('aria-label', caption.textContent + ' ' + name)
-      const connectionPoint = {unit,name,element:pin}
-      unit.pins[name] = connectionPoint
-      pin.onclick = () => connect(connectionPoint)
-      pinRow.append(pin)
+    if (isPrinceBotPart(type)) {
+      element.classList.add('webgl-part-unit')
+      element.dataset.part = type
+      element.addEventListener('dblclick', event => {
+        if (!event.target.closest('button, input, label')) inspectPart3d(type)
+      })
+      attachPartPins(unit, type, caption.textContent)
+    } else {
+      const pinRow = document.createElement('div')
+      pinRow.className = 'pins'
+      for (const name of components[type].pins) {
+        const pin = document.createElement('button')
+        pin.className = 'pin'
+        pin.textContent = name
+        pin.title = name
+        pin.setAttribute('aria-label', caption.textContent + ' ' + name)
+        const connectionPoint = { unit, name, isJst: false, element: pin }
+        unit.pins[name] = connectionPoint
+        pin.onclick = () => connect(connectionPoint)
+        pinRow.append(pin)
+      }
+      element.append(pinRow)
     }
-    element.append(pinRow)
+    attachSensorControls(unit)
   }
   world.append(element)
   if (!isBoard && !restoringState) {
@@ -525,30 +1070,46 @@ function addUnit(type, restoredUnit = null) {
   scheduleSave()
   return unit
 }
+
 function enableDrag(unit) {
   const element = unit.element
   element.onpointerdown = e => {
-    if (!handActive() || e.button !== 0 || e.target.closest('button')) return
-    if (e.target.closest('.model-control') && !(unit.type === 'board' && e.shiftKey)) return
+    if (e.button !== 0 || e.target.closest('button, input, select, label')) return
+    const isBoard = unit.type === 'board'
+    const inHand = handActive()
+    if (isBoard) {
+      if (!inHand || (e.target.closest('.model-control') && !e.shiftKey)) return
+    } else if (inHand) {
+      // In Hand mode: drag caption or Shift+drag anywhere to move; drag 3D model to rotate
+      if (e.target.closest('.model-control') && !e.shiftKey) return
+    }
+    if (!inHand && !isBoard) selectUnit(unit)
     e.preventDefault()
     const trash = $('remove')
-    const isBoard = unit.type === 'board'
-    const start = {x:e.clientX,y:e.clientY,left:element.offsetLeft,top:element.offsetTop}
+    const start = { x: e.clientX, y: e.clientY, left: element.offsetLeft, top: element.offsetTop }
+    let moved = false
     const overTrash = event => {
       const bounds = trash.getBoundingClientRect()
       return !isBoard && event.clientX >= bounds.left && event.clientX <= bounds.right &&
         event.clientY >= bounds.top && event.clientY <= bounds.bottom
     }
     function moveUnit(move) {
-      if (!handActive() || move.pointerId !== e.pointerId) return
+      if (move.pointerId !== e.pointerId) return
+      const dx = move.clientX - start.x
+      const dy = move.clientY - start.y
+      if (!moved && Math.hypot(dx, dy) < 3) return
+      if (!moved) {
+        moved = true
+        element.classList.add('dragging')
+      }
       const scale = cameraScale()
-      const left = start.left + (move.clientX - start.x) / scale
-      const top = start.top + (move.clientY - start.y) / scale
+      const left = start.left + dx / scale
+      const top = start.top + dy / scale
       const offsetX = isBoard ? element.offsetWidth / 2 : 0
       const offsetY = isBoard ? element.offsetHeight / 2 : 0
-      element.style.left = Math.max(offsetX,Math.min(world.clientWidth-element.offsetWidth+offsetX,left)) + 'px'
-      element.style.top = Math.max(offsetY,Math.min(world.clientHeight-element.offsetHeight+offsetY,top)) + 'px'
-      trash.classList.toggle('drop-target',overTrash(move))
+      element.style.left = Math.max(offsetX, Math.min(world.clientWidth - element.offsetWidth + offsetX, left)) + 'px'
+      element.style.top = Math.max(offsetY, Math.min(world.clientHeight - element.offsetHeight + offsetY, top)) + 'px'
+      trash.classList.toggle('drop-target', overTrash(move))
       drawWires()
       scheduleSave()
     }
@@ -558,12 +1119,13 @@ function enableDrag(unit) {
       window.removeEventListener('pointerup', finish)
       window.removeEventListener('pointercancel', finish)
       window.removeEventListener('blur', finish)
+      element.classList.remove('dragging')
       trash.classList.remove('drop-target')
-      if (handActive() && event.type === 'pointerup' && overTrash(event)) {
+      if (moved && event.type === 'pointerup' && overTrash(event)) {
         selectUnit(unit)
         trash.click()
       }
-      scheduleSave()
+      if (moved) scheduleSave()
     }
     window.addEventListener('pointermove', moveUnit)
     window.addEventListener('pointerup', finish)
@@ -571,27 +1133,40 @@ function enableDrag(unit) {
     window.addEventListener('blur', finish)
   }
 }
+
 function selectUnit(unit) {
   clearSelection()
   selectedUnit = unit
   unit.element.classList.add('selected')
+  unit.controlCard?.classList.add('selected')
   $('remove').disabled = unit.type === 'board'
+  $('inspect-part').disabled = !isPrinceBotPart(unit.type)
   drawWires()
 }
+
 function clearSelection() {
   selectedUnit?.element.classList.remove('selected')
+  selectedUnit?.controlCard?.classList.remove('selected')
   selectedUnit = null
   selectedWire = -1
   $('remove').disabled = true
+  $('inspect-part').disabled = true
 }
+
+$('inspect-part').onclick = () => {
+  if (selectedUnit && isPrinceBotPart(selectedUnit.type)) inspectPart3d(selectedUnit.type)
+}
+
 $('remove').onclick = () => {
-  if (selectedWire !== -1) connections.splice(selectedWire,1)
+  if (selectedWire !== -1) connections.splice(selectedWire, 1)
   if (selectedUnit && selectedUnit.type !== 'board') {
-    connections = connections.filter(pair => pair.every(pin => pin.unit !== selectedUnit))
+    connections = connections.filter(conn => conn.a.unit !== selectedUnit && conn.b.unit !== selectedUnit)
     if (pendingPin?.unit === selectedUnit) cancelPin()
     selectedUnit.model.dispose()
     selectedUnit.element.remove()
+    selectedUnit.controlCard?.remove()
     units = units.filter(unit => unit !== selectedUnit)
+    syncControlsPanel()
   }
   clearSelection()
   drawWires()
@@ -619,51 +1194,111 @@ $('clear-circuit').onclick = () => {
 function cancelPin() {
   pendingPin?.element.classList.remove('active')
   pendingPin = null
-  $('wire-toggle').setAttribute('aria-pressed','false')
+  setJstMode(false)
+  $('wire-toggle').setAttribute('aria-pressed', 'false')
   $('circuit-tip').textContent = handActive()
-    ? 'ลากพื้นเพื่อเลื่อน · ล้อเมาส์เพื่อซูม · ลากโมเดลเพื่อหมุน · ลากป้ายชื่อเพื่อย้าย · Shift + ลากเพื่อย้ายบอร์ด'
-    : 'คลิกอุปกรณ์เพื่อเลือก · คลิกพินสองจุดเพื่อต่อสาย'
+    ? 'ลากพื้นเพื่อเลื่อน · ล้อเมาส์เพื่อซูม · ลากโมเดลเพื่อหมุน · Shift + ลากเพื่อย้ายตำแหน่ง'
+    : 'ลากอุปกรณ์เพื่อย้ายตำแหน่ง · กด "สาย JST 2.0" หรือคลิกพินสองจุดเพื่อต่อสาย · ดับเบิลคลิกเพื่อดู 3D'
 }
+
 function connect(pin) {
+  const clickedSensorJst = pin.isJst && pin.unit.type !== 'board'
+  const wantJst = jstMode || clickedSensorJst || (pendingPin?.isJst && pendingPin.unit.type !== 'board')
+
   if (!pendingPin) {
+    if (jstMode && !pin.isJst) {
+      $('circuit-tip').textContent = 'สาย JST 2.0 ใช้ต่อเฉพาะพอร์ต A0–A8 บนบอร์ดกับช่อง JST 2.0 ของเซนเซอร์'
+      return
+    }
     pendingPin = pin
     pin.element.classList.add('active')
-    $('wire-toggle').setAttribute('aria-pressed','true')
-    $('circuit-tip').textContent = 'เลือกพินปลายทางสำหรับ ' + pin.name
+    if (wantJst) {
+      setJstMode(true)
+      $('circuit-tip').textContent = pin.unit.type === 'board'
+        ? `เลือกช่อง JST 2.0 ของเซนเซอร์เพื่อเสียบเข้ากับ ${pin.port} (${pin.name})`
+        : `เลือกพอร์ต JST 2.0 (A0–A8) บนบอร์ด NKP_ONE เพื่อเสียบสายจาก ${components[pin.unit.type].shortLabel}`
+    } else {
+      $('wire-toggle').setAttribute('aria-pressed', 'true')
+      $('circuit-tip').textContent = 'เลือกพินปลายทางสำหรับ ' + pin.name
+    }
     return
   }
-  if (pendingPin !== pin && !connections.some(pair => pair.includes(pin) && pair.includes(pendingPin))) {
-    connections.push([pendingPin,pin])
+
+  if (pendingPin === pin) {
+    cancelPin()
+    return
+  }
+
+  if (wantJst) {
+    const validJstPair = pendingPin.isJst && pin.isJst &&
+      ((pendingPin.unit.type === 'board' && pin.unit.type !== 'board') ||
+       (pendingPin.unit.type !== 'board' && pin.unit.type === 'board'))
+    if (!validJstPair) {
+      $('circuit-tip').textContent = 'สาย JST 2.0 ต้องเสียบคู่ระหว่างพอร์ต A0–A8 บนบอร์ด กับช่อง JST 2.0 บนเซนเซอร์'
+      return
+    }
+    // Replace any existing JST cable already plugged into either socket (just like a physical JST plug!)
+    connections = connections.filter(c => !(c.kind === 'jst' && (c.a === pendingPin || c.b === pendingPin || c.a === pin || c.b === pin)))
+    connections.push({ a: pendingPin, b: pin, kind: 'jst' })
+  } else {
+    if (pin.isJst && pin.unit.type !== 'board') {
+      $('circuit-tip').textContent = 'เซนเซอร์นี้ใช้หัวต่อ JST 2.0 3-pin กรุณาต่อเข้าพอร์ต A0–A8 ด้วยสาย JST 2.0'
+      return
+    }
+    const exists = connections.some(c =>
+      (c.a === pendingPin && c.b === pin) || (c.a === pin && c.b === pendingPin))
+    if (!exists) {
+      connections.push({ a: pendingPin, b: pin, kind: 'wire' })
+    }
   }
   cancelPin()
   drawWires()
   renderSignals()
   scheduleSave()
 }
+
 function pinCenter(pin) {
   const rect = pin.element.getBoundingClientRect()
   const origin = $('wires').getBoundingClientRect()
   const scale = cameraScale()
-  return [(rect.left + rect.width/2 - origin.left) / scale,
-          (rect.top + rect.height/2 - origin.top) / scale]
+  return [
+    (rect.left + rect.width / 2 - origin.left) / scale,
+    (rect.top + rect.height / 2 - origin.top) / scale,
+  ]
 }
+
+function svgEl(tag, attrs = {}) {
+  const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v))
+  return el
+}
+
+function drawJstPlugSvg(group, x, y, angleDeg, selected) {
+  const plug = svgEl('g', { transform: `translate(${x} ${y}) rotate(${angleDeg})` })
+  plug.append(svgEl('rect', {
+    x: -7, y: -5.5, width: 14, height: 11, rx: 2,
+    fill: '#f1f1e8',
+    stroke: selected ? '#57dfbd' : '#475569',
+    'stroke-width': selected ? 2 : 1.2,
+  }))
+  // 3 tiny metallic pin windows inside the JST plug cap
+  for (const py of [-3, 0, 3]) {
+    plug.append(svgEl('rect', { x: -3.5, y: py - 0.8, width: 5, height: 1.6, fill: '#94a3b8' }))
+  }
+  group.append(plug)
+}
+
 function drawWires() {
   const svg = $('wires')
   svg.replaceChildren()
-  connections.forEach(([a,b],index) => {
-    const [x1,y1] = pinCenter(a)
-    const [x2,y2] = pinCenter(b)
-    const path = document.createElementNS('http://www.w3.org/2000/svg','path')
-    const lift = Math.max(20,Math.abs(x1-x2)*.2)
-    path.setAttribute('d',`M${x1} ${y1} C${x1} ${y1-lift} ${x2} ${y2-lift} ${x2} ${y2}`)
-    path.setAttribute('stroke',index === selectedWire ? '#fff' : ['#38bdf8','#34d399','#f8a960','#bc9cfc'][index%4])
-    path.setAttribute('fill','none')
-    path.setAttribute('stroke-width',index === selectedWire ? '5' : '3')
-    path.dataset.index = index
-    path.onclick = event => {
-      // A wire ends at the socket center. Keep occupied sockets available
-      // for a second lead while allowing selection along the wire body.
-      const socket = document.elementsFromPoint(event.clientX,event.clientY)
+  connections.forEach((conn, index) => {
+    const [x1, y1] = pinCenter(conn.a)
+    const [x2, y2] = pinCenter(conn.b)
+    const lift = Math.max(26, Math.abs(x1 - x2) * 0.24)
+    const selected = index === selectedWire
+
+    const onWireClick = event => {
+      const socket = document.elementsFromPoint(event.clientX, event.clientY)
         .find(element => element.matches('.pin'))
       if (socket) {
         socket.click()
@@ -674,35 +1309,109 @@ function drawWires() {
       $('remove').disabled = false
       drawWires()
     }
+
+    if (conn.kind === 'jst') {
+      // Real 3-wire JST 2.0 ribbon cable (Red = VCC, White = Signal, Black = GND) + white JST plugs on both ends!
+      const g = svgEl('g')
+      const dx = x2 - x1
+      const dy = y2 - y1
+      const len = Math.hypot(dx, dy) || 1
+      const nx = -dy / len
+      const ny = dx / len
+      const strands = [
+        { off: -3.2, color: selected ? '#fca5a5' : '#ef4444' }, // Red VCC
+        { off: 0, color: selected ? '#ffffff' : '#f1f5f9' },    // White Signal
+        { off: 3.2, color: selected ? '#cbd5e1' : '#1e293b' },  // Black GND
+      ]
+      // Invisible fat hit target so selecting the JST cable is easy
+      const hit = svgEl('path', {
+        d: `M${x1} ${y1} C${x1} ${y1 - lift} ${x2} ${y2 - lift} ${x2} ${y2}`,
+        stroke: 'transparent',
+        'stroke-width': 16,
+        fill: 'none',
+        'data-index': index,
+      })
+      hit.onclick = onWireClick
+      g.append(hit)
+
+      for (const s of strands) {
+        const ox = nx * s.off
+        const oy = ny * s.off
+        const path = svgEl('path', {
+          d: `M${x1 + ox} ${y1 + oy} C${x1 + ox} ${y1 + oy - lift} ${x2 + ox} ${y2 + oy - lift} ${x2 + ox} ${y2 + oy}`,
+          stroke: s.color,
+          fill: 'none',
+          'stroke-width': selected ? 3.2 : 2.3,
+          'stroke-linecap': 'round',
+        })
+        path.style.pointerEvents = 'none'
+        g.append(path)
+      }
+      drawJstPlugSvg(g, x1, y1, -90, selected)
+      drawJstPlugSvg(g, x2, y2, -90, selected)
+      svg.append(g)
+      return
+    }
+
+    const path = svgEl('path', {
+      d: `M${x1} ${y1} C${x1} ${y1 - lift} ${x2} ${y2 - lift} ${x2} ${y2}`,
+      stroke: selected ? '#fff' : ['#38bdf8', '#34d399', '#f8a960', '#bc9cfc'][index % 4],
+      fill: 'none',
+      'stroke-width': selected ? 5 : 3,
+      'data-index': index,
+    })
+    path.onclick = onWireClick
     svg.append(path)
   })
 }
-window.addEventListener('resize',drawWires)
+window.addEventListener('resize', drawWires)
+
+// Find any JST sensor plugged directly into a given board pin name (e.g. 'GPIO39')
+function findJstSensorOnPin(pinName) {
+  const board = units[0]
+  if (!board) return null
+  const socket = board.pins[pinName]
+  if (!socket) return null
+  for (const conn of connections) {
+    if (conn.kind !== 'jst') continue
+    if (conn.a === socket && conn.b.unit !== board) return conn.b.unit
+    if (conn.b === socket && conn.a.unit !== board) return conn.a.unit
+  }
+  return null
+}
+
+function isJstUnitPowered(unit) {
+  if (!usbConnected) return false
+  return connections.some(c => c.kind === 'jst' && (c.a.unit === unit || c.b.unit === unit))
+}
 
 function signalNetwork() {
   const board = units[0]
-  const direct = [...connections]
+  const direct = connections.filter(c => c.kind === 'wire').map(c => [c.a, c.b])
   for (const pin of board.sockets) {
-    if (pin !== board.pins[pin.name]) direct.push([pin,board.pins[pin.name]])
+    if (pin !== board.pins[pin.name]) direct.push([pin, board.pins[pin.name]])
   }
   const edges = [...direct]
   for (const unit of units) {
     if (unit.type === 'resistor' || (unit.type === 'switch' && unit.closed)) {
-      edges.push([unit.pins['1'],unit.pins['2']])
+      edges.push([unit.pins['1'], unit.pins['2']])
     }
   }
   const drives = new Map()
-  for (const [name,pin] of Object.entries(board.pins)) {
-    if (['GND','AGND'].includes(name)) drives.set(pin,0)
-    if (['5V','3V3','VBUS'].includes(name)) drives.set(pin,1)
-    if (modes[name] === 'OUTPUT') drives.set(pin,outputs[name] ?? 0)
+  if (usbConnected) {
+    for (const [name, pin] of Object.entries(board.pins)) {
+      if (['GND', 'AGND'].includes(name)) drives.set(pin, 0)
+      if (['5V', '3V3', 'VBUS'].includes(name)) drives.set(pin, 1)
+      if (modes[name] === 'OUTPUT') drives.set(pin, outputs[name] ?? 0)
+    }
   }
+
   function level(pin, omitResistors = false) {
     if (!pin) return undefined
     const seen = new Set([pin])
     const queue = [pin]
     for (const current of queue) {
-      for (const [a,b] of omitResistors ? direct : edges) {
+      for (const [a, b] of omitResistors ? direct : edges) {
         const next = current === a ? b : current === b ? a : null
         if (next && !seen.has(next)) {
           seen.add(next)
@@ -715,18 +1424,30 @@ function signalNetwork() {
     if (levels.size === 1) return levels.values().next().value
     return queue.some(p => p.unit === board && modes[p.name] === 'INPUT_PULLUP') ? 1 : undefined
   }
+
+  // Evaluate IR Sensor DO output (active-LOW when object/flame >= trimpot threshold!)
+  for (const unit of units) {
+    if (unit.type === 'ir_sensor') {
+      const powered = level(unit.pins.VCC) === 1 && level(unit.pins.GND) === 0
+      if (powered) {
+        const detected = (unit.sim.irLevel ?? 0) >= (unit.sim.threshold ?? 50)
+        drives.set(unit.pins.DO, detected ? 0 : 1)
+      }
+    }
+  }
+
   const gates = units.filter(unit => unit.type === 'ic')
-  for (let pass=0;pass<gates.length*4;pass++) {
+  for (let pass = 0; pass < gates.length * 4; pass++) {
     let changed = false
-    for (const {pins} of gates) {
+    for (const { pins } of gates) {
       const powered = level(pins.VCC) === 1 && level(pins.GND) === 0
-      for (let n=1;n<=4;n++) {
-        const a = level(pins[n+'A']), b = level(pins[n+'B']), out = pins[n+'Y']
+      for (let n = 1; n <= 4; n++) {
+        const a = level(pins[n + 'A']), b = level(pins[n + 'B']), out = pins[n + 'Y']
         const value = powered && a !== undefined && b !== undefined ? Number(!(a && b)) : undefined
         if (value !== drives.get(out)) {
           changed = true
           if (value === undefined) drives.delete(out)
-          else drives.set(out,value)
+          else drives.set(out, value)
         }
       }
     }
@@ -734,19 +1455,21 @@ function signalNetwork() {
   }
   return level
 }
-function directlyConnected(first,second) {
+
+function directlyConnected(first, second) {
   if (!first || !second) return false
-  const board = units[0]
-  const direct = [...connections]
-  for (const socket of board?.sockets ?? []) {
-    if (socket !== board.pins[socket.name]) direct.push([socket,board.pins[socket.name]])
+  const board = units.find(unit => unit.type === 'board')
+  const edges = connections.filter(connection => connection.kind === 'wire')
+    .map(connection => [connection.a, connection.b])
+  for (const pin of board?.sockets ?? []) {
+    const boardPin = board.pins[pin.name]
+    if (pin !== boardPin) edges.push([pin, boardPin])
   }
   const seen = new Set([first])
   const queue = [first]
-  while (queue.length) {
-    const current = queue.shift()
+  for (const current of queue) {
     if (current === second) return true
-    for (const [a,b] of direct) {
+    for (const [a, b] of edges) {
       const next = current === a ? b : current === b ? a : null
       if (next && !seen.has(next)) {
         seen.add(next)
@@ -756,327 +1479,547 @@ function directlyConnected(first,second) {
   }
   return false
 }
+
+function readAnalogValue(pinName) {
+  const jstSensor = findJstSensorOnPin(pinName)
+  if (jstSensor && isJstUnitPowered(jstSensor)) {
+    if (jstSensor.type === 'ldr01') return Math.round(((jstSensor.sim.light ?? 50) / 100) * 4095)
+    if (jstSensor.type === 'soil01') return Math.round(((jstSensor.sim.moisture ?? 30) / 100) * 4095)
+  }
+  // Check wired IR sensor AO pin
+  const board = units[0]
+  const boardPin = board?.pins[pinName]
+  if (boardPin) {
+    const level = signalNetwork()
+    const seen = new Set([boardPin])
+    const queue = [boardPin]
+    for (const cur of queue) {
+      for (const c of connections) {
+        if (c.kind !== 'wire') continue
+        const nxt = cur === c.a ? c.b : cur === c.b ? c.a : null
+        if (nxt && !seen.has(nxt)) { seen.add(nxt); queue.push(nxt) }
+      }
+    }
+    for (const p of queue) {
+      if (p.unit.type === 'ir_sensor' && p.name === 'AO') {
+        const powered = level(p.unit.pins.VCC) === 1 && level(p.unit.pins.GND) === 0
+        if (powered) return Math.round(((p.unit.sim.irLevel ?? 0) / 100) * 4095)
+      }
+    }
+    const digital = level(boardPin)
+    if (digital === 1) return 4095
+    if (digital === 0) return 0
+  }
+  return 0
+}
+
 function renderSignals() {
   if (!units.length) return
-  const level = running ? signalNetwork() : () => undefined
-  if (running && !ledSafetyWarningShown && units.some(unit =>
-    unit.type === 'led' && level(unit.pins.A,true) === 1 && level(unit.pins.K,true) === 0)) {
-    ledSafetyWarningShown = true
-    log('⚠ หลอด LED ต้องต่อผ่านตัวต้านทาน 220Ω จึงจะทำงานและป้องกันหลอดขาด')
-  }
+  const level = usbConnected ? signalNetwork() : () => undefined
   for (const unit of units) {
     if (unit.type === 'led') {
-      unit.visual.classList.toggle('lit',level(unit.pins.A) === 1 && level(unit.pins.K) === 0 &&
-        (level(unit.pins.A,true) !== 1 || level(unit.pins.K,true) !== 0))
+      unit.visual.classList.toggle('lit', running && level(unit.pins.A) === 1 && level(unit.pins.K) === 0 &&
+        (level(unit.pins.A, true) !== 1 || level(unit.pins.K, true) !== 0))
+      if (running && !ledSafetyWarningShown &&
+          level(unit.pins.A, true) === 1 && level(unit.pins.K, true) === 0) {
+        ledSafetyWarningShown = true
+        log('⚠ หลอด LED ต้องต่อผ่านตัวต้านทาน 220Ω เพื่อป้องกันหลอดขาด')
+      }
+    } else if (unit.type === 'water_pump') {
+      const active = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
+      unit.element.classList.toggle('pump-active', active)
+      unit.controlCard?.classList.toggle('pump-active', active)
+      if (unit.statusEl) unit.statusEl.textContent = active ? '💧 กำลังสูบน้ำ (ON)' : 'หยุดทำงาน (OFF)'
+      unit.model.setSimState?.({ active })
+    } else if (unit.type === 'ldr01') {
+      const powered = isJstUnitPowered(unit)
+      unit.element.classList.toggle('powered', powered)
+      unit.controlCard?.classList.toggle('powered', powered)
+      unit.model.setSimState?.({ light: unit.sim.light, powered })
+    } else if (unit.type === 'soil01') {
+      const powered = isJstUnitPowered(unit)
+      unit.element.classList.toggle('powered', powered)
+      unit.controlCard?.classList.toggle('powered', powered)
+      unit.model.setSimState?.({ moisture: unit.sim.moisture, powered })
+    } else if (unit.type === 'dht11') {
+      const powered = isJstUnitPowered(unit)
+      unit.element.classList.toggle('powered', powered)
+      unit.controlCard?.classList.toggle('powered', powered)
+      unit.model.setSimState?.({ powered })
+    } else if (unit.type === 'sensor') {
+      const powered = level(unit.pins.VCC) === 1 && level(unit.pins.GND) === 0
+      unit.element.classList.toggle('powered', powered)
+      unit.controlCard?.classList.toggle('powered', powered)
+    } else if (unit.type === 'ds18b20') {
+      const powered = isJstUnitPowered(unit)
+      unit.element.classList.toggle('powered', powered)
+      unit.controlCard?.classList.toggle('powered', powered)
+      unit.model.setSimState?.({ waterTemp: unit.sim.waterTemp, powered })
+    } else if (unit.type === 'ir_sensor') {
+      const powered = level(unit.pins.VCC) === 1 && level(unit.pins.GND) === 0
+      unit.element.classList.toggle('powered', powered)
+      unit.controlCard?.classList.toggle('powered', powered)
+      unit.model.setSimState?.({
+        irLevel: unit.sim.irLevel,
+        threshold: unit.sim.threshold,
+        powered,
+      })
     }
   }
 }
+
+// ---------- Safe Arduino-Style Parser & Executor ----------
+
+function resolvePinName(raw, board) {
+  if (Object.hasOwn(portAliases, raw)) return portAliases[raw]
+  const name = /^\d+$/.test(raw) ? board.prefix + Number(raw) : raw
+  if (!Object.hasOwn(board.pins, name)) throw Error('ไม่พบพิน ' + raw)
+  return name
+}
+
+function tokenizeCode(src) {
+  const tokens = []
+  const re = /\s*(?:(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*")|(<=|>=|==|!=|&&|\|\|)|(\d+(?:\.\d+)?)|([A-Za-z_]\w*)|([{}();,=<>!+\-*/.]))/gy
+  let pos = 0
+  while (pos < src.length) {
+    re.lastIndex = pos
+    const m = re.exec(src)
+    if (!m) throw Error('ไวยากรณ์ไม่ถูกต้องใกล้: ' + src.slice(pos, pos + 18))
+    pos = re.lastIndex
+    if (m[1]) continue // comment
+    if (m[2]) tokens.push({ type: 'str', value: JSON.parse(m[2]) })
+    else if (m[3]) tokens.push({ type: 'op', value: m[3] })
+    else if (m[4]) tokens.push({ type: 'num', value: Number(m[4]) })
+    else if (m[5]) tokens.push({ type: 'id', value: m[5] })
+    else if (m[6]) tokens.push({ type: 'sym', value: m[6] })
+  }
+  return tokens
+}
+
 function compile(code) {
   if (code.length > 20000) throw Error('โค้ดต้องมีความยาวไม่เกิน 20,000 ตัวอักษร')
-  const clean = code.replace(/"(?:[^"\\]|\\.)*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, token => token.startsWith('"') ? token : '')
   const board = boards[openedBoard]
-  function translatePin(raw) {
-    const name = /^\d+$/.test(raw) ? board.prefix + Number(raw) : raw
-    if (!Object.hasOwn(board.pins,name) || !/^(D\d|A\d|GP(?:IO)?\d)/.test(name)) throw Error('ไม่พบพินดิจิทัล ' + name)
-    return name
-  }
-
-  let unsupportedLibrary = ''
-  const withIncludes = clean.replace(/^[ \t]*#include[ \t]*<([^>\r\n]+)>[ \t]*;?[ \t]*$/gm, (line, library) => {
-    if (library !== 'Servo.h' && library !== 'DHT.h') unsupportedLibrary = library
+  const source = code.replace(/^[ \t]*#include[ \t]*<([^>\r\n]+)>[ \t\r]*$/gm, (line, library) => {
+    if (library !== 'Servo.h') throw Error('ยังไม่รองรับไลบรารี ' + library)
     return ''
   })
-  if (unsupportedLibrary) throw Error('ยังไม่รองรับไลบรารี ' + unsupportedLibrary)
+  const tokens = tokenizeCode(source)
+  let idx = 0
+  const servoNames = new Set()
 
-  const servoPattern = /\bServo\s+([A-Za-z_]\w*)\s*;/g
-  const servoNames = [...withIncludes.matchAll(servoPattern)].map(match => match[1])
-  if (new Set(servoNames).size !== servoNames.length) throw Error('ประกาศ Servo ซ้ำกัน')
-  const dhtPattern = /\bDHT\s+([A-Za-z_]\w*)\s*\(\s*(\w+)\s*,\s*DHT22\s*\)\s*;/g
-  const dhts = new Map([...withIncludes.matchAll(dhtPattern)]
-    .map(([,name,pin]) => [name,translatePin(pin)]))
-  const prepared = withIncludes.replace(servoPattern,'').replace(dhtPattern,'')
-
-  const blocks = []
-  const spans = []
-  const functionHeader = /\bvoid\s+(setup|loop)\s*\(\s*\)\s*\{/g
-  let functionMatch
-  while ((functionMatch = functionHeader.exec(prepared))) {
-    const open = functionHeader.lastIndex - 1
-    let depth = 1
-    let quote = ''
-    let escaped = false
-    let end = open + 1
-    for (; end < prepared.length && depth; end++) {
-      const character = prepared[end]
-      if (quote) {
-        if (escaped) escaped = false
-        else if (character === '\\') escaped = true
-        else if (character === quote) quote = ''
-      } else if (character === '"' || character === "'") {
-        quote = character
-      } else if (character === '{') {
-        depth++
-      } else if (character === '}') {
-        depth--
-      }
+  const peek = (offset = 0) => tokens[idx + offset]
+  const consume = (type, value) => {
+    const t = tokens[idx]
+    if (!t || (type && t.type !== type) || (value !== undefined && t.value !== value)) {
+      throw Error(`คาดหวัง '${value ?? type}' แต่พบ '${t ? t.value : 'จบโค้ด'}'`)
     }
-    if (depth) throw Error('วงเล็บปีกกาในฟังก์ชันไม่ครบ')
-    const after = end
-    blocks.push({name:functionMatch[1],body:prepared.slice(open + 1, end - 1)})
-    spans.push([functionMatch.index,after])
-    functionHeader.lastIndex = after
-  }
-  let remainder = ''
-  let consumed = 0
-  for (const [start,end] of spans) {
-    remainder += prepared.slice(consumed,start)
-    consumed = end
-  }
-  remainder += prepared.slice(consumed)
-  if (blocks.length !== 2 || blocks[0].name === blocks[1].name || remainder.trim()) {
-    throw Error('ต้องมี void setup() และ void loop() อย่างละหนึ่งชุด')
+    idx++
+    return t
   }
 
-  function readBraceBlock(source, openIndex) {
-    let depth = 0
-    let quote = ''
-    let escaped = false
-    for (let index = openIndex; index < source.length; index++) {
-      const character = source[index]
-      if (quote) {
-        if (escaped) escaped = false
-        else if (character === '\\') escaped = true
-        else if (character === quote) quote = ''
-      } else if (character === '"' || character === "'") {
-        quote = character
-      } else if (character === '{') {
-        depth++
-      } else if (character === '}') {
-        depth--
-        if (depth === 0) return {body:source.slice(openIndex + 1,index),end:index + 1}
-      }
+  function parsePrimary() {
+    const t = peek()
+    if (!t) throw Error('นิพจน์ไม่สมบูรณ์')
+    if (t.type === 'num') { idx++; return { kind: 'lit', value: t.value } }
+    if (t.type === 'str') { idx++; return { kind: 'lit', value: t.value } }
+    if (t.type === 'sym' && t.value === '(') {
+      consume('sym', '(')
+      const expr = parseExpr()
+      consume('sym', ')')
+      return expr
     }
-    throw Error('วงเล็บปีกกาในเงื่อนไขไม่ครบ')
-  }
-
-  function parse(block,counter = {count:0}) {
-    const commands = []
-    let cursor = 0
-    while (cursor < block.length) {
-      while (/\s/.test(block[cursor] ?? '')) cursor++
-      if (cursor >= block.length) break
-      const ifMatch = block.slice(cursor).match(/^if\s*\(\s*(digitalRead\s*\(\s*\w+\s*\)\s*(?:==|!=)\s*(?:HIGH|LOW|0|1))\s*\)\s*\{/)
-      if (ifMatch) {
-        const condition = ifMatch[1].match(/^digitalRead\s*\(\s*(\w+)\s*\)\s*(==|!=)\s*(HIGH|LOW|0|1)$/)
-        const open = cursor + ifMatch[0].lastIndexOf('{')
-        const thenBlock = readBraceBlock(block,open)
-        cursor = thenBlock.end
-        while (/\s/.test(block[cursor] ?? '')) cursor++
-        let otherwise = []
-        const elseMatch = block.slice(cursor).match(/^else\b/)
-        if (elseMatch) {
-          cursor += elseMatch[0].length
-          while (/\s/.test(block[cursor] ?? '')) cursor++
-          if (block[cursor] !== '{') throw Error('else ต้องตามด้วยบล็อกคำสั่ง')
-          const elseBlock = readBraceBlock(block,cursor)
-          otherwise = parse(elseBlock.body,counter)
-          cursor = elseBlock.end
+    if (t.type === 'sym' && (t.value === '!' || t.value === '-')) {
+      idx++
+      return { kind: 'unary', op: t.value, arg: parsePrimary() }
+    }
+    if (t.type === 'id') {
+      idx++
+      if (t.value === 'HIGH' || t.value === 'true') return { kind: 'lit', value: 1 }
+      if (t.value === 'LOW' || t.value === 'false') return { kind: 'lit', value: 0 }
+      if (peek()?.type === 'sym' && peek().value === '(') {
+        consume('sym', '(')
+        const args = []
+        if (!(peek()?.type === 'sym' && peek().value === ')')) {
+          args.push(parseExpr())
+          while (peek()?.type === 'sym' && peek().value === ',') {
+            consume('sym', ',')
+            args.push(parseExpr())
+          }
         }
-        counter.count++
-        if (counter.count > 500) throw Error('รองรับสูงสุด 500 คำสั่งต่อฟังก์ชัน')
-        commands.push({
-          kind:'if',
-          pin:translatePin(condition[1]),
-          operator:condition[2],
-          value:Number(['HIGH','1'].includes(condition[3])),
-          then:parse(thenBlock.body,counter),
-          otherwise,
-        })
-        continue
+        consume('sym', ')')
+        if (['digitalRead', 'analogRead', 'dhtReadTemp', 'dhtReadHumid', 'ds18b20Read'].includes(t.value)) {
+          if (args.length !== 1) throw Error(t.value + ' ต้องระบุพิน 1 ค่า')
+          const rawPin = args[0].kind === 'var' ? args[0].name : args[0].kind === 'lit' ? String(args[0].value) : null
+          if (!rawPin) throw Error('ระบุชื่อพินไม่ถูกต้องใน ' + t.value)
+          return { kind: 'hwRead', fn: t.value, pin: resolvePinName(rawPin, board) }
+        }
+        throw Error('ฟังก์ชันที่ยังไม่รองรับ: ' + t.value)
       }
-      if (/^if\b/.test(block.slice(cursor))) throw Error('รองรับ if ที่ใช้ digitalRead() เปรียบเทียบ HIGH หรือ LOW เท่านั้น')
+      return { kind: 'var', name: t.value }
+    }
+    throw Error('ไม่สามารถอ่านนิพจน์ใกล้: ' + t.value)
+  }
 
-      let end = cursor
-      let depth = 0
-      let quote = ''
-      let escaped = false
-      for (; end < block.length; end++) {
-        const character = block[end]
-        if (quote) {
-          if (escaped) escaped = false
-          else if (character === '\\') escaped = true
-          else if (character === quote) quote = ''
-        } else if (character === '"' || character === "'") {
-          quote = character
-        } else if (character === '(') {
-          depth++
-        } else if (character === ')') {
-          depth--
-        } else if (character === ';' && depth === 0) {
-          break
-        } else if (character === '{' || character === '}') {
-          throw Error('รูปแบบบล็อกคำสั่งไม่ถูกต้อง')
+  function parseMul() {
+    let left = parsePrimary()
+    while (peek()?.type === 'sym' && (peek().value === '*' || peek().value === '/')) {
+      const op = tokens[idx++].value
+      left = { kind: 'bin', op, left, right: parsePrimary() }
+    }
+    return left
+  }
+
+  function parseAdd() {
+    let left = parseMul()
+    while (peek()?.type === 'sym' && (peek().value === '+' || peek().value === '-')) {
+      const op = tokens[idx++].value
+      left = { kind: 'bin', op, left, right: parseMul() }
+    }
+    return left
+  }
+
+  function parseCmp() {
+    let left = parseAdd()
+    while ((peek()?.type === 'sym' && (peek().value === '<' || peek().value === '>')) ||
+           (peek()?.type === 'op' && ['<=', '>=', '==', '!='].includes(peek().value))) {
+      const op = tokens[idx++].value
+      left = { kind: 'bin', op, left, right: parseAdd() }
+    }
+    return left
+  }
+
+  function parseExpr() {
+    let left = parseCmp()
+    while (peek()?.type === 'op' && (peek().value === '&&' || peek().value === '||')) {
+      const op = tokens[idx++].value
+      left = { kind: 'bin', op, left, right: parseCmp() }
+    }
+    return left
+  }
+
+  function parseBlock() {
+    consume('sym', '{')
+    const stmts = []
+    while (peek() && !(peek().type === 'sym' && peek().value === '}')) {
+      stmts.push(parseStmt())
+    }
+    consume('sym', '}')
+    return stmts
+  }
+
+  function parseStmt() {
+    const t = peek()
+    if (!t) throw Error('คำสั่งไม่สมบูรณ์')
+    if (t.type === 'id' && t.value === 'if') {
+      consume('id', 'if')
+      consume('sym', '(')
+      const cond = parseExpr()
+      consume('sym', ')')
+      const thenBody = parseBlock()
+      let elseBody = []
+      if (peek()?.type === 'id' && peek().value === 'else') {
+        consume('id', 'else')
+        elseBody = peek()?.type === 'id' && peek().value === 'if' ? [parseStmt()] : parseBlock()
+      }
+      return { kind: 'if', cond, thenBody, elseBody }
+    }
+    if (t.type === 'id' && ['int', 'float', 'double', 'long', 'bool'].includes(t.value)) {
+      idx++
+      const name = consume('id').value
+      consume('sym', '=')
+      const expr = parseExpr()
+      consume('sym', ';')
+      return { kind: 'assign', name, expr }
+    }
+    if (t.type === 'id' && t.value === 'Serial') {
+      consume('id', 'Serial')
+      consume('sym', '.')
+      const method = consume('id').value
+      consume('sym', '(')
+      const args = []
+      if (!(peek()?.type === 'sym' && peek().value === ')')) {
+        args.push(parseExpr())
+      }
+      consume('sym', ')')
+      consume('sym', ';')
+      if (method === 'begin') return { kind: 'noop' }
+      if (method === 'println' || method === 'print') {
+        return { kind: 'print', expr: args[0] ?? { kind: 'lit', value: '' } }
+      }
+      throw Error('ไม่รองรับ Serial.' + method)
+    }
+    if (t.type === 'id' && peek(1)?.type === 'sym' && peek(1).value === '.') {
+      const name = consume('id').value
+      consume('sym', '.')
+      const method = consume('id').value
+      consume('sym', '(')
+      const args = []
+      if (!(peek()?.type === 'sym' && peek().value === ')')) {
+        args.push(parseExpr())
+        while (peek()?.type === 'sym' && peek().value === ',') {
+          consume('sym', ',')
+          args.push(parseExpr())
         }
       }
-      if (end >= block.length) throw Error('ตรวจสอบเครื่องหมาย ; หลังคำสั่ง')
-      const command = block.slice(cursor,end).trim()
-      cursor = end + 1
-      let m
-      if (!command) continue
-      if ((m = command.match(/^pinMode\(\s*(\w+)\s*,\s*(OUTPUT|INPUT|INPUT_PULLUP)\s*\)$/))) {
-        const pin = translatePin(m[1])
-        if (m[2] === 'OUTPUT' && board.pins[pin].startsWith('อินพุตเท่านั้น')) throw Error(pin + ' เป็นอินพุตเท่านั้น')
-        commands.push({kind:'mode',pin,value:m[2]})
-      } else if ((m = command.match(/^digitalWrite\(\s*(\w+)\s*,\s*(HIGH|LOW|0|1)\s*\)$/))) {
-        commands.push({kind:'write',pin:translatePin(m[1]),value:Number(['HIGH','1'].includes(m[2]))})
-      } else if ((m = command.match(/^delay\(\s*(\d+)\s*\)$/))) {
-        commands.push({kind:'delay',value:Math.min(2147483647,Number(m[1]))})
-      } else if ((m = command.match(/^(\w+)\.attach\(\s*(\w+)\s*\)$/))) {
-        if (!servoNames.includes(m[1])) throw Error('ยังไม่ได้ประกาศ Servo ' + m[1])
-        commands.push({kind:'servo-attach',servo:m[1],pin:translatePin(m[2])})
-      } else if ((m = command.match(/^(\w+)\.write\(\s*(-?\d+)\s*\)$/))) {
-        if (!servoNames.includes(m[1])) throw Error('ยังไม่ได้ประกาศ Servo ' + m[1])
-        commands.push({kind:'servo-write',servo:m[1],angle:Math.max(0,Math.min(180,Number(m[2])))})
-      } else if (/^Serial\.begin\(\s*\d+\s*\)$/.test(command)) {
-        continue
-      } else if ((m = command.match(/^Serial\.println\(\s*digitalRead\(\s*(\w+)\s*\)\s*\)$/))) {
-        commands.push({kind:'read',pin:translatePin(m[1])})
-      } else if ((m = command.match(/^Serial\.println\(\s*(\w+)\.read(Temperature|Humidity)\(\)\s*\)$/))) {
-        if (!dhts.has(m[1])) throw Error('ยังไม่ได้ประกาศ DHT22 ' + m[1])
-        commands.push({kind:'dht-read',sensor:m[1],measurement:m[2]})
-      } else if ((m = command.match(/^Serial\.println\(\s*("(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?)\s*\)$/))) {
-        commands.push({kind:'print',value:m[1].startsWith('"') ? JSON.parse(m[1]) : m[1]})
-      } else {
-        throw Error('คำสั่งที่ยังไม่รองรับ: ' + command)
+      consume('sym', ')')
+      consume('sym', ';')
+      if (!servoNames.has(name)) throw Error('ยังไม่ได้ประกาศ Servo ' + name)
+      if (method === 'attach') {
+        if (args.length !== 1) throw Error(name + '.attach() ต้องระบุพิน 1 ค่า')
+        const rawPin = args[0].kind === 'var' ? args[0].name :
+          args[0].kind === 'lit' ? String(args[0].value) : null
+        if (!rawPin) throw Error('ระบุพินไม่ถูกต้องใน ' + name + '.attach()')
+        const pin = resolvePinName(rawPin, board)
+        if (!['GPIO23', 'GPIO19', 'GPIO18', 'GPIO5'].includes(pin)) {
+          throw Error('Servo รองรับพอร์ต SERVO 1–4 (GPIO23, GPIO19, GPIO18, GPIO5) เท่านั้น')
+        }
+        return { kind: 'servoAttach', name, pin }
       }
-      counter.count++
-      if (counter.count > 500) throw Error('รองรับสูงสุด 500 คำสั่งต่อฟังก์ชัน')
+      if (method === 'write') {
+        if (args.length !== 1) throw Error(name + '.write() ต้องระบุมุม 1 ค่า')
+        return { kind: 'servoWrite', name, expr: args[0] }
+      }
+      throw Error('ไม่รองรับ Servo.' + method)
     }
-    return commands
+    if (t.type === 'id' && peek(1)?.type === 'sym' && peek(1).value === '=') {
+      const name = consume('id').value
+      consume('sym', '=')
+      const expr = parseExpr()
+      consume('sym', ';')
+      return { kind: 'assign', name, expr }
+    }
+    if (t.type === 'id' && peek(1)?.type === 'sym' && peek(1).value === '(') {
+      const fn = consume('id').value
+      consume('sym', '(')
+      const args = []
+      if (!(peek()?.type === 'sym' && peek().value === ')')) {
+        args.push(parseExpr())
+        while (peek()?.type === 'sym' && peek().value === ',') {
+          consume('sym', ',')
+          args.push(parseExpr())
+        }
+      }
+      consume('sym', ')')
+      consume('sym', ';')
+      if (fn === 'pinMode') {
+        if (args.length !== 2) throw Error('pinMode ต้องมี 2 พารามิเตอร์')
+        const rawPin = args[0].kind === 'var' ? args[0].name : String(args[0].value)
+        const mode = args[1].kind === 'var' ? args[1].name : ''
+        if (!['OUTPUT', 'INPUT', 'INPUT_PULLUP'].includes(mode)) throw Error('โหมด pinMode ไม่ถูกต้อง: ' + mode)
+        const pin = resolvePinName(rawPin, board)
+        if (mode === 'OUTPUT' && board.pins[pin].startsWith('อินพุตเท่านั้น')) throw Error(pin + ' เป็นอินพุตเท่านั้น')
+        return { kind: 'mode', pin, value: mode }
+      }
+      if (fn === 'digitalWrite') {
+        if (args.length !== 2) throw Error('digitalWrite ต้องมี 2 พารามิเตอร์')
+        const rawPin = args[0].kind === 'var' ? args[0].name : String(args[0].value)
+        return { kind: 'write', pin: resolvePinName(rawPin, board), expr: args[1] }
+      }
+      if (fn === 'delay') {
+        if (args.length !== 1) throw Error('delay ต้องมี 1 พารามิเตอร์')
+        return { kind: 'delay', expr: args[0] }
+      }
+      throw Error('คำสั่งที่ยังไม่รองรับ: ' + fn)
+    }
+    throw Error('คำสั่งที่ยังไม่รองรับใกล้: ' + t.value)
   }
-  const program = Object.fromEntries(blocks.map(({name,body}) => [name,parse(body)]))
-  return {...program, dhts}
+
+  const program = {}
+  while (idx < tokens.length) {
+    if (peek()?.type === 'id' && peek().value === 'Servo') {
+      consume('id', 'Servo')
+      const name = consume('id').value
+      consume('sym', ';')
+      if (servoNames.has(name)) throw Error('ประกาศ Servo ซ้ำกัน: ' + name)
+      servoNames.add(name)
+      continue
+    }
+    consume('id', 'void')
+    const fnName = consume('id').value
+    if (fnName !== 'setup' && fnName !== 'loop') throw Error('รองรับเฉพาะ void setup() และ void loop()')
+    consume('sym', '(')
+    consume('sym', ')')
+    program[fnName] = parseBlock()
+  }
+  if (!program.setup || !program.loop) throw Error('ต้องมี void setup() และ void loop() อย่างละหนึ่งชุด')
+  return program
 }
+
 function log(message) {
   const output = $('console')
-  output.textContent = [...output.textContent.split('\n').slice(-14),message].join('\n')
+  output.textContent = [...output.textContent.split('\n').slice(-14), message].join('\n')
   output.scrollTop = output.scrollHeight
+  oledBuffer = [...oledBuffer.slice(-2), String(message)]
+  units[0]?.model.setOledLines?.(oledBuffer)
 }
+
 function stop() {
   clearTimeout(timer)
   running = false
+  modes = {}
+  outputs = {}
   $('run-state').classList.remove('running')
   $('run-state').textContent = 'พร้อมทดลอง'
   $('run').textContent = '▷  Run'
+  units[0]?.model.setOledLines?.(['USB-C: READY', 'STOPPED'])
   renderSignals()
 }
-function sensorValueFor(dhtName,measurement,dhts) {
-  const dataPin = dhts.get(dhtName)
-  const board = units[0]
-  const connected = dataPin && units.some(unit =>
-    unit.type === 'sensor' && directlyConnected(board.pins[dataPin],unit.pins.DATA))
-  if (!connected) return NaN
-  return measurement === 'Temperature' ? 24.5 : 60
-}
+
 function start() {
+  if (!usbConnected) {
+    $('console').textContent = 'ยังไม่ได้เสียบสาย USB Type-C — กดปุ่ม "USB Type-C" ด้านบนเพื่อเสียบสายเข้าบอร์ด NKP_ONE ก่อนกด Run'
+    return
+  }
   let program
-  try { program = compile($('code').value) } catch (error) {
+  try {
+    program = compile($('code').value)
+  } catch (error) {
     $('console').textContent = error.message
     return
   }
   modes = {}
   outputs = {}
   ledSafetyWarningShown = false
+  oledBuffer = []
+  const env = {}
   running = true
   $('run-state').classList.add('running')
   $('run-state').textContent = 'กำลังรัน'
   $('run').textContent = '■  Stop'
-  $('console').textContent = 'เริ่มจำลอง ' + boards[openedBoard].title
-  let phase = 'setup'
-  let stack = [{instructions:program.setup,index:0}]
+  $('console').textContent = 'อัปโหลดผ่าน USB-C และเริ่มจำลอง ' + boards[openedBoard].title
+  units[0]?.model.setOledLines?.(['RUNNING...'])
   const servoAttachments = new Map()
   const servoWarnings = new Set()
-  function nextInstruction() {
-    while (stack.length) {
-      const current = stack[stack.length - 1]
-      if (current.index >= current.instructions.length) {
+
+  function warnServoOnce(name, message) {
+    if (servoWarnings.has(name)) return
+    servoWarnings.add(name)
+    log(message)
+  }
+
+  function evalExpr(expr) {
+    if (expr.kind === 'lit') return expr.value
+    if (expr.kind === 'var') return env[expr.name] ?? 0
+    if (expr.kind === 'unary') {
+      const v = evalExpr(expr.arg)
+      return expr.op === '!' ? Number(!v) : -Number(v)
+    }
+    if (expr.kind === 'bin') {
+      const l = evalExpr(expr.left)
+      const r = evalExpr(expr.right)
+      switch (expr.op) {
+        case '+': return typeof l === 'string' || typeof r === 'string' ? String(l) + String(r) : Number(l) + Number(r)
+        case '-': return Number(l) - Number(r)
+        case '*': return Number(l) * Number(r)
+        case '/': return Number(r) === 0 ? 0 : Number(l) / Number(r)
+        case '<': return Number(l < r)
+        case '<=': return Number(l <= r)
+        case '>': return Number(l > r)
+        case '>=': return Number(l >= r)
+        case '==': return Number(l == r)
+        case '!=': return Number(l != r)
+        case '&&': return Number(Boolean(l) && Boolean(r))
+        case '||': return Number(Boolean(l) || Boolean(r))
+      }
+    }
+    if (expr.kind === 'hwRead') {
+      if (expr.fn === 'analogRead') return readAnalogValue(expr.pin)
+      if (expr.fn === 'digitalRead') return signalNetwork()(units[0].pins[expr.pin]) ?? 0
+      if (expr.fn === 'dhtReadTemp' || expr.fn === 'dhtReadHumid') {
+        const s = findJstSensorOnPin(expr.pin)
+        if (s?.type === 'dht11' && isJstUnitPowered(s)) {
+          return expr.fn === 'dhtReadTemp' ? s.sim.temp : s.sim.humid
+        }
+        const boardPin = units[0]?.pins[expr.pin]
+        const signalLevel = signalNetwork()
+        const sensor = units.find(unit => unit.type === 'sensor' &&
+          directlyConnected(boardPin, unit.pins.DATA) &&
+          signalLevel(unit.pins.VCC) === 1 && signalLevel(unit.pins.GND) === 0)
+        if (sensor) return expr.fn === 'dhtReadTemp' ? sensor.sim.temp : sensor.sim.humid
+        return 0
+      }
+      if (expr.fn === 'ds18b20Read') {
+        const s = findJstSensorOnPin(expr.pin)
+        if (s?.type === 'ds18b20' && isJstUnitPowered(s)) return s.sim.waterTemp
+        return 0
+      }
+    }
+    return 0
+  }
+
+  let stack = [{ stmts: program.setup, i: 0 }]
+  let phase = 'setup'
+
+  function advance() {
+    if (!running) return
+    let guard = 0
+    while (stack.length && guard++ < 400) {
+      const frame = stack[stack.length - 1]
+      if (frame.i >= frame.stmts.length) {
         stack.pop()
         continue
       }
-      const instruction = current.instructions[current.index++]
-      if (instruction.kind === 'if') {
-        const currentLevel = signalNetwork()(units[0].pins[instruction.pin]) ?? 0
-        const condition = instruction.operator === '=='
-          ? currentLevel === instruction.value
-          : currentLevel !== instruction.value
-        stack.push({instructions:condition ? instruction.then : instruction.otherwise,index:0})
-        continue
-      }
-      return instruction
-    }
-    return null
-  }
-  function warnServoOnce(key,message) {
-    if (servoWarnings.has(key)) return
-    servoWarnings.add(key)
-    log(message)
-  }
-  function advance() {
-    while (true) {
-      const instruction = nextInstruction()
-      if (!instruction) {
-        if (phase === 'setup') {
-          phase = 'loop'
-          stack = [{instructions:program.loop,index:0}]
-          if (program.loop.length) {
-            timer = setTimeout(advance,16)
-            return
-          }
-        } else if (program.loop.length) {
-          stack = [{instructions:program.loop,index:0}]
-          timer = setTimeout(advance,16)
-          return
-        }
-        stop()
-        log('จำลอง setup() เสร็จแล้ว')
+      const stmt = frame.stmts[frame.i++]
+      if (stmt.kind === 'noop') continue
+      if (stmt.kind === 'delay') {
+        const ms = Math.max(10, Math.min(60000, Number(evalExpr(stmt.expr)) || 10))
+        renderSignals()
+        timer = setTimeout(advance, ms)
         return
       }
-      const {kind,pin,value} = instruction
-      if (kind === 'delay') {
-        timer = setTimeout(advance,Math.max(1,value))
-        return
-      }
-      if (kind === 'mode') modes[pin] = value
-      if (kind === 'write') {
-        if (modes[pin] !== 'OUTPUT') {
-          log('ตั้ง pinMode ของ ' + pin + ' เป็น OUTPUT ก่อนใช้ digitalWrite')
+      if (stmt.kind === 'mode') {
+        modes[stmt.pin] = stmt.value
+      } else if (stmt.kind === 'write') {
+        if (modes[stmt.pin] !== 'OUTPUT') {
+          log('ตั้ง pinMode ของ ' + stmt.pin + ' เป็น OUTPUT ก่อนใช้ digitalWrite')
           stop()
           return
         }
-        outputs[pin] = value
-      }
-      if (kind === 'read') log(String(signalNetwork()(units[0].pins[pin]) ?? 0))
-      if (kind === 'print') log(String(value))
-      if (kind === 'servo-attach') servoAttachments.set(instruction.servo,pin)
-      if (kind === 'servo-write') {
-        const attachedPin = servoAttachments.get(instruction.servo)
-        if (!attachedPin) {
-          warnServoOnce(instruction.servo,`เรียก ${instruction.servo}.attach(pin) ก่อน write()`)
+        outputs[stmt.pin] = Number(Boolean(evalExpr(stmt.expr)))
+      } else if (stmt.kind === 'assign') {
+        env[stmt.name] = evalExpr(stmt.expr)
+      } else if (stmt.kind === 'servoAttach') {
+        servoAttachments.set(stmt.name, stmt.pin)
+      } else if (stmt.kind === 'servoWrite') {
+        const pinName = servoAttachments.get(stmt.name)
+        if (!pinName) {
+          warnServoOnce(stmt.name, `เรียก ${stmt.name}.attach(pin) ก่อน write()`)
         } else {
+          const boardPin = units[0]?.pins[pinName]
           const servo = units.find(unit => unit.type === 'servo' &&
-            directlyConnected(units[0].pins[attachedPin],unit.pins.SIG))
-          if (servo) setServoAngle(servo,instruction.angle)
-          else warnServoOnce(instruction.servo,`เชื่อม ${attachedPin} เข้ากับขา SIG ของ Servo Motor ก่อน`)
+            directlyConnected(boardPin, unit.pins.SIG))
+          if (servo) {
+            setServoAngle(servo, Math.round(Math.max(0, Math.min(180, Number(evalExpr(stmt.expr)) || 0))))
+          } else {
+            warnServoOnce(stmt.name, `เชื่อม ${pinName} เข้ากับขา SIG ของ Servo Motor ก่อน`)
+          }
         }
-      }
-      if (kind === 'dht-read') {
-        log(String(sensorValueFor(instruction.sensor,instruction.measurement,program.dhts)))
+      } else if (stmt.kind === 'print') {
+        log(String(evalExpr(stmt.expr)))
+      } else if (stmt.kind === 'if') {
+        const branch = evalExpr(stmt.cond) ? stmt.thenBody : stmt.elseBody
+        if (branch.length) stack.push({ stmts: branch, i: 0 })
       }
       renderSignals()
+    }
+    if (!stack.length) {
+      if (phase === 'setup') {
+        phase = 'loop'
+        if (!program.loop.length) {
+          stop()
+          log('จำลอง setup() เสร็จแล้ว')
+          return
+        }
+      }
+      stack = [{ stmts: program.loop, i: 0 }]
+      timer = setTimeout(advance, 40)
+    } else {
+      timer = setTimeout(advance, 16)
     }
   }
   advance()
 }
+
 $('run').onclick = () => {
   if (running) {
     stop()
@@ -1084,83 +2027,26 @@ $('run').onclick = () => {
   } else start()
 }
 
-const codeExamples = {
-  blink:`void setup() {
-  pinMode(13, OUTPUT);
-}
-
-void loop() {
-  digitalWrite(13, HIGH);
-  delay(500);
-  digitalWrite(13, LOW);
-  delay(500);
-}`,
-  'switch-led':`void setup() {
-  pinMode(13, OUTPUT);
-  pinMode(19, INPUT_PULLUP);
-}
-
-void loop() {
-  if (digitalRead(19) == LOW) {
-    digitalWrite(13, HIGH);
-  } else {
-    digitalWrite(13, LOW);
-  }
-  delay(20);
-}`,
-  servo:`#include <Servo.h>
-Servo arm;
-
-void setup() {
-  arm.attach(23);
-}
-
-void loop() {
-  arm.write(0);
-  delay(500);
-  arm.write(180);
-  delay(500);
-}`,
-  dht22:`#include <DHT.h>
-DHT weather(13, DHT22);
-
-void setup() {
-  Serial.begin(9600);
-}
-
-void loop() {
-  Serial.println(weather.readTemperature());
-  Serial.println(weather.readHumidity());
-  delay(2000);
-}`,
-}
-$('code-example').addEventListener('change', event => {
-  const example = codeExamples[event.currentTarget.value]
-  event.currentTarget.value = ''
-  if (!example) return
-  $('code').value = example
-  $('code').dispatchEvent(new Event('input',{bubbles:true}))
-  scheduleSave()
-})
+// ---------- Basic CSS 3D fallback for simple parts (LED, resistor, switch, IC) ----------
 
 function face(parent, width, height, transform, paint) {
   const element = document.createElement('div')
   element.className = 'model-face'
-  Object.assign(element.style,{width:width+'px',height:height+'px',transform,background:paint})
+  Object.assign(element.style, { width: width + 'px', height: height + 'px', transform, background: paint })
   parent.append(element)
   return element
 }
 
-function cuboid(parent, {w,h,d,x=0,y=0,z=0,paint,edge=paint,back=paint,rear}) {
+function cuboid(parent, { w, h, d, x = 0, y = 0, z = 0, paint, edge = paint, back = paint, rear }) {
   const center = `translate3d(${x}px,${y}px,${z}px)`
-  const create = (width,height,rotation,depth,color) =>
-    face(parent,width,height,center + ` ${rotation} translateZ(${depth}px) translate(-50%,-50%)`,color)
-  const front = create(w,h,'rotateY(0deg)',d/2,paint)
-  const underside = create(w,h,'rotateY(180deg)',d/2,back)
-  create(d,h,'rotateY(90deg)',w/2,edge)
-  create(d,h,'rotateY(-90deg)',w/2,edge)
-  create(w,d,'rotateX(90deg)',h/2,edge)
-  create(w,d,'rotateX(-90deg)',h/2,edge)
+  const create = (width, height, rotation, depth, color) =>
+    face(parent, width, height, center + ` ${rotation} translateZ(${depth}px) translate(-50%,-50%)`, color)
+  const front = create(w, h, 'rotateY(0deg)', d / 2, paint)
+  const underside = create(w, h, 'rotateY(180deg)', d / 2, back)
+  create(d, h, 'rotateY(90deg)', w / 2, edge)
+  create(d, h, 'rotateY(-90deg)', w / 2, edge)
+  create(w, d, 'rotateX(90deg)', h / 2, edge)
+  create(w, d, 'rotateX(-90deg)', h / 2, edge)
   if (rear) underside.append(rear)
   return front
 }
@@ -1168,52 +2054,59 @@ function cuboid(parent, {w,h,d,x=0,y=0,z=0,paint,edge=paint,back=paint,rear}) {
 const metalPaint = 'linear-gradient(145deg,#dce7eb,#718491 55%,#b0bec5 70%,#667882)'
 const chipPaint = 'linear-gradient(145deg,#455057,#171d24 47%,#303a43)'
 
-function makePartModel(model,type) {
-  const add = config => cuboid(model,config)
+function makePartModel(model, type) {
+  const add = config => cuboid(model, config)
   if (type === 'led') {
-    for (const x of [-9,9]) add({w:4,h:x<0?44:34,d:4,x,y:30,paint:metalPaint})
-    for (let step=0;step<12;step++) {
-      const angle = step*30
-      for (let band=0;band<4;band++) {
-        const radius = [17,16,13,8][band]
-        const side = face(model,2*radius*Math.tan(Math.PI/12)+.7,7,
-          `translateY(${7-band*6}px) rotateY(${angle}deg) translateZ(${radius}px) translate(-50%,-50%)`,`hsl(342 74% ${39+Math.round(14*Math.cos(step*Math.PI/6))+band*3}%)`)
+    for (const x of [-9, 9]) add({ w: 4, h: x < 0 ? 44 : 34, d: 4, x, y: 30, paint: metalPaint })
+    for (let step = 0; step < 12; step++) {
+      const angle = step * 30
+      for (let band = 0; band < 4; band++) {
+        const radius = [17, 16, 13, 8][band]
+        const side = face(model, 2 * radius * Math.tan(Math.PI / 12) + 0.7, 7,
+          `translateY(${7 - band * 6}px) rotateY(${angle}deg) translateZ(${radius}px) translate(-50%,-50%)`,
+          `hsl(342 74% ${39 + Math.round(14 * Math.cos(step * Math.PI / 6)) + band * 3}%)`)
         side.classList.add('led-lens')
       }
     }
-    const cap = add({w:14,h:14,d:2,y:-14,paint:'#ef759a'})
+    const cap = add({ w: 14, h: 14, d: 2, y: -14, paint: '#ef759a' })
     cap.classList.add('led-lens')
     return
   }
   if (type === 'resistor') {
-    add({w:124,h:4,d:4,paint:metalPaint})
-    for (let step=0;step<12;step++) {
-      face(model,57,6,`rotateX(${step*30}deg) translateZ(10px) translate(-50%,-50%)`,
+    add({ w: 124, h: 4, d: 4, paint: metalPaint })
+    for (let step = 0; step < 12; step++) {
+      face(model, 57, 6, `rotateX(${step * 30}deg) translateZ(10px) translate(-50%,-50%)`,
         'linear-gradient(90deg,#a48464,#ead2a2 14%,#7f343a 17% 24%,#e1c99b 27% 38%,#302832 40% 47%,#d9b78b 49% 63%,#8f543d 65% 72%,#e0c091 74% 83%,#baa050 86% 91%,#ac8868 93%)')
     }
     return
   }
   if (type === 'ic') {
-    for (const y of [-25,25]) for (let i=0;i<7;i++) add({w:4,h:17,d:4,x:(i-3)*12,y,paint:metalPaint})
-    add({w:91,h:41,d:15,z:5,paint:chipPaint,edge:'#11161b'}).textContent = '74HC00'
+    for (const y of [-25, 25]) for (let i = 0; i < 7; i++) add({ w: 4, h: 17, d: 4, x: (i - 3) * 12, y, paint: metalPaint })
+    add({ w: 91, h: 41, d: 15, z: 5, paint: chipPaint, edge: '#11161b' }).textContent = '74HC00'
   } else if (type === 'switch') {
-    for (const x of [-13,13]) add({w:5,h:24,d:5,x,y:27,paint:metalPaint})
-    add({w:47,h:33,d:21,paint:chipPaint,edge:'#161a21'})
-    add({w:15,h:14,d:14,z:17,paint:'#626e76',edge:'#303c45'}).classList.add('switch-model-slider')
+    for (const x of [-13, 13]) add({ w: 5, h: 24, d: 5, x, y: 27, paint: metalPaint })
+    add({ w: 47, h: 33, d: 21, paint: chipPaint, edge: '#161a21' })
+    add({ w: 15, h: 14, d: 14, z: 17, paint: '#626e76', edge: '#303c45' }).classList.add('switch-model-slider')
   } else if (type === 'servo') {
-    add({w:66,h:35,d:31,z:3,paint:'linear-gradient(145deg,#3491df,#12518c)',edge:'#173d66'}).textContent = 'SERVO'
-    add({w:16,h:9,d:8,y:-21,z:17,paint:'#e7edf2',edge:'#9ba7b1'})
+    add({ w: 66, h: 35, d: 31, z: 3, paint: 'linear-gradient(145deg,#3491df,#12518c)', edge: '#173d66' }).textContent = 'SERVO'
+    add({ w: 16, h: 9, d: 8, y: -21, z: 17, paint: '#e7edf2', edge: '#9ba7b1' })
     const rotor = document.createElement('div')
     rotor.className = 'servo-rotor'
     const horn = document.createElement('div')
     horn.className = 'servo-horn'
     const hub = document.createElement('div')
     hub.className = 'servo-hub'
-    rotor.append(horn,hub)
+    rotor.append(horn, hub)
     model.append(rotor)
-  } else {
-    for (const x of [-15,-5,5,15]) add({w:3,h:27,d:4,x,y:35,paint:metalPaint})
-    add({w:57,h:57,d:21,paint:'repeating-linear-gradient(90deg,#dae2e6 0 4px,#8e9ca5 4px 6px)',edge:'#a5b0b9'}).textContent = 'DHT22'
+  } else if (type === 'sensor') {
+    for (const x of [-15, -5, 5, 15]) add({ w: 3, h: 27, d: 4, x, y: 35, paint: metalPaint })
+    add({
+      w: 57,
+      h: 57,
+      d: 21,
+      paint: 'repeating-linear-gradient(90deg,#dae2e6 0 4px,#8e9ca5 4px 6px)',
+      edge: '#a5b0b9',
+    }).textContent = 'DHT22'
   }
 }
 
@@ -1224,12 +2117,14 @@ function createModel(item) {
   model.className = 'model-object'
   element.tabIndex = 0
   const isBoard = typeof item === 'object'
-  const sceneModel = isBoard ? createNkp3d(element,model) : null
-  element.setAttribute('role','group')
-  element.setAttribute('aria-label', (isBoard ? item.title : components[item].label) + ' หมุนโมเดลด้วยการลากหรือปุ่มลูกศร')
-  if (!isBoard) {
+  const isPart3d = !isBoard && isPrinceBotPart(item)
+  const sceneModel = isBoard ? createNkp3d(element, model) : isPart3d ? createPart3d(element, model, item) : null
+  const labelText = isBoard ? item.title : (components[item]?.label ?? getPartMeta(item)?.label ?? item)
+  element.setAttribute('role', 'group')
+  element.setAttribute('aria-label', labelText + ' หมุนโมเดลด้วยการลากหรือปุ่มลูกศร')
+  if (!sceneModel) {
     element.append(model)
-    makePartModel(model,item)
+    makePartModel(model, item)
   }
 
   let pitch = 20
@@ -1239,65 +2134,79 @@ function createModel(item) {
   let drag = null
   let rotationFrame = 0
   let settleFrames = 0
+
   function render() {
-    if (sceneModel) sceneModel.setRotation(pitch,yaw)
+    if (sceneModel) sceneModel.setRotation(pitch, yaw)
     else model.style.transform = `rotateX(${pitch}deg) rotateY(${yaw}deg)`
-    if (element.closest('.board-unit')) drawWires()
+    if (element.closest('.unit')) drawWires()
   }
+
   function animateRotation() {
     if (rotationFrame) return
     rotationFrame = requestAnimationFrame(() => {
       rotationFrame = 0
-      const pitchDelta = targetPitch-pitch
-      const yawDelta = targetYaw-yaw
-      pitch += pitchDelta*.32
-      yaw += yawDelta*.32
-      if (Math.abs(pitchDelta)<.1) pitch = targetPitch
-      if (Math.abs(yawDelta)<.1) yaw = targetYaw
+      const pitchDelta = targetPitch - pitch
+      const yawDelta = targetYaw - yaw
+      pitch += pitchDelta * 0.32
+      yaw += yawDelta * 0.32
+      if (Math.abs(pitchDelta) < 0.1) pitch = targetPitch
+      if (Math.abs(yawDelta) < 0.1) yaw = targetYaw
       if (pitch !== targetPitch || yaw !== targetYaw) settleFrames = 8
       else if (settleFrames > 0) settleFrames--
       render()
       if (pitch !== targetPitch || yaw !== targetYaw || settleFrames > 0) animateRotation()
     })
   }
+
+  const setView = (nextPitch, nextYaw) => {
+    targetPitch = nextPitch
+    targetYaw = nextYaw
+    animateRotation()
+  }
+
   const reset = () => {
     pitch = 20
     yaw = -8
     targetPitch = pitch
     targetYaw = yaw
-    sceneModel?.setRotation(pitch,yaw)
+    sceneModel?.setRotation(pitch, yaw)
     render()
   }
   reset()
-  element.addEventListener('wheel',event => {
+
+  element.addEventListener('wheel', event => {
     if (!sceneModel || world.contains(element)) return
     event.preventDefault()
     sceneModel.zoomBy(event.deltaY)
-  },{passive:false})
-  element.addEventListener('pointerdown',event => {
+  }, { passive: false })
+
+  element.addEventListener('pointerdown', event => {
     if (world.contains(element) && !handActive()) return
     if (event.button !== 0 || drag || event.target.closest('button')) return
-    if (event.shiftKey && element.closest('.board-unit')) return
-    drag = {id:event.pointerId,x:event.clientX,y:event.clientY}
+    if (event.shiftKey && element.closest('.unit')) return
+    drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
     element.setPointerCapture(event.pointerId)
     element.classList.add('rotating')
   })
-  element.addEventListener('pointermove',event => {
+
+  element.addEventListener('pointermove', event => {
     if (world.contains(element) && !handActive()) return
     if (drag?.id !== event.pointerId) return
-    targetPitch -= (event.clientY-drag.y)*.45
-    targetYaw += (event.clientX-drag.x)*.45
+    targetPitch -= (event.clientY - drag.y) * 0.45
+    targetYaw += (event.clientX - drag.x) * 0.45
     drag.x = event.clientX
     drag.y = event.clientY
     animateRotation()
   })
-  element.addEventListener('lostpointercapture',() => {
+
+  element.addEventListener('lostpointercapture', () => {
     drag = null
     element.classList.remove('rotating')
   })
-  element.addEventListener('keydown',event => {
+
+  element.addEventListener('keydown', event => {
     if (world.contains(element) && !handActive()) return
-    const angles = {ArrowUp:[-15,0],ArrowDown:[15,0],ArrowLeft:[0,-15],ArrowRight:[0,15]}
+    const angles = { ArrowUp: [-15, 0], ArrowDown: [15, 0], ArrowLeft: [0, -15], ArrowRight: [0, 15] }
     const offset = angles[event.key]
     if (!offset) return
     event.preventDefault()
@@ -1305,13 +2214,18 @@ function createModel(item) {
     targetYaw += offset[1]
     animateRotation()
   })
+
   return {
     element,
     reset,
+    setView,
     dispose: () => sceneModel?.dispose(),
     hitsBoard: event => sceneModel?.hitsBoard(event),
     projectPoint: point => sceneModel?.projectPoint(point),
     setOnUpdate: callback => sceneModel?.setOnUpdate(callback),
+    setSimState: state => sceneModel?.setSimState?.(state),
+    setUsbConnected: connected => sceneModel?.setUsbConnected?.(connected),
+    setOledLines: lines => sceneModel?.setOledLines?.(lines),
   }
 }
 

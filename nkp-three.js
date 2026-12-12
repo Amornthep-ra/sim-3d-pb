@@ -222,12 +222,51 @@ function addDisplay(group) {
     clearcoat: 0.9,
     clearcoatRoughness: 0.1,
   }), 1.3)
-  box(group, 147, 19, 54, 1.2, 0.1, 9.62, '#53688b', { radius: 0.1 })
+  const oledCanvas = document.createElement('canvas')
+  oledCanvas.width = 256
+  oledCanvas.height = 128
+  const oledCtx = oledCanvas.getContext('2d')
+  const oledTexture = new THREE.CanvasTexture(oledCanvas)
+  oledTexture.colorSpace = THREE.SRGBColorSpace
+  const oledScreen = new THREE.Mesh(
+    new THREE.PlaneGeometry(58, 33),
+    new THREE.MeshBasicMaterial({ map: oledTexture, transparent: true, depthWrite: false }),
+  )
+  oledScreen.position.copy(point(174.5, 35, 9.92))
+  group.add(oledScreen)
+
+  function drawOled(lines = [], powered = true) {
+    oledCtx.clearRect(0, 0, 256, 128)
+    if (!powered) {
+      oledTexture.needsUpdate = true
+      return
+    }
+    oledCtx.fillStyle = '#071525'
+    oledCtx.fillRect(0, 0, 256, 128)
+    oledCtx.fillStyle = '#57dfbd'
+    oledCtx.font = 'bold 18px monospace'
+    oledCtx.fillText('NKP_ONE OLED', 10, 22)
+    oledCtx.strokeStyle = '#1f536e'
+    oledCtx.lineWidth = 2
+    oledCtx.beginPath()
+    oledCtx.moveTo(8, 30)
+    oledCtx.lineTo(248, 30)
+    oledCtx.stroke()
+    oledCtx.fillStyle = '#e0f7ff'
+    oledCtx.font = 'bold 16px monospace'
+    const display = lines.length ? lines.slice(-3) : ['USB-C: READY', 'JST A0-A8 OK', 'Press Run']
+    display.forEach((txt, idx) => {
+      oledCtx.fillText(String(txt).slice(0, 22), 10, 56 + idx * 26)
+    })
+    oledTexture.needsUpdate = true
+  }
+  drawOled([], false)
 
   roundedBox(group, 151, 58, 25, 12, 1.5, 6.8, standard('#997141', 0.38, 0.44), 0.6)
   for (let i = 0; i < 10; i++) {
     box(group, 153 + i * 2.2, 60, 0.8, 8, 0.25, 8.35, '#d2ad60', { radius: 0.1 })
   }
+  return drawOled
 }
 
 function addMotorDriver(group) {
@@ -298,6 +337,49 @@ function addPowerSwitch(group) {
   roundedBox(group, 234, 135, 5, 10, 1.4, 10.2, standard('#30383a', 0.37), 0.6)
 }
 
+function addUsbCable(group) {
+  const usb = new THREE.Group()
+  const bootMat = standard('#1a1e24', 0.38, 0.08)
+  const steelMat = standard('#cfd6dd', 0.22, 0.86)
+  const cordMat = standard('#16191f', 0.36, 0.06)
+
+  // Silver USB-C plug collar seated into ESP32 USB receptacle at (92, 172, 10.2)
+  roundedBox(usb, 85.5, 169, 13, 8, 4.4, 8.0, steelMat, 1.2)
+  // Black molded USB-C plug housing
+  roundedBox(usb, 84.5, 176, 15, 17, 7.6, 6.4, bootMat, 1.8)
+  // Strain relief ribs
+  for (let i = 0; i < 3; i++) {
+    roundedBox(usb, 87.5 + i * 0.4, 193 + i * 3.2, 9 - i * 0.8, 2.2, 5.8 - i * 0.4, 7.3 + i * 0.2, bootMat, 0.7)
+  }
+  // Smooth black USB cable exiting downward out of NKP_ONE
+  const curve = new THREE.CatmullRomCurve3([
+    point(92, 202, 10.2),
+    point(92, 220, 8.5),
+    point(95, 240, 5.5),
+    point(104, 260, 3.0),
+  ])
+  const cord = new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 2.4, 12, false), cordMat)
+  cord.castShadow = true
+  usb.add(cord)
+
+  // Subtle cyan LED indicator ring on USB-C plug showing active data/power link
+  const linkLed = new THREE.Mesh(
+    new THREE.BoxGeometry(5.5, 1.4, 0.6),
+    new THREE.MeshStandardMaterial({
+      color: '#57dfbd',
+      emissive: new THREE.Color('#57dfbd'),
+      emissiveIntensity: 1.8,
+      roughness: 0.2,
+    }),
+  )
+  linkLed.position.copy(point(92, 184, 14.1))
+  usb.add(linkLed)
+
+  usb.visible = false
+  group.add(usb)
+  return usb
+}
+
 function buildBoard(group) {
   roundedBox(group, 0, 0, BOARD_WIDTH, BOARD_HEIGHT, 4, -2, standard('#087b4c', 0.48), 4)
   addCarrierDetails(group)
@@ -305,7 +387,7 @@ function buildBoard(group) {
   addSockets(group)
   addPotentiometer(group)
   addEsp32Module(group)
-  addDisplay(group)
+  const drawOled = addDisplay(group)
   addMotorDriver(group)
   addServoHeaders(group)
   addButton(group)
@@ -314,7 +396,16 @@ function buildBoard(group) {
   addPowerSwitch(group)
 
   cylinder(group, 27, 164, 3.5, 2.8, 2.2, '#8e2228', { roughness: 0.3 })
-  cylinder(group, 27, 164, 2.6, 1.6, 4.8, '#e34a4e', { roughness: 0.22 })
+  const pwrLedMat = new THREE.MeshStandardMaterial({
+    color: '#e34a4e',
+    roughness: 0.22,
+    emissive: new THREE.Color('#000000'),
+    emissiveIntensity: 0,
+  })
+  cylinder(group, 27, 164, 2.6, 1.6, 4.8, '#e34a4e', { material: pwrLedMat })
+
+  const usbCable = addUsbCable(group)
+  return { usbCable, pwrLedMat, drawOled }
 }
 
 export function createNkp3d(element, overlay) {
@@ -352,7 +443,8 @@ export function createNkp3d(element, overlay) {
 
   const board = new THREE.Group()
   scene.add(board)
-  buildBoard(board)
+  const { usbCable, pwrLedMat, drawOled } = buildBoard(board)
+  usbCable.visible = false
   board.updateMatrixWorld(true)
   const cameraTarget = board.getWorldPosition(new THREE.Vector3())
   const bounds = new THREE.Box3().setFromObject(board)
@@ -366,6 +458,8 @@ export function createNkp3d(element, overlay) {
   let zoomFactor = 1
   let onUpdate = () => {}
   let disposed = false
+  let usbConnected = false
+  let oledLines = []
 
   function fitCamera() {
     const halfFovY = THREE.MathUtils.degToRad(camera.fov / 2)
@@ -375,7 +469,7 @@ export function createNkp3d(element, overlay) {
       (fitRadius * margin) / Math.sin(limitingHalfFov),
       1,
     )
-    baseDistance = distanceForMargin(1.15)
+    baseDistance = distanceForMargin(1.18)
     const minDistance = distanceForMargin(1.04)
     minimumZoomFactor = minDistance / baseDistance
     zoomFactor = Math.max(zoomFactor, minimumZoomFactor)
@@ -439,6 +533,19 @@ export function createNkp3d(element, overlay) {
     },
     setOnUpdate(callback) {
       onUpdate = callback
+      render()
+    },
+    setUsbConnected(connected) {
+      usbConnected = Boolean(connected)
+      usbCable.visible = usbConnected
+      pwrLedMat.emissive.set(usbConnected ? '#ff3b3f' : '#000000')
+      pwrLedMat.emissiveIntensity = usbConnected ? 2.4 : 0
+      drawOled(oledLines, usbConnected)
+      render()
+    },
+    setOledLines(lines) {
+      oledLines = lines
+      drawOled(oledLines, usbConnected)
       render()
     },
     dispose() {
