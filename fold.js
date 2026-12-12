@@ -1,4 +1,4 @@
-export function initFold(drawWires) {
+export function initFold(drawWires, initialExpanded = true, onChange = () => {}) {
   const layout = document.querySelector('.lab-columns')
   const editor = layout.querySelector('.editor')
   const editorContent = editor.querySelector('.editor-content')
@@ -39,10 +39,11 @@ export function initFold(drawWires) {
     }
   }
 
-  showEditor(true)
+  showEditor(initialExpanded)
   toggle.addEventListener('click', () => {
     const visible = layout.classList.contains('editor-folded')
     showEditor(visible)
+    onChange(visible)
     if (visible && window.matchMedia('(max-width: 700px)').matches) {
       editor.scrollIntoView({block: 'nearest'})
     }

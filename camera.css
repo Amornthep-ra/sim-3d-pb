@@ -1,7 +1,17 @@
+.viewport {
+  overflow: hidden;
+}
+
 .viewport .world-wrap {
   position: relative;
+  flex: 1 1 clamp(520px, 80vh, 620px);
+  width: 100%;
+  height: 100%;
   overflow: hidden;
   min-width: 0;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 #world {
   transform-origin: 0 0;
@@ -22,9 +32,9 @@
 }
 .camera-tools {
   position: absolute;
-  z-index: 3;
-  top: 6px;
-  right: 10px;
+  z-index: 5;
+  top: 10px;
+  right: 12px;
   display: grid;
   padding: 3px;
   gap: 3px;
