@@ -1,0 +1,29 @@
+.lab-columns.editor-folded {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#toggle-editor {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+#toggle-editor[aria-expanded="false"] svg {
+  transform: scaleX(-1);
+}
+
+@media (max-width: 700px) {
+  .lab-top {
+    flex-wrap: wrap;
+  }
+
+  #toggle-editor svg {
+    transform: rotate(90deg);
+  }
+
+  #toggle-editor[aria-expanded="false"] svg {
+    transform: rotate(-90deg);
+  }
+}

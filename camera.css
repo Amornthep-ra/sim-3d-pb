@@ -1,0 +1,69 @@
+.viewport .world-wrap {
+  position: relative;
+  overflow: hidden;
+  min-width: 0;
+}
+#world {
+  transform-origin: 0 0;
+  transition: none;
+}
+.world-wrap.hand-mode {
+  touch-action: none;
+  cursor: grab;
+}
+.world-wrap.panning {
+  cursor: grabbing;
+}
+.world-wrap:not(.hand-mode) :is(.unit, .unit-caption, .model-control) {
+  cursor: pointer;
+}
+.hand-mode #world .pin, .hand-mode #wires path[data-index] {
+  pointer-events: none;
+}
+.camera-tools {
+  position: absolute;
+  z-index: 3;
+  top: 6px;
+  right: 10px;
+  display: grid;
+  padding: 3px;
+  gap: 3px;
+  border: 1px solid #33445d;
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 4px 14px #0003;
+}
+.camera-tools button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 38px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 0;
+  color: var(--text);
+  background: transparent;
+  font: 12px var(--mono);
+}
+.camera-tools button:hover:enabled {
+  background: #223248;
+}
+.camera-tools button[aria-pressed=true] {
+  color: var(--sky);
+  background: #163033;
+  border-color: var(--sky);
+}
+.camera-tools svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (max-width: 520px) {
+  .camera-tools { grid-auto-flow: column; align-items: center; }
+  .camera-tools button { height: 40px; }
+}

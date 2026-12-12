@@ -393,9 +393,8 @@ export function createNkp3d(element, overlay) {
 
   function resize() {
     if (disposed) return
-    const bounds = element.getBoundingClientRect()
-    width = Math.floor(bounds.width)
-    height = Math.floor(bounds.height)
+    width = element.clientWidth
+    height = element.clientHeight
     if (width === 0 || height === 0) return
 
     renderer.setSize(width, height, false)
@@ -408,6 +407,15 @@ export function createNkp3d(element, overlay) {
   observer.observe(element)
 
   return {
+    hitsBoard(event) {
+      const rect = element.getBoundingClientRect()
+      const ray = new THREE.Raycaster()
+      ray.setFromCamera({
+        x: 2 * (event.clientX - rect.left) / rect.width - 1,
+        y: 1 - 2 * (event.clientY - rect.top) / rect.height,
+      }, camera)
+      return ray.intersectObject(board, true).length > 0
+    },
     setRotation(pitch, yaw) {
       board.rotation.x = THREE.MathUtils.degToRad(pitch)
       board.rotation.y = THREE.MathUtils.degToRad(yaw)

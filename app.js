@@ -1,3 +1,5 @@
+import {initCamera, cameraScale, selectMode, handActive} from './camera.js'
+import {initFold} from './fold.js'
 import { nkpBoard, nkpSockets } from './nkp-board.js'
 import { drawNkp } from './nkp-model.js'
 import { createNkp3d } from './nkp-three.js'
@@ -111,6 +113,8 @@ $('view-toggle').onclick = event => {
   drawWires()
 }
 $('wire-toggle').onclick = () => {
+  selectMode()
+  $('part-buttons').parentElement.open = false
   if ($('wire-toggle').getAttribute('aria-pressed') === 'true') {
     cancelPin()
   } else {
@@ -123,6 +127,8 @@ for (const [type,part] of Object.entries(components)) {
   button.className = 'outline'
   button.textContent = '+ ' + part.label
   button.onclick = () => {
+    selectMode()
+    cancelPin()
     const unit = addUnit(type)
     renderSignals()
     $('part-buttons').parentElement.open = false
@@ -170,8 +176,12 @@ function addUnit(type) {
   unit.model = model
   unit.visual = model.element
   element.append(unit.visual)
-  unit.visual.addEventListener('pointerdown',() => selectUnit(unit))
-  unit.visual.addEventListener('focus',() => selectUnit(unit))
+  element.addEventListener('pointerdown', event => {
+    if (!handActive() && !event.target.closest('button')) selectUnit(unit)
+  })
+  unit.visual.addEventListener('focus',() => {
+    if (!handActive()) selectUnit(unit)
+  })
   const caption = document.createElement('div')
   caption.className = 'unit-caption'
   caption.textContent = isBoard ? board.title : components[type].label
@@ -218,17 +228,45 @@ function addUnit(type) {
 function enableDrag(unit) {
   const element = unit.element
   element.onpointerdown = e => {
-    if (e.button !== 0 || e.target.closest('button')) return
+    if (!handActive() || e.button !== 0 || e.target.closest('button')) return
     if (e.target.closest('.model-control') && !(unit.type === 'board' && e.shiftKey)) return
-    selectUnit(unit)
-    element.setPointerCapture(e.pointerId)
+    e.preventDefault()
+    const trash = $('remove')
+    const isBoard = unit.type === 'board'
     const start = {x:e.clientX,y:e.clientY,left:element.offsetLeft,top:element.offsetTop}
-    element.onpointermove = move => {
-      element.style.left = Math.max(0,Math.min(world.clientWidth-element.offsetWidth,start.left+move.clientX-start.x)) + 'px'
-      element.style.top = Math.max(0,Math.min(world.clientHeight-element.offsetHeight,start.top+move.clientY-start.y)) + 'px'
+    const overTrash = event => {
+      const bounds = trash.getBoundingClientRect()
+      return !isBoard && event.clientX >= bounds.left && event.clientX <= bounds.right &&
+        event.clientY >= bounds.top && event.clientY <= bounds.bottom
+    }
+    function moveUnit(move) {
+      if (!handActive() || move.pointerId !== e.pointerId) return
+      const scale = cameraScale()
+      const left = start.left + (move.clientX - start.x) / scale
+      const top = start.top + (move.clientY - start.y) / scale
+      const offsetX = isBoard ? element.offsetWidth / 2 : 0
+      const offsetY = isBoard ? element.offsetHeight / 2 : 0
+      element.style.left = Math.max(offsetX,Math.min(world.clientWidth-element.offsetWidth+offsetX,left)) + 'px'
+      element.style.top = Math.max(offsetY,Math.min(world.clientHeight-element.offsetHeight+offsetY,top)) + 'px'
+      trash.classList.toggle('drop-target',overTrash(move))
       drawWires()
     }
-    element.onlostpointercapture = () => { element.onpointermove = null }
+    function finish(event) {
+      if (event.type !== 'blur' && event.pointerId !== e.pointerId) return
+      window.removeEventListener('pointermove', moveUnit)
+      window.removeEventListener('pointerup', finish)
+      window.removeEventListener('pointercancel', finish)
+      window.removeEventListener('blur', finish)
+      trash.classList.remove('drop-target')
+      if (handActive() && event.type === 'pointerup' && overTrash(event)) {
+        selectUnit(unit)
+        trash.click()
+      }
+    }
+    window.addEventListener('pointermove', moveUnit)
+    window.addEventListener('pointerup', finish)
+    window.addEventListener('pointercancel', finish)
+    window.addEventListener('blur', finish)
   }
 }
 function selectUnit(unit) {
@@ -249,6 +287,7 @@ $('remove').onclick = () => {
   if (selectedUnit && selectedUnit.type !== 'board') {
     connections = connections.filter(pair => pair.every(pin => pin.unit !== selectedUnit))
     if (pendingPin?.unit === selectedUnit) cancelPin()
+    selectedUnit.model.dispose()
     selectedUnit.element.remove()
     units = units.filter(unit => unit !== selectedUnit)
   }
@@ -260,7 +299,9 @@ function cancelPin() {
   pendingPin?.element.classList.remove('active')
   pendingPin = null
   $('wire-toggle').setAttribute('aria-pressed','false')
-  $('circuit-tip').textContent = 'ลากบอร์ดเพื่อหมุน · ล้อเมาส์เพื่อซูม · กด Shift ค้างแล้วลากเพื่อย้ายบอร์ด · คลิกพินสองจุดเพื่อต่อสาย'
+  $('circuit-tip').textContent = handActive()
+    ? 'ลากพื้นเพื่อเลื่อน · ล้อเมาส์เพื่อซูม · ลากโมเดลเพื่อหมุน · ลากป้ายชื่อเพื่อย้าย · Shift + ลากเพื่อย้ายบอร์ด'
+    : 'คลิกอุปกรณ์เพื่อเลือก · คลิกพินสองจุดเพื่อต่อสาย'
 }
 function connect(pin) {
   if (!pendingPin) {
@@ -280,7 +321,9 @@ function connect(pin) {
 function pinCenter(pin) {
   const rect = pin.element.getBoundingClientRect()
   const origin = $('wires').getBoundingClientRect()
-  return [rect.left + rect.width/2 - origin.left, rect.top + rect.height/2 - origin.top]
+  const scale = cameraScale()
+  return [(rect.left + rect.width/2 - origin.left) / scale,
+          (rect.top + rect.height/2 - origin.top) / scale]
 }
 function drawWires() {
   const svg = $('wires')
@@ -606,11 +649,12 @@ function createModel(item) {
   }
   reset()
   element.addEventListener('wheel',event => {
-    if (!sceneModel) return
+    if (!sceneModel || world.contains(element)) return
     event.preventDefault()
     sceneModel.zoomBy(event.deltaY)
   },{passive:false})
   element.addEventListener('pointerdown',event => {
+    if (world.contains(element) && !handActive()) return
     if (event.button !== 0 || drag || event.target.closest('button')) return
     if (event.shiftKey && element.closest('.board-unit')) return
     drag = {id:event.pointerId,x:event.clientX,y:event.clientY}
@@ -618,6 +662,7 @@ function createModel(item) {
     element.classList.add('rotating')
   })
   element.addEventListener('pointermove',event => {
+    if (world.contains(element) && !handActive()) return
     if (drag?.id !== event.pointerId) return
     targetPitch -= (event.clientY-drag.y)*.45
     targetYaw += (event.clientX-drag.x)*.45
@@ -630,6 +675,7 @@ function createModel(item) {
     element.classList.remove('rotating')
   })
   element.addEventListener('keydown',event => {
+    if (world.contains(element) && !handActive()) return
     const angles = {ArrowUp:[-15,0],ArrowDown:[15,0],ArrowLeft:[0,-15],ArrowRight:[0,15]}
     const offset = angles[event.key]
     if (!offset) return
@@ -642,7 +688,15 @@ function createModel(item) {
     element,
     reset,
     dispose: () => sceneModel?.dispose(),
+    hitsBoard: event => sceneModel?.hitsBoard(event),
     projectPoint: point => sceneModel?.projectPoint(point),
     setOnUpdate: callback => sceneModel?.setOnUpdate(callback),
   }
 }
+
+initCamera(() => {
+  clearSelection()
+  cancelPin()
+  drawWires()
+}, event => units[0]?.model.hitsBoard(event))
+initFold(drawWires)

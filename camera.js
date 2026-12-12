@@ -1,0 +1,110 @@
+const world = document.getElementById('world')
+const surface = world.closest('.world-wrap')
+const minScale = 0.4
+const maxScale = 4
+let scale = 1
+let panX = 0
+let panY = 0
+let drag = null
+
+export function cameraScale() {
+  return scale
+}
+
+export function handActive() {
+  return surface.classList.contains('hand-mode')
+}
+
+function setHand(active) {
+  if (drag) surface.releasePointerCapture(drag.id)
+  drag = null
+  surface.classList.remove('panning')
+  surface.classList.toggle('hand-mode', active)
+  document.getElementById('tool-hand').setAttribute('aria-pressed', active)
+  document.getElementById('tool-select').setAttribute('aria-pressed', !active)
+}
+
+export function selectMode() {
+  setHand(false)
+}
+
+function updateView() {
+  world.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`
+}
+
+function zoom(factor, point) {
+  const next = Math.min(maxScale, Math.max(minScale, scale * factor))
+  const current = world.getBoundingClientRect()
+  const x = point.clientX
+  const y = point.clientY
+  panX += (x - current.left) * (1 - next / scale)
+  panY += (y - current.top) * (1 - next / scale)
+  scale = next
+  updateView()
+}
+
+export function initCamera(onChange, hitsBoard) {
+  const tools = document.createElement('div')
+  tools.className = 'camera-tools'
+  tools.setAttribute('role', 'group')
+  tools.setAttribute('aria-label', 'เครื่องมือพื้นที่ต่อวงจร')
+  function addButton(id, label, action, path) {
+    const button = document.createElement('button')
+    button.id = id
+    button.type = 'button'
+    button.title = label
+    button.setAttribute('aria-label', label)
+    if (path) {
+      button.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`
+    }
+    button.addEventListener('click', action)
+    tools.append(button)
+  }
+  addButton('tool-select', 'เลือกอุปกรณ์และต่อสาย', () => { selectMode(); onChange() }, 'M4 3l16 10-7 1 4 6-3 2-4-7-5 5z')
+  addButton('tool-hand', 'เลื่อน ย้าย หมุน และซูม', () => { setHand(true); onChange() },
+    'M7 12V5a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-13 4l-4-6c-1-2 1-3 3-2l2 2Z')
+  surface.append(tools)
+  selectMode()
+  updateView()
+
+  surface.addEventListener('wheel', event => {
+    if (!handActive() || !event.deltaY) return
+    event.preventDefault()
+    event.stopPropagation()
+    const delta = event.deltaMode === 0 ? event.deltaY : event.deltaY * 16
+    zoom(Math.exp(-Math.max(-250, Math.min(250, delta)) * 0.002), event)
+  }, {capture:true, passive:false})
+
+  surface.addEventListener('pointerdown', event => {
+    if (!handActive() || tools.contains(event.target)) return
+    const unit = event.target.closest('.unit')
+    if (unit && (!unit.classList.contains('board-unit') || hitsBoard(event))) return
+    event.stopPropagation()
+    if (event.button !== 0 || drag) return
+    event.preventDefault()
+    surface.setPointerCapture(event.pointerId)
+    drag = {id:event.pointerId, x:event.clientX, y:event.clientY}
+    surface.classList.add('panning')
+  }, true)
+  surface.addEventListener('pointermove', event => {
+    if (drag?.id !== event.pointerId) return
+    panX += event.clientX - drag.x
+    panY += event.clientY - drag.y
+    drag.x = event.clientX
+    drag.y = event.clientY
+    updateView()
+  })
+  function finishPan(event) {
+    if (drag?.id !== event.pointerId) return
+    drag = null
+    surface.classList.remove('panning')
+  }
+  surface.addEventListener('pointerup', finishPan)
+  surface.addEventListener('pointercancel', finishPan)
+  surface.addEventListener('lostpointercapture', finishPan)
+  surface.addEventListener('click', event => {
+    if (surface.classList.contains('hand-mode') && !tools.contains(event.target)) {
+      event.stopPropagation()
+    }
+  }, true)
+}
