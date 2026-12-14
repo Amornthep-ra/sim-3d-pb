@@ -156,7 +156,9 @@ function addSockets(group) {
 function addPotentiometer(group) {
   roundedBox(group, 21, 1, 28, 23, 4, 2.2, standard('#a8aca2', 0.38, 0.28), 1.3)
   cylinder(group, 35, 9, 9, 10, 6.1, '#161b1b', { roughness: 0.78 })
-  cylinder(group, 35, 9, 8.7, 1.3, 16.1, '#222827', { roughness: 0.76 })
+  const knob = cylinder(group, 35, 9, 8.7, 1.3, 16.1, '#222827', { roughness: 0.76 })
+  knob.userData.control = 'knob'
+  knob.userData.tooltip = 'Potentiometer'
 
   for (let i = 0; i < 18; i++) {
     const angle = (i / 18) * Math.PI * 2
@@ -166,6 +168,7 @@ function addPotentiometer(group) {
   }
 
   box(group, 31.5, 2.4, 7, 1.1, 0.4, 17.45, '#d3cec0', { radius: 0.1 })
+  return knob
 }
 
 function addEsp32Module(group) {
@@ -198,7 +201,8 @@ function addEsp32Module(group) {
   label(group, '220uF', 79, 115, 14, 3.5, { z: 22.45, color: '#c4c9c4', size: 90 })
   for (const x of [73, 105]) {
     roundedBox(group, x, 138, 7, 8, 2, 7.1, standard('#97a5a0', 0.34, 0.48), 0.6)
-    cylinder(group, x + 3.5, 142, 2.2, 0.65, 9.2, '#20262a', { roughness: 0.82 })
+    const control = cylinder(group, x + 3.5, 142, 2.2, 0.65, 9.2, '#20262a', { roughness: 0.82 })
+    control.userData.control = x === 73 ? 'en' : 'boot'
   }
 
   roundedBox(group, 82, 151, 20, 21, 6, 7.1, standard('#aab7b9', 0.3, 0.64), 1.5)
@@ -266,7 +270,8 @@ function addDisplay(group) {
   for (let i = 0; i < 10; i++) {
     box(group, 153 + i * 2.2, 60, 0.8, 8, 0.25, 8.35, '#d2ad60', { radius: 0.1 })
   }
-  return drawOled
+  oledScreen.userData.control = 'oled'
+  return { drawOled, oledScreen }
 }
 
 function addMotorDriver(group) {
@@ -304,7 +309,9 @@ function addServoHeaders(group) {
 function addButton(group) {
   cylinder(group, 229, 97, 15, 7, 2.3, '#111517', { roughness: 0.76 })
   cylinder(group, 229, 97, 11.5, 13, 8.5, '#d62c31', { roughness: 0.28 })
-  cylinder(group, 229, 97, 9.8, 0.5, 21.3, '#ed4a43', { roughness: 0.22 })
+  const button = cylinder(group, 229, 97, 9.8, 0.5, 21.3, '#ed4a43', { roughness: 0.22 })
+  button.userData.control = 'sw1'
+  return button
 }
 
 function addTerminals(group) {
@@ -334,7 +341,9 @@ function addCapacitors(group) {
 function addPowerSwitch(group) {
   roundedBox(group, 230, 129, 13, 26, 6, 3.5, standard('#858c88', 0.35, 0.4), 1)
   roundedBox(group, 233, 133, 7, 17, 2, 8.8, standard('#171d20', 0.46), 0.8)
-  roundedBox(group, 234, 135, 5, 10, 1.4, 10.2, standard('#30383a', 0.37), 0.6)
+  const lever = roundedBox(group, 234, 135, 5, 10, 1.4, 10.2, standard('#30383a', 0.37), 0.6)
+  lever.userData.control = 'power'
+  return lever
 }
 
 function addUsbCable(group) {
@@ -385,15 +394,16 @@ export function buildBoard(group) {
   addCarrierDetails(group)
   addMountingHoles(group)
   addSockets(group)
-  addPotentiometer(group)
+  const knob = addPotentiometer(group)
   addEsp32Module(group)
-  const drawOled = addDisplay(group)
+  const oled = addDisplay(group)
+  const drawOled = oled.drawOled
   addMotorDriver(group)
   addServoHeaders(group)
-  addButton(group)
+  const sw1Button = addButton(group)
   addTerminals(group)
   addCapacitors(group)
-  addPowerSwitch(group)
+  const powerLever = addPowerSwitch(group)
 
   cylinder(group, 27, 164, 3.5, 2.8, 2.2, '#8e2228', { roughness: 0.3 })
   const pwrLedMat = new THREE.MeshStandardMaterial({
@@ -406,20 +416,107 @@ export function buildBoard(group) {
 
   const usbCable = addUsbCable(group)
   let usbConnected = false
+  let powerOn = true
+  let sw1Pressed = false
+  let knobValue = 2048
   let oledLines = []
+  let callbacks = {}
+  const sw1BaseZ = sw1Button.position.z
+  const knobBasePosition = knob.position.clone()
+
+  function updatePower() {
+    const powered = powerOn && usbConnected
+    pwrLedMat.emissive.set(powered ? '#ff3b3f' : '#000000')
+    pwrLedMat.emissiveIntensity = powered ? 2.4 : 0
+    powerLever.position.y = powerOn ? 0 : 3
+    drawOled(oledLines, powered)
+  }
+
+  function setKnobValue(value) {
+    knobValue = Math.max(0, Math.min(4095, Math.round(value)))
+    const angle = (knobValue / 4095) * Math.PI * 2
+    knob.position.x = knobBasePosition.x + Math.cos(angle) * 0.5
+    knob.position.y = knobBasePosition.y + Math.sin(angle) * 0.5
+    callbacks.onKnobChange?.(knobValue)
+  }
+
+  function setSw1Pressed(pressed) {
+    sw1Pressed = Boolean(pressed)
+    sw1Button.scale.z = sw1Pressed ? 0.72 : 1
+    sw1Button.position.z = sw1Pressed ? sw1BaseZ - 1.2 : sw1BaseZ
+    callbacks.onSw1Change?.(sw1Pressed)
+  }
+
+  function pressControl(control, ray) {
+    if (control === 'sw1') {
+      setSw1Pressed(true)
+    } else if (control === 'power') {
+      powerOn = !powerOn
+      updatePower()
+      callbacks.onPowerChange?.(powerOn)
+    } else if (control === 'oled') {
+      callbacks.onOledClick?.()
+    } else if (control === 'en') {
+      callbacks.onReset?.()
+    } else if (control === 'boot') {
+      callbacks.onBoot?.()
+    } else if (control === 'knob') {
+      const hit = ray.intersectObject(knob, true)[0]
+      if (hit) {
+        const local = knob.worldToLocal(hit.point.clone())
+        const angle = Math.atan2(local.y, local.x)
+        const normalized = (angle + Math.PI) / (Math.PI * 2)
+        setKnobValue(normalized * 4095)
+      } else {
+        setKnobValue(knobValue === 4095 ? 0 : knobValue + 512)
+      }
+    }
+  }
+
+  function hitControl(ray) {
+    const hits = ray.intersectObject(group, true)
+    for (const hit of hits) {
+      let object = hit.object
+      while (object) {
+        if (object.userData.control) return { name: object.userData.control, hit }
+        object = object.parent
+      }
+    }
+    return null
+  }
+
   return {
     usbCable,
     point,
+    getPowerState() { return powerOn && usbConnected },
+    getHardwareState() { return { powerOn, usbConnected, sw1Pressed, knobValue } },
+    setBoardCallbacks(next) {
+      callbacks = next ?? {}
+    },
+    hitControl,
+    pressControl,
+    releaseControl(control) {
+      if (control === 'sw1') setSw1Pressed(false)
+    },
+    setSw1Pressed,
+    setKnobValue,
+    setPowerOn(value) {
+      powerOn = Boolean(value)
+      updatePower()
+    },
+    setOledPopupLines(lines) {
+      oledLines = lines
+      drawOled(oledLines, powerOn && usbConnected)
+    },
     setUsbConnected(connected) {
       usbConnected = Boolean(connected)
       usbCable.visible = usbConnected
-      pwrLedMat.emissive.set(usbConnected ? '#ff3b3f' : '#000000')
-      pwrLedMat.emissiveIntensity = usbConnected ? 2.4 : 0
-      drawOled(oledLines, usbConnected)
+      updatePower()
+      callbacks.onUsbChange?.(usbConnected)
     },
     setOledLines(lines) {
       oledLines = lines
-      drawOled(oledLines, usbConnected)
+      drawOled(oledLines, powerOn && usbConnected)
     },
   }
 }
@@ -516,6 +613,53 @@ export function createNkp3d(element, overlay) {
 
   const observer = new ResizeObserver(resize)
   observer.observe(element)
+  let activeControl = null
+
+  function boardRay(event) {
+    const rect = renderer.domElement.getBoundingClientRect()
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera({
+      x: 2 * (event.clientX - rect.left) / rect.width - 1,
+      y: 1 - 2 * (event.clientY - rect.top) / rect.height,
+    }, camera)
+    return ray
+  }
+
+  renderer.domElement.addEventListener('pointermove', event => {
+    if (activeControl?.name === 'knob' && event.buttons) {
+      screen.pressControl('knob', boardRay(event))
+      return
+    }
+    const control = screen.hitControl(boardRay(event))
+    renderer.domElement.style.cursor = control ? 'pointer' : 'default'
+    renderer.domElement.title = control?.name === 'knob'
+      ? `Potentiometer: ${screen.getHardwareState().knobValue}`
+      : control?.name === 'sw1'
+        ? 'SW1 / GPIO15'
+        : control?.name === 'oled'
+          ? 'เปิดหน้าจอ OLED'
+          : control?.name === 'power'
+            ? 'สวิตช์ Power'
+            : control?.name === 'en'
+              ? 'Reset / EN'
+              : control?.name === 'boot'
+                ? 'BOOT'
+                : ''
+  })
+  renderer.domElement.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return
+    const ray = boardRay(event)
+    const control = screen.hitControl(ray)
+    if (!control) return
+    event.preventDefault()
+    event.stopPropagation()
+    activeControl = control
+    screen.pressControl(control.name, ray)
+  })
+  window.addEventListener('pointerup', event => {
+    if (activeControl?.name === 'sw1') screen.releaseControl('sw1')
+    activeControl = null
+  })
 
   return {
     hitsBoard(event) {
@@ -561,6 +705,12 @@ export function createNkp3d(element, overlay) {
     setOledLines(lines) {
       screen.setOledLines(lines)
       render()
+    },
+    setBoardCallbacks(callbacks) {
+      screen.setBoardCallbacks(callbacks)
+    },
+    getHardwareState() {
+      return screen.getHardwareState()
     },
     dispose() {
       disposed = true

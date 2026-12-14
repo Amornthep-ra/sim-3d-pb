@@ -145,6 +145,11 @@ export function buildLabModel(type) {
     setServoAngle: angle => setSimState({ angle }),
     setOledLines: lines => board?.setOledLines(lines),
     setUsbConnected: connected => board?.setUsbConnected(connected),
+    setBoardCallbacks: callbacks => board?.setBoardCallbacks(callbacks),
+    getHardwareState: () => board?.getHardwareState() ?? null,
+    hitControl: ray => board?.hitControl(ray) ?? null,
+    pressControl: (name, ray) => board?.pressControl(name, ray),
+    releaseControl: name => board?.releaseControl(name),
     tick(now) {
       if (type !== 'water_pump' || !state.active) return false
       group.userData.updateSim({ ...state, phase: now * 0.004 })

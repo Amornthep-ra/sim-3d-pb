@@ -97,6 +97,12 @@ $('start').onclick = () => {
   }
 }
 $('guide').onclick = () => $('help').showModal()
+$('oled-close')?.addEventListener('click', () => $('oled-dialog').close())
+$('oled-clear')?.addEventListener('click', () => {
+  oledBuffer = []
+  units[0]?.model.setOledLines?.([])
+  updateOledPopup()
+})
 setTimeout(() => $('welcome').remove(), 1400)
 
 const world = $('world')
@@ -120,6 +126,28 @@ const components = {
 }
 
 const SKETCH_PRESETS = [
+  {
+    name: 'ตัวอย่างโค้ด: ปุ่ม SW1 + Knob บน OLED',
+    code: `int count = 0;
+int lastButton = 0;
+
+void setup() {
+  oled.clear();
+  oled.println("SW1 & KNOB READY");
+}
+
+void loop() {
+  int now = digitalRead(15);
+  if (now == 1 && lastButton == 0) {
+    count = count + 1;
+  }
+  lastButton = now;
+  oled.clear();
+  oled.println("SW1 Press: " + count);
+  oled.println("Knob: " + knobRead());
+  delay(50);
+}`,
+  },
   {
     name: 'ตัวอย่างโค้ด: ไฟกะพริบ (Blink GPIO13)',
     code: `void setup() {
@@ -314,6 +342,41 @@ let ledSafetyWarningShown = false
 let modes = {}
 let outputs = {}
 let oledBuffer = []
+let sw1Pressed = false
+let knobValue = 2048
+let powerOn = true
+
+function updateOledPopup() {
+  const canvas = $('oled-popup-canvas')
+  if (!canvas) return
+  const ctx = canvas.getContext('2d')
+  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  if (!powerOn || !usbConnected) {
+    ctx.fillStyle = '#071525'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+  } else {
+    ctx.fillStyle = '#071525'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.fillStyle = '#57dfbd'
+    ctx.font = 'bold 36px monospace'
+    ctx.fillText('NKP_ONE OLED', 24, 48)
+    ctx.strokeStyle = '#1f536e'
+    ctx.lineWidth = 4
+    ctx.beginPath()
+    ctx.moveTo(20, 62)
+    ctx.lineTo(492, 62)
+    ctx.stroke()
+    ctx.fillStyle = '#e0f7ff'
+    ctx.font = 'bold 34px monospace'
+    const lines = oledBuffer.length ? oledBuffer.slice(-3) : ['USB-C: READY', 'JST A0-A8 OK', 'Press Run']
+    lines.forEach((text, index) => ctx.fillText(String(text).slice(0, 38), 24, 112 + index * 48))
+  }
+  if ($('oled-power-status')) $('oled-power-status').textContent = `Power: ${powerOn ? 'ON' : 'OFF'}`
+  if ($('oled-usb-status')) $('oled-usb-status').textContent = `USB: ${usbConnected ? 'เสียบอยู่' : 'ถอดอยู่'}`
+  if ($('oled-sw1-status')) $('oled-sw1-status').textContent = `SW1: ${sw1Pressed ? 'กด' : 'ปล่อย'}`
+  if ($('oled-knob-status')) $('oled-knob-status').textContent = `Knob: ${knobValue}`
+  if ($('oled-run-status')) $('oled-run-status').textContent = `Run: ${running ? 'กำลังรัน' : 'พร้อม'}`
+}
 let restoringState = false
 let editorExpanded = true
 let saveTimer = null
@@ -597,6 +660,7 @@ function updateUsbUi() {
     log('ถอดสาย USB Type-C แล้ว — หยุดการจำลอง')
   }
   renderSignals()
+  updateOledPopup()
 }
 
 $('usb-toggle').onclick = () => {
@@ -1270,6 +1334,46 @@ function addUnit(type, restoredUnit = null) {
   const model = createModel(isBoard ? board : type, unit)
   unit.model = model
   unit.visual = model.element
+  if (isBoard) {
+    model.setBoardCallbacks({
+      onSw1Change: pressed => {
+        sw1Pressed = pressed
+        updateOledPopup()
+      },
+      onKnobChange: value => {
+        knobValue = value
+        updateOledPopup()
+      },
+      onPowerChange: on => {
+        powerOn = on
+        if (!powerOn && running) stop()
+        updateOledPopup()
+        unit.model.setUsbConnected?.(usbConnected)
+      },
+      onUsbChange: connected => {
+        usbConnected = connected
+        updateUsbUi()
+        updateOledPopup()
+      },
+      onOledClick: () => {
+        updateOledPopup()
+        $('oled-dialog').showModal()
+      },
+      onReset: () => {
+        if (running) {
+          stop()
+          setTimeout(() => start(), 30)
+        } else if (usbConnected) {
+          start()
+        }
+      },
+      onBoot: () => {
+        oledBuffer = ['BOOT: HOLD', ...oledBuffer].slice(-3)
+        unit.model.setOledLines?.(oledBuffer)
+        updateOledPopup()
+      },
+    })
+  }
   element.append(unit.visual)
   element.addEventListener('pointerdown', event => {
     if (!handActive() && !event.target.closest('button, input, select, label')) selectUnit(unit)
@@ -2453,9 +2557,22 @@ function compile(code) {
           }
         }
         consume('sym', ')')
+        if (['SW1', 'buttonRead', 'knobRead'].includes(t.value)) {
+          if (args.length) throw Error(t.value + ' ไม่รับพารามิเตอร์')
+          return { kind: 'hwRead', fn: t.value, pin: '' }
+        }
+        if (t.value === 'analogRead' && args.length === 1) {
+          const rawPin = args[0].kind === 'var' ? args[0].name : args[0].kind === 'lit' ? String(args[0].value) : null
+          if (rawPin === '36' || rawPin === 'GPIO36' || rawPin === '36') {
+            return { kind: 'hwRead', fn: 'knobRead', pin: '36' }
+          }
+        }
         if (['digitalRead', 'analogRead', 'dhtReadTemp', 'dhtReadHumid', 'ds18b20Read'].includes(t.value)) {
           if (args.length !== 1) throw Error(t.value + ' ต้องระบุพิน 1 ค่า')
           const rawPin = args[0].kind === 'var' ? args[0].name : args[0].kind === 'lit' ? String(args[0].value) : null
+          if (t.value === 'digitalRead' && (rawPin === '15' || rawPin === 'GPIO15')) {
+            return { kind: 'hwRead', fn: 'digitalRead', pin: 'GPIO15' }
+          }
           if (!rawPin) throw Error('ระบุชื่อพินไม่ถูกต้องใน ' + t.value)
           return { kind: 'hwRead', fn: t.value, pin: resolvePinName(rawPin, board) }
         }
@@ -2556,6 +2673,35 @@ function compile(code) {
         return { kind: 'print', expr: args[0] ?? { kind: 'lit', value: '' } }
       }
       throw Error('ไม่รองรับ Serial.' + method)
+    }
+    if (t.type === 'id' && (t.value === 'oled' || t.value === 'OLED')) {
+      consume('id', t.value)
+      if (peek()?.type === 'sym' && peek().value === '.') {
+        consume('sym', '.')
+        const method = consume('id').value
+        consume('sym', '(')
+        const args = []
+        if (!(peek()?.type === 'sym' && peek().value === ')')) {
+          args.push(parseExpr())
+          while (peek()?.type === 'sym' && peek().value === ',') {
+            consume('sym', ',')
+            args.push(parseExpr())
+          }
+        }
+        consume('sym', ')')
+        consume('sym', ';')
+        if (method === 'clear') return { kind: 'oledClear' }
+        if (method === 'print' || method === 'println') {
+          return { kind: 'oledPrint', expr: args[0] ?? { kind: 'lit', value: '' } }
+        }
+        throw Error('ไม่รองรับ OLED.' + method)
+      }
+      consume('sym', '(')
+      const args = []
+      if (!(peek()?.type === 'sym' && peek().value === ')')) args.push(parseExpr())
+      consume('sym', ')')
+      consume('sym', ';')
+      return { kind: 'oledPrint', expr: args[0] ?? { kind: 'lit', value: '' } }
     }
     if (t.type === 'id' && peek(1)?.type === 'sym' && peek(1).value === '.') {
       const name = consume('id').value
@@ -2660,6 +2806,13 @@ function log(message) {
   output.scrollTop = output.scrollHeight
   oledBuffer = [...oledBuffer.slice(-2), String(message)]
   units[0]?.model.setOledLines?.(oledBuffer)
+  updateOledPopup()
+}
+
+function oledPrintLine(message) {
+  oledBuffer = [...oledBuffer.slice(-2), String(message)]
+  units[0]?.model.setOledLines?.(oledBuffer)
+  updateOledPopup()
 }
 
 function stop() {
@@ -2671,6 +2824,7 @@ function stop() {
   $('run-state').textContent = 'พร้อมทดลอง'
   $('run').textContent = '▷  Run'
   units[0]?.model.setOledLines?.(['USB-C: READY', 'STOPPED'])
+  updateOledPopup()
   renderSignals()
 }
 
@@ -2703,6 +2857,7 @@ function start() {
   $('run').textContent = '■  Stop'
   $('console').textContent = 'อัปโหลดผ่าน USB-C และเริ่มจำลอง ' + boards[openedBoard].title
   units[0]?.model.setOledLines?.(['RUNNING...'])
+  updateOledPopup()
   const servoAttachments = new Map()
   const servoWarnings = new Set()
   const sensorWarnings = new Set()
@@ -2745,6 +2900,8 @@ function start() {
       }
     }
     if (expr.kind === 'hwRead') {
+      if (expr.fn === 'SW1' || expr.fn === 'buttonRead') return sw1Pressed ? 1 : 0
+      if (expr.fn === 'knobRead') return knobValue
       if (expr.fn === 'analogRead') {
         const analogSensor = findJstSensorOnPin(expr.pin)
         const boardPin = units[0]?.pins[expr.pin]
@@ -2771,7 +2928,10 @@ function start() {
         }
         return readAnalogValue(expr.pin)
       }
-      if (expr.fn === 'digitalRead') return signalNetwork()(units[0].pins[expr.pin]) ?? 0
+      if (expr.fn === 'digitalRead') {
+        if (expr.pin === 'GPIO15') return sw1Pressed ? 1 : 0
+        return signalNetwork()(units[0].pins[expr.pin]) ?? 0
+      }
       if (expr.fn === 'dhtReadTemp' || expr.fn === 'dhtReadHumid') {
         const s = findJstSensorOnPin(expr.pin)
         if (s?.type === 'dht11' && isJstUnitPowered(s)) {
@@ -2860,6 +3020,12 @@ function start() {
         }
       } else if (stmt.kind === 'print') {
         log(String(evalExpr(stmt.expr)))
+      } else if (stmt.kind === 'oledPrint') {
+        oledPrintLine(String(evalExpr(stmt.expr)))
+      } else if (stmt.kind === 'oledClear') {
+        oledBuffer = []
+        units[0]?.model.setOledLines?.([])
+        updateOledPopup()
       } else if (stmt.kind === 'if') {
         const branch = evalExpr(stmt.cond) ? stmt.thenBody : stmt.elseBody
         if (branch.length) stack.push({ stmts: branch, i: 0 })
@@ -3141,6 +3307,8 @@ function createModel(item, unit) {
     setSimState: state => sceneModel?.setSimState?.(state),
     setUsbConnected: connected => sceneModel?.setUsbConnected?.(connected),
     setOledLines: lines => sceneModel?.setOledLines?.(lines),
+    setBoardCallbacks: callbacks => sceneModel?.setBoardCallbacks?.(callbacks),
+    getHardwareState: () => sceneModel?.getHardwareState?.() ?? null,
   }
 }
 
