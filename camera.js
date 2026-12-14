@@ -165,7 +165,7 @@ export function initCamera(onChange, startMove, initialState = null, onCameraCha
     'M7 12V5a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-13 4l-4-6c-1-2 1-3 3-2l2 2Z')
   addButton('tool-reset', 'จัดมุมมองให้อยู่กึ่งกลาง', resetCamera,
     'M12 3v4m0 10v4M3 12h4m10 0h4M6.3 6.3l2.8 2.8m5.8 5.8 2.8 2.8m0-11.4-2.8 2.8m-5.8 5.8-2.8 2.8')
-  surface.append(tools)
+  ;(surface.querySelector('#camera-dock-slot') || surface).append(tools)
   selectMode()
   updateView()
 
@@ -195,11 +195,12 @@ export function initCamera(onChange, startMove, initialState = null, onCameraCha
     onViewChange()
   }, {capture:true, passive:false})
 
+  const inUiChrome = target => tools.contains(target) || Boolean(target?.closest?.('.lab-dock, .context-bar'))
   surface.addEventListener('contextmenu', event => {
-    if (handActive() && !tools.contains(event.target)) event.preventDefault()
+    if (handActive() && !inUiChrome(event.target)) event.preventDefault()
   })
   surface.addEventListener('pointerdown', event => {
-    if (!handActive() || tools.contains(event.target)) return
+    if (!handActive() || inUiChrome(event.target)) return
     if (event.target.closest('.rotate-gizmo') && event.button === 0) return
     if ((event.button !== 0 && event.button !== 2) || drag) return
     event.stopPropagation()
@@ -239,7 +240,7 @@ export function initCamera(onChange, startMove, initialState = null, onCameraCha
   surface.addEventListener('pointercancel', finishPan)
   surface.addEventListener('lostpointercapture', finishPan)
   surface.addEventListener('click', event => {
-    if (surface.classList.contains('hand-mode') && !tools.contains(event.target) && !event.target.closest('.rotate-gizmo')) {
+    if (surface.classList.contains('hand-mode') && !inUiChrome(event.target) && !event.target.closest('.rotate-gizmo')) {
       event.stopPropagation()
     }
   }, true)

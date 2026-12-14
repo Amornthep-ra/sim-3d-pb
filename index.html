@@ -137,70 +137,115 @@
   </div>
 </main>
 <main id="lab" hidden>
-  <div class="lab-top"><button class="outline" id="back">‹ เลือกบอร์ด</button><strong id="lab-board"></strong><div class="spacer"></div><span id="run-state" role="status">พร้อมทดลอง</span><button id="run" class="primary">▷ &nbsp; Run</button></div>
+  <div class="lab-top">
+    <div class="lab-top-left">
+      <button class="outline" id="back" type="button">‹ เลือกบอร์ด</button>
+      <button class="outline" id="toggle-left-drawer" type="button" aria-controls="controls-panel" aria-expanded="true" title="เปิด/พับแผงอุปกรณ์และปรับค่า">◧ อุปกรณ์</button>
+      <strong id="lab-board"></strong>
+    </div>
+    <div class="lab-top-status">
+      <button id="usb-toggle" class="outline status-pill" type="button" aria-pressed="true" title="เสียบหรือถอดสาย USB Type-C เข้ากับพอร์ตบอร์ด NKP_ONE">USB Type-C: เสียบอยู่</button>
+      <details id="diag-menu" class="diag-menu">
+        <summary id="diag-badge" class="outline diag-ok" title="ตรวจสอบสถานะวงจรอัตโนมัติ">✓ วงจรปกติ</summary>
+        <div id="diag-list" class="diag-list"></div>
+      </details>
+      <button id="open-oled-top" class="outline" type="button" title="เปิดหน้าต่างจอ OLED ขนาดใหญ่">OLED</button>
+      <button id="clear-circuit" class="outline" type="button" title="ล้างอุปกรณ์และสายไฟทั้งหมด">ล้างวงจร</button>
+    </div>
+    <div class="lab-top-right">
+      <span id="run-state" role="status">พร้อมทดลอง</span>
+      <button id="run" class="primary" type="button">▷ &nbsp; Run</button>
+    </div>
+  </div>
   <div class="lab-columns">
     <section class="viewport" aria-label="พื้นที่ต่อวงจร">
-      <div class="view-toolbar">
-        <details class="part-menu">
-          <summary class="outline">+ เพิ่มอุปกรณ์</summary>
-          <div id="part-buttons">
-          </div>
-        </details>
-        <button id="jst-toggle" class="outline" aria-pressed="false" title="ต่อสาย JST 2.0 3-pin (แดง/ขาว/ดำ) จากพอร์ต A0–A8 ไปยังเซนเซอร์">สาย JST 2.0</button>
-        <button id="wire-toggle" class="outline" aria-pressed="false">+ สายจัมเปอร์</button>
-        <button id="usb-toggle" class="outline" aria-pressed="true" title="เสียบหรือถอดสาย USB Type-C เข้ากับพอร์ตบอร์ด NKP_ONE">USB Type-C: เสียบอยู่</button>
-        <button id="view-toggle" class="outline" aria-pressed="true">มุมมอง 3D</button>
-        <div class="rotate-toolbar-group" role="group" aria-label="เครื่องมือหมุนและย้อนกลับ">
-          <button id="undo-btn" class="outline" type="button" disabled title="ย้อนกลับ (Ctrl+Z)" aria-label="ย้อนกลับ">↶</button>
-          <button id="redo-btn" class="outline" type="button" disabled title="ทำซ้ำ (Ctrl+Y)" aria-label="ทำซ้ำ">↷</button>
-          <button id="rotate-ccw" class="outline" type="button" disabled title="หมุนซ้าย 90° (Shift+R)" aria-label="หมุนซ้าย 90 องศา">↺</button>
-          <button id="rotate-cw" class="outline" type="button" disabled title="หมุนขวา 90° (R)" aria-label="หมุนขวา 90 องศา">↻</button>
-          <button id="flip-part" class="outline" type="button" disabled title="พลิกด้านหน้า/ด้านหลัง (F)" aria-label="พลิกด้านหน้าหรือด้านหลัง">⇄</button>
-        </div>
-        <div id="wire-palette" class="wire-palette" role="group" aria-label="ปรับแต่งสายไฟที่เลือก" hidden>
-          <div id="wire-swatches" class="wire-swatches"></div>
-          <button id="move-wire-a" class="outline" type="button">ย้ายต้นสาย</button>
-          <button id="move-wire-b" class="outline" type="button">ย้ายปลายสาย</button>
-          <button id="wire-straighten" class="outline" type="button" title="ล้างจุดหักมุมของสายไฟ">เส้นตรง</button>
-        </div>
-        <button id="inspect-part" class="outline" disabled title="ดูโมเดล 3D ด้านหน้า/ด้านหลังของอุปกรณ์ที่เลือก">ดูโมเดล 3D</button>
-        <button id="remove" class="outline" disabled title="ลบที่เลือก (Delete) หรือลากอุปกรณ์มาทิ้ง" aria-label="ลบที่เลือก">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14M10 10v7m4-7v7"/>
-          </svg>
-        </button>
-        <button id="clear-circuit" class="outline" type="button" title="ล้างอุปกรณ์และสายไฟทั้งหมด">
-          ล้างวงจร
-        </button>
-        <details id="diag-menu" class="diag-menu">
-          <summary id="diag-badge" class="outline diag-ok" title="ตรวจสอบสถานะวงจรอัตโนมัติ">✓ วงจรปกติ</summary>
-          <div id="diag-list" class="diag-list"></div>
-        </details>
-      </div>
       <div class="viewport-stage">
-        <aside id="controls-panel" class="controls-panel" aria-label="ปรับค่าอุปกรณ์จำลอง" hidden>
+        <aside id="controls-panel" class="controls-panel smart-drawer" aria-label="อุปกรณ์และปรับค่าจำลอง">
           <div class="controls-inner">
-            <div class="controls-head">
-              <span>ปรับค่าอุปกรณ์</span>
-              <small id="controls-count"></small>
+            <div class="drawer-tabs" role="tablist" aria-label="สลับรายการอุปกรณ์และปรับค่า">
+              <button id="drawer-tab-parts" class="drawer-tab" type="button" role="tab" aria-selected="true" aria-controls="drawer-pane-parts">อุปกรณ์</button>
+              <button id="drawer-tab-controls" class="drawer-tab" type="button" role="tab" aria-selected="false" aria-controls="drawer-pane-controls">ปรับค่า <small id="controls-count" class="drawer-badge"></small></button>
             </div>
-            <div id="controls-list" class="controls-list"></div>
+            <div id="drawer-pane-parts" class="drawer-pane" role="tabpanel" aria-labelledby="drawer-tab-parts">
+              <div id="part-buttons" class="drawer-part-list"></div>
+            </div>
+            <div id="drawer-pane-controls" class="drawer-pane" role="tabpanel" aria-labelledby="drawer-tab-controls" hidden>
+              <div id="controls-empty" class="controls-empty">วางเซนเซอร์หรือปั๊มน้ำจากแท็บ <b>อุปกรณ์</b> เพื่อปรับค่าจำลองที่นี่</div>
+              <div id="controls-list" class="controls-list"></div>
+            </div>
           </div>
         </aside>
-        <button id="toggle-controls" class="outline" type="button" hidden aria-controls="controls-panel" aria-expanded="true" title="พับแผงปรับค่าอุปกรณ์" aria-label="พับแผงปรับค่าอุปกรณ์">
+        <button id="toggle-controls" class="outline" type="button" aria-controls="controls-panel" aria-expanded="true" title="พับแผงอุปกรณ์และปรับค่า" aria-label="พับแผงอุปกรณ์และปรับค่า">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="m15 5-7 7 7 7"/>
           </svg>
         </button>
-        <div class="world-wrap"><div id="world" class="world tilted"><svg id="wires" aria-hidden="true"></svg></div></div>
+        <div class="world-wrap">
+          <div class="context-bar" id="context-bar" hidden>
+            <div class="context-unit-actions" id="context-unit-actions" hidden>
+              <span class="context-label" id="context-unit-name">อุปกรณ์</span>
+              <div class="rotate-toolbar-group" role="group" aria-label="เครื่องมือหมุนอุปกรณ์">
+                <button id="rotate-ccw" class="outline" type="button" disabled title="หมุนซ้าย 90° (Shift+R)" aria-label="หมุนซ้าย 90 องศา">↺</button>
+                <button id="rotate-cw" class="outline" type="button" disabled title="หมุนขวา 90° (R)" aria-label="หมุนขวา 90 องศา">↻</button>
+                <button id="flip-part" class="outline" type="button" disabled title="พลิกด้านหน้า/ด้านหลัง (F)" aria-label="พลิกด้านหน้าหรือด้านหลัง">⇄</button>
+              </div>
+              <button id="inspect-part" class="outline" type="button" disabled title="ดูโมเดล 3D ด้านหน้า/ด้านหลังของอุปกรณ์ที่เลือก">ดูโมเดล 3D</button>
+            </div>
+            <div id="wire-palette" class="wire-palette" role="group" aria-label="ปรับแต่งสายไฟที่เลือก" hidden>
+              <div id="wire-swatches" class="wire-swatches"></div>
+              <button id="move-wire-a" class="outline" type="button">ย้ายต้นสาย</button>
+              <button id="move-wire-b" class="outline" type="button">ย้ายปลายสาย</button>
+              <button id="wire-straighten" class="outline" type="button" title="ล้างจุดหักมุมของสายไฟ">เส้นตรง</button>
+            </div>
+          </div>
+
+          <div id="world" class="world tilted"><svg id="wires" aria-hidden="true"></svg></div>
+
+          <div class="lab-dock" role="toolbar" aria-label="เครื่องมือหลักพื้นที่ 3D">
+            <div id="camera-dock-slot" class="dock-group"></div>
+            <span class="dock-sep" aria-hidden="true"></span>
+            <div class="dock-group">
+              <button id="jst-toggle" class="outline dock-btn" type="button" aria-pressed="false" title="ต่อสาย JST 2.0 3-pin (แดง/ขาว/ดำ) จากพอร์ต A0–A8 ไปยังเซนเซอร์">สาย JST 2.0</button>
+              <button id="wire-toggle" class="outline dock-btn" type="button" aria-pressed="false" title="ต่อสายจัมเปอร์ทีละเส้น">+ สายจัมเปอร์</button>
+            </div>
+            <span class="dock-sep" aria-hidden="true"></span>
+            <div class="dock-group">
+              <button id="view-toggle" class="outline dock-btn" type="button" aria-pressed="true" title="สลับมุมมอง 3D / ด้านบน">มุมมอง 3D</button>
+              <button id="undo-btn" class="outline dock-icon" type="button" disabled title="ย้อนกลับ (Ctrl+Z)" aria-label="ย้อนกลับ">↶</button>
+              <button id="redo-btn" class="outline dock-icon" type="button" disabled title="ทำซ้ำ (Ctrl+Y)" aria-label="ทำซ้ำ">↷</button>
+              <button id="remove" class="outline dock-icon dock-danger" type="button" disabled title="ลบที่เลือก (Delete) หรือลากอุปกรณ์มาทิ้ง" aria-label="ลบที่เลือก">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14M10 10v7m4-7v7"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
-      <div id="circuit-tip" role="status">คลิกพินสองจุดเพื่อต่อสาย · เลือกเครื่องมือมือเพื่อลากอุปกรณ์และเลื่อนฉาก</div>
+      <div id="circuit-tip" role="status">คลิกพินสองจุดเพื่อต่อสาย · ใช้โหมดมือเพื่อหมุนโมเดล 360° หรือเลื่อนฉาก</div>
     </section>
     <section class="editor"><div class="editor-content"><div class="eyebrow">CODE EDITOR</div><div class="editor-head"><h2>เขียนโค้ด</h2><select id="sketch-preset" aria-label="เลือกตัวอย่างโค้ด"></select></div><label for="code">Arduino-style sketch</label><div class="sketch-editor">
       <div id="sketch-lines" aria-hidden="true"></div>
       <pre id="sketch-colors" aria-hidden="true"></pre>
       <textarea id="code" maxlength="20000" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
-    </div><h3>ผลการจำลอง</h3><pre id="console" aria-live="polite">กด Run เพื่อเริ่มจำลอง</pre></div></section>
+    </div>
+    <div class="output-panel">
+      <div class="output-tabs" role="tablist" aria-label="ผลลัพธ์การจำลอง">
+        <button id="out-tab-console" class="output-tab" type="button" role="tab" aria-selected="true" aria-controls="out-pane-console">ผลการจำลอง</button>
+        <button id="out-tab-oled" class="output-tab" type="button" role="tab" aria-selected="false" aria-controls="out-pane-oled">จอ OLED สด</button>
+        <button id="expand-oled-inline" class="outline output-expand-btn" type="button" title="ขยายจอ OLED เต็มหน้าต่าง">ขยาย ⤢</button>
+      </div>
+      <div id="out-pane-console" role="tabpanel" aria-labelledby="out-tab-console">
+        <pre id="console" aria-live="polite">กด Run เพื่อเริ่มจำลอง</pre>
+      </div>
+      <div id="out-pane-oled" role="tabpanel" aria-labelledby="out-tab-oled" hidden>
+        <div class="oled-inline-wrap">
+          <canvas id="oled-mini-canvas" width="512" height="256"></canvas>
+          <div class="oled-inline-meta" id="oled-inline-meta">Power: ON · USB: เสียบอยู่</div>
+        </div>
+      </div>
+    </div>
+    </div></section>
   </div>
 </main>
 <footer><span><b>⌁</b> Circuit By Prince Bot</span><span>3D IoT Circuit Simulator</span></footer>
