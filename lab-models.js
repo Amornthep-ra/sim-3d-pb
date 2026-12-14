@@ -113,17 +113,26 @@ export function buildLabModel(type) {
     : isPrinceBotPart(type) ? buildPartGroup(type) : buildBasicPart(type)
   const board = type === 'board' ? buildBoard(group) : null
   const pins = new Map()
+  const pinMetas = new Map()
   if (board) {
-    for (const { name, port, x, y, z } of nkpSockets()) {
+    for (const { name, port, isJst, x, y, z } of nkpSockets()) {
       const point = board.point(x, y, z)
+      const meta = isJst
+        ? { exitDir: [0, 0, 1], rowAxis: [0, 1, 0], sideEntry: false, pinPitch: 3.6 }
+        : { exitDir: [0, 0, 1], rowAxis: [1, 0, 0], sideEntry: false, pinPitch: 0 }
       pins.set(name, point)
-      if (port) pins.set(port, point)
+      pinMetas.set(name, meta)
+      if (port) {
+        pins.set(port, point)
+        pinMetas.set(port, meta)
+      }
     }
   } else {
     // Cache in pivot coordinates before the scene applies its own transform.
     group.updateMatrixWorld(true)
     for (const [name, anchor] of Object.entries(group.userData.pinAnchors)) {
       pins.set(name, anchor.getWorldPosition(new THREE.Vector3()))
+      if (anchor.userData.socketMeta) pinMetas.set(name, anchor.userData.socketMeta)
     }
   }
 
@@ -136,10 +145,17 @@ export function buildLabModel(type) {
     group,
     pinPoint(pin) {
       if (board && Number.isFinite(pin.x) && Number.isFinite(pin.y)) {
-        return board.point(pin.x, pin.y, pin.z ?? 8)
+        return board.point(pin.x, pin.y, pin.z ?? 7.4)
       }
       const name = typeof pin === 'string' ? pin : pin.name
       return pins.get(name)?.clone() ?? new THREE.Vector3()
+    },
+    pinMeta(pin) {
+      if (board && pin?.isJst) {
+        return { exitDir: [0, 0, 1], rowAxis: [0, 1, 0], sideEntry: false, pinPitch: 3.6 }
+      }
+      const name = typeof pin === 'string' ? pin : (pin?.port || pin?.name)
+      return pinMetas.get(name) ?? pinMetas.get(pin?.name) ?? { exitDir: [0, 0, 1], rowAxis: [1, 0, 0], sideEntry: false, pinPitch: 2.0 }
     },
     setSimState,
     setServoAngle: angle => setSimState({ angle }),
