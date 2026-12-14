@@ -25,16 +25,6 @@ export function createLabScene(world) {
   backLight.position.set(120, -140, -420)
   scene.add(key, fill, backLight, new THREE.HemisphereLight(0xf5f9ff, 0x263f57, 1.85))
   const wires = createLabWires(scene)
-  // A shared soft contact shadow keeps small parts distinct from the grid.
-  const mask = document.createElement('canvas')
-  mask.width = mask.height = 128
-  const ctx = mask.getContext('2d')
-  ctx.filter = 'blur(7px)'
-  ctx.fillRect(14,14,100,100)
-  const shadowMaterial = new THREE.MeshBasicMaterial({
-    map: new THREE.CanvasTexture(mask), transparent:true, opacity:0.42, depthWrite:false,
-  })
-  const shadowPlane = new THREE.PlaneGeometry(1,1)
   const models = new Map()
   const center = new THREE.Vector3(world.clientWidth / 2, -world.clientHeight / 2, 0)
   const dots = []
@@ -95,8 +85,7 @@ export function createLabScene(world) {
     element.append(overlay)
     const model = buildLabModel(unit.type)
     const { group } = model
-    const shadow = new THREE.Mesh(shadowPlane, shadowMaterial)
-    scene.add(group, shadow)
+    scene.add(group)
     const board = unit.type === 'board'
     // Keep the same scale for the PrinceBot module family, limited by the card bounds.
     const moduleScale = 2.85
@@ -112,10 +101,6 @@ export function createLabScene(world) {
       const fit = Math.min(width / size.x, height / size.y) * (board ? .88 : .93)
       group.scale.setScalar(el.classList.contains('webgl-part-unit') ? Math.min(moduleScale, fit) : fit)
       group.updateMatrixWorld(true)
-      const box = new THREE.Box3().setFromObject(group)
-      shadow.position.set(x + 3, -y - 5, Math.min(-14, box.min.z - 6))
-      shadow.rotation.z = group.rotation.z
-      shadow.scale.set(size.x * group.scale.x * 1.25, size.y * group.scale.y * 1.25, 1)
       origin = project(group.position)
       el.style.translate = (origin.x - x) + 'px ' + (origin.y - y) + 'px'
       update?.()
@@ -154,7 +139,7 @@ export function createLabScene(world) {
       setOledLines(lines) { model.setOledLines(lines); invalidate() },
       dispose() {
         models.delete(unit)
-        scene.remove(group, shadow)
+        scene.remove(group)
         model.dispose()
         invalidate()
       },
