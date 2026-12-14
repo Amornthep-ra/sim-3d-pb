@@ -838,6 +838,20 @@ $('view-toggle').onclick = () => {
   updateViewToggle()
 }
 
+let labelsVisible = true
+function setLabelsVisible(visible) {
+  labelsVisible = visible
+  world.classList.toggle('hide-labels', !visible)
+  const btn = $('labels-toggle')
+  if (btn) {
+    btn.setAttribute('aria-pressed', String(visible))
+    btn.textContent = visible ? 'ป้ายชื่อ: เปิด' : 'ป้ายชื่อ: ปิด'
+  }
+}
+$('labels-toggle')?.addEventListener('click', () => {
+  setLabelsVisible(!labelsVisible)
+})
+
 $('wire-toggle').onclick = () => {
   selectMode()
   if ($('wire-toggle').getAttribute('aria-pressed') === 'true') {

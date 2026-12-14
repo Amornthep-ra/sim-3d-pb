@@ -1002,6 +1002,8 @@
 }
 .hand-mode #world .pin { pointer-events:none; }
 #world .unit:is(.dragging,.rotating) .model-control { cursor:grabbing; }
+#world.hide-labels .unit-caption,
+#world.hide-labels .servo-angle-readout { display:none; }
 
 /* =========================================================
    UX Concept #6: Hybrid Smart Workspace
