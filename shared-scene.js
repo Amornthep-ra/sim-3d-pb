@@ -21,9 +21,9 @@ export function createLabScene(world) {
   key.position.set(-220, 320, 420)
   const fill = new THREE.DirectionalLight(0x9cc8ff, 1.25)
   fill.position.set(280, -180, 240)
-  const backLight = new THREE.DirectionalLight(0xdceeff, 1.55)
-  backLight.position.set(60, 140, -380)
-  scene.add(key, fill, backLight, new THREE.HemisphereLight(0xf2f7ff, 0x1a3044, 1.75))
+  const backLight = new THREE.DirectionalLight(0xf2f7ff, 2.15)
+  backLight.position.set(120, -140, -420)
+  scene.add(key, fill, backLight, new THREE.HemisphereLight(0xf5f9ff, 0x263f57, 1.85))
   const wires = createLabWires(scene)
   // A shared soft contact shadow keeps small parts distinct from the grid.
   const mask = document.createElement('canvas')
@@ -59,7 +59,8 @@ export function createLabScene(world) {
   function unproject(x, y, z = 12) {
     const p = new THREE.Vector3(x - center.x, -y - center.y, 0).applyMatrix4(camera.matrixWorld)
     const direction = camera.getWorldDirection(new THREE.Vector3())
-    p.addScaledVector(direction, (z - p.z) / direction.z)
+    const dz = Math.abs(direction.z) < 0.08 ? (direction.z < 0 ? -0.08 : 0.08) : direction.z
+    p.addScaledVector(direction, (z - p.z) / dz)
     return { x:p.x, y:-p.y }
   }
   function pinPosition(pin) {
@@ -168,7 +169,7 @@ export function createLabScene(world) {
       canvas.dataset.ready = 'true'
     }
     const { pitch, yaw } = getOrbit()
-    camera.rotation.set(pitch, 0, yaw, 'ZXY')
+    camera.rotation.set(pitch, yaw, 0, 'YXZ')
     camera.position.set(0,0,3600).applyQuaternion(camera.quaternion).add(center)
     camera.left = (view.left - origin.left) / scale - center.x
     camera.top = (origin.top - view.top) / scale - center.y

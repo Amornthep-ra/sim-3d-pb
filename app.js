@@ -1599,10 +1599,10 @@ function cancelPin() {
   setJstMode(false)
   $('wire-toggle').setAttribute('aria-pressed', 'false')
   $('circuit-tip').textContent = orbitActive()
-    ? 'โหมดหมุน 3D: ลากเมาส์เพื่อหมุนฉาก 3D รอบทิศ · ล้อเมาส์เพื่อซูม'
+    ? 'โหมดหมุน 3D 360°: ลากเมาส์เพื่อหมุนรอบทิศ 360° (ดูหน้า-ข้าง-หลังได้หมด) · ล้อเมาส์เพื่อซูม'
     : handActive()
-      ? 'โหมดมือ: ลากอุปกรณ์เพื่อย้าย · ลากพื้นเพื่อเลื่อน · คลิกขวาลากหรือ Alt+ลากเพื่อหมุน 3D · ล้อเมาส์เพื่อซูม'
-      : 'คลิกขวาลากหรือกดปุ่มหมุน 3D ด้านขวาเพื่อหมุนฉาก · ลากอุปกรณ์เพื่อย้าย · คลิกพินเพื่อต่อสาย · Delete เพื่อลบ'
+      ? 'โหมดมือ: ลากอุปกรณ์เพื่อย้าย · ลากพื้นเพื่อเลื่อน · คลิกขวาลากเพื่อหมุน 3D 360° · ล้อเมาส์เพื่อซูม'
+      : 'ลากพื้นว่างหรือตัวบอร์ดเพื่อหมุน 3D 360° · ลากอุปกรณ์เพื่อย้าย · คลิกพินเพื่อต่อสาย · Delete เพื่อลบ'
   drawWires()
 }
 
@@ -3114,7 +3114,12 @@ initCamera(() => {
   clearSelection()
   cancelPin()
   drawWires()
-}, startMove, savedState?.camera, () => { updateViewToggle(); drawWires(); scheduleSave() })
+}, startMove, savedState?.camera, () => { updateViewToggle(); drawWires(); scheduleSave() }, event => {
+  if (pendingPin) return false
+  if (event.target.closest('.pin, button, input, select, label, .camera-tools, .rotate-gizmo, .wire-waypoint, .wire-mid-handle, [data-index], .unit-caption, .servo-angle-readout')) return false
+  const hit = labScene?.pick(event)
+  return !hit || hit.type === 'board'
+})
 initFold(drawWires, editorExpanded, expanded => {
   editorExpanded = expanded
   scheduleSave()
