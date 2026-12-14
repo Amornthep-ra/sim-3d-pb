@@ -965,7 +965,7 @@
   box-shadow:0 0 0 3px #38bdf888, 0 0 14px #38bdf8;
   z-index:30;
 }
-/* Connected ports: hide center pin icon and show a green glow ring around the port */
+/* Connected ports: hide pin icon cleanly so the seated 3D plug shows unobstructed */
 #world .pin.connected,
 #world .part-pin.connected,
 #world .part-pin.jst-socket.connected,
@@ -975,8 +975,8 @@
   background: transparent;
   color: transparent;
   font-size: 0;
-  border: 2px solid #22c55e;
-  box-shadow: 0 0 0 1px #052e1688, 0 0 10px #22c55ecc, inset 0 0 6px #22c55e44;
+  border-color: transparent;
+  box-shadow: none;
 }
 #world .part-pin.jst-socket.connected {
   width: 24px;
@@ -995,9 +995,9 @@
   border-radius: 50%;
 }
 #world .pin.connected:is(:hover, :focus-visible, .active) {
-  background: #22c55e33;
-  border-color: #86efac;
-  box-shadow: 0 0 0 2px #22c55e88, 0 0 14px #4ade80ee;
+  background: #38bdf822;
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px #38bdf866, 0 0 10px #38bdf8aa;
   z-index: 30;
 }
 .hand-mode #world .pin { pointer-events:none; }
