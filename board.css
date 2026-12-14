@@ -676,6 +676,23 @@
   border-color: var(--sky);
   color: #ffffff;
 }
+.rotate-gizmo .rotate-3d-handle {
+  min-width: 28px;
+  padding: 0 6px;
+  font: 800 10px/1 var(--mono);
+  color: #fde68a;
+  background: #2b2110;
+  border: 1px solid #92661c;
+  cursor: move;
+  user-select: none;
+  touch-action: none;
+}
+.rotate-gizmo .rotate-3d-handle:hover,
+.rotate-gizmo .rotate-3d-handle.dragging {
+  background: #423011;
+  border-color: #fbbf24;
+  color: #ffffff;
+}
 
 /* Wire color palette & interactive waypoint handles */
 .wire-palette {
@@ -850,12 +867,14 @@
 #world .basic-unit .model-control { height:100px; }
 #world .basic-unit .part-pin { width:11px; height:11px; }
 #world .basic-unit .unit-caption { margin-top:6px; }
-.world-wrap:not(.hand-mode) #world .unit :is(.model-control,.unit-caption) { cursor:default; }
+.world-wrap:not(.hand-mode):not(.orbit-mode) #world .unit:not(.board-unit) :is(.model-control,.unit-caption) { cursor:grab; }
+.world-wrap:not(.hand-mode):not(.orbit-mode) #world .board-unit .model-control { cursor:default; }
 .wire-palette { flex-wrap:wrap; max-width:100%; }
 #world .pin:is(:hover,:focus-visible,.active) {
   background:#38bdf8;
   box-shadow:0 0 0 3px #38bdf888, 0 0 14px #38bdf8;
   z-index:30;
 }
-.hand-mode #world .pin { pointer-events:none; }
-.hand-mode #world .unit.dragging .model-control { cursor:grabbing; }
+.hand-mode #world .pin,
+.orbit-mode #world .pin { pointer-events:none; }
+#world .unit.dragging .model-control { cursor:grabbing; }

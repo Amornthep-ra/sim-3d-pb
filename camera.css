@@ -17,17 +17,20 @@
   transform-origin: 0 0;
   transition: none;
 }
-.world-wrap.hand-mode {
+.world-wrap.hand-mode,
+.world-wrap.orbit-mode {
   touch-action: none;
   cursor: grab;
 }
-.world-wrap.panning {
+.world-wrap.panning,
+.world-wrap.orbiting {
   cursor: grabbing;
 }
-.world-wrap:not(.hand-mode) :is(.unit, .unit-caption, .model-control) {
+.world-wrap:not(.hand-mode):not(.orbit-mode) :is(.unit, .unit-caption, .model-control) {
   cursor: pointer;
 }
-.hand-mode #world .pin, .hand-mode #wires path[data-index] {
+.hand-mode #world .pin, .hand-mode #wires path[data-index],
+.orbit-mode #world .pin, .orbit-mode #wires path[data-index] {
   pointer-events: none;
 }
 .camera-tools {

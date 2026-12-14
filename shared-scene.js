@@ -6,17 +6,24 @@ import { getOrbit, cameraScale } from './camera.js'
 // Circuit coordinates use CSS pixels with Y down. The common work plane is Z=0.
 export function createLabScene(world) {
   const surface = world.parentElement
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' })
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+  renderer.outputColorSpace = THREE.SRGBColorSpace
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.14
   const canvas = renderer.domElement
   canvas.className = 'lab-canvas'
   canvas.setAttribute('aria-hidden', 'true')
   surface.prepend(canvas)
   const scene = new THREE.Scene()
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 8000)
-  const key = new THREE.DirectionalLight(0xfff7e8, 2)
-  key.position.set(-2, 4, 6)
-  scene.add(key, new THREE.HemisphereLight(0xffffff, 0xbad6ff, 1.7))
+  const key = new THREE.DirectionalLight(0xfff3de, 2.7)
+  key.position.set(-220, 320, 420)
+  const fill = new THREE.DirectionalLight(0x9cc8ff, 1.25)
+  fill.position.set(280, -180, 240)
+  const backLight = new THREE.DirectionalLight(0xdceeff, 1.55)
+  backLight.position.set(60, 140, -380)
+  scene.add(key, fill, backLight, new THREE.HemisphereLight(0xf2f7ff, 0x1a3044, 1.75))
   const wires = createLabWires(scene)
   // A shared soft contact shadow keeps small parts distinct from the grid.
   const mask = document.createElement('canvas')
@@ -92,7 +99,7 @@ export function createLabScene(world) {
     const board = unit.type === 'board'
     // Keep the same scale for the PrinceBot module family, limited by the card bounds.
     const moduleScale = 2.85
-    const size = board ? {x:250, y:180} : new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3())
+    const size = board ? new THREE.Vector3(250, 180, 24) : new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3())
     let update, origin, width, height
     function layout() {
       const el = unit.element
@@ -117,16 +124,28 @@ export function createLabScene(world) {
       return { x:p.x - origin.x + width / 2, y:p.y - origin.y + height / 2 }
     }
     return {
-      setRotation(pitch, yaw, roll) {
+      setRotation(pitch, yaw, roll = 0) {
+        group.rotation.order = 'XYZ'
         group.rotation.set(...[pitch, yaw, -roll].map(THREE.MathUtils.degToRad))
+        if (origin) layout()
+        invalidate()
       },
       setOnUpdate(fn) { update = fn },
       projectPoint(pin) { return local(group.localToWorld(model.pinPoint(pin))) },
       getProjectedBounds() {
-        let bottom = 0
-        for (const x of [-1,1]) for (const y of [-1,1])
-          bottom = Math.max(bottom, local(group.localToWorld(new THREE.Vector3(x*size.x/2,y*size.y/2,0))).y)
-        return { bottom, top:height-bottom }
+        let top = Infinity
+        let bottom = -Infinity
+        const hz = Math.max(size.z || 4, 4) / 2
+        for (const x of [-1, 1]) {
+          for (const y of [-1, 1]) {
+            for (const z of [-1, 1]) {
+              const py = local(group.localToWorld(new THREE.Vector3(x * size.x / 2, y * size.y / 2, z * hz))).y
+              if (py < top) top = py
+              if (py > bottom) bottom = py
+            }
+          }
+        }
+        return { top, bottom }
       },
       setSimState(state) { model.setSimState(state); invalidate() },
       setUsbConnected(value) { model.setUsbConnected(value); invalidate() },
