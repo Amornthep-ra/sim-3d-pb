@@ -113,6 +113,23 @@ export function createLabScene(world) {
     const model = models.get(pin.unit)?.model
     return model && model.group.localToWorld(model.pinPoint(pin))
   }
+  function pinSocket(pin) {
+    const model = models.get(pin.unit)?.model
+    if (!model) return null
+    const pos = model.group.localToWorld(model.pinPoint(pin))
+    const meta = model.pinMeta?.(pin) ?? { exitDir: [0, 0, 1], rowAxis: [1, 0, 0], sideEntry: false, pinPitch: 2.0 }
+    const exitDir = new THREE.Vector3(...meta.exitDir).transformDirection(model.group.matrixWorld).normalize()
+    const rowAxis = new THREE.Vector3(...meta.rowAxis).transformDirection(model.group.matrixWorld).normalize()
+    const scale = model.group.scale.x || 1
+    return {
+      pos,
+      exitDir,
+      rowAxis,
+      sideEntry: Boolean(meta.sideEntry),
+      pinPitch: (meta.pinPitch ?? 2.0) * scale,
+      scale,
+    }
+  }
   // Pick the nearest visible mesh, even beyond its unrotated HTML bounds.
   function pick(event) {
     const bounds = canvas.getBoundingClientRect()
@@ -227,7 +244,7 @@ export function createLabScene(world) {
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     for (const entry of models.values()) entry.layout()
-    wires.update(connections, selected, pinPosition, preview && {...preview, b:waypoint(preview.b)}, shorts)
+    wires.update(connections, selected, pinSocket, preview && {...preview, b:waypoint(preview.b)}, shorts)
     invalidate()
   }
   const waypoint = p => new THREE.Vector3(p.x,-p.y,12)

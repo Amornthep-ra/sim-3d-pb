@@ -5,50 +5,56 @@ const colors = ['#38bdf8', '#34d399', '#f8a960', '#bc9cfc']
 const strands = ['#ef4444', '#f1f5f9', '#1e293b']
 const selectedStrands = ['#fca5a5', '#ffffff', '#cbd5e1']
 
-// Shape the cable in world space, so its slack follows the work plane as
-// the camera orbits. Each span passes through its exact editing handles.
-function cablePath(points) {
-  const controls = [points[0]]
-  const mids = []
-  for (let i = 1; i < points.length; i++) {
-    const a = points[i - 1]
-    const b = points[i]
-    const span = Math.hypot(b.x - a.x, b.y - a.y)
-    const lift = Math.min(58, span * 0.22)
-    const mid = a.clone().lerp(b, 0.5)
-    const start = a.clone().lerp(b, 0.14)
-    const end = a.clone().lerp(b, 0.86)
-    // Leave the sockets high and ease back down toward the plane. Interior
-    // waypoints rest on the plane and do not act as additional sockets.
-    if (i === 1) start.z += lift
-    if (i === points.length - 1) end.z += lift
-    if (points.length === 2) {
-      mid.z += lift * 0.38
-      // A little sideways slack makes the bend visible from above as well.
-      const bow = Math.min(0.075, 36 / (span || 1))
-      mid.x += (b.y - a.y) * bow
-      mid.y -= (b.x - a.x) * bow
-    } else {
-      mid.z += lift * 0.12
-    }
-    controls.push(start, mid, end, b)
-    mids.push(mid)
+function makeSocketBasis(rowAxis, exitDir) {
+  const y = exitDir.clone().normalize()
+  let x = rowAxis.clone().normalize()
+  if (Math.abs(x.dot(y)) > 0.96) {
+    x = Math.abs(y.z) < 0.9 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(1, 0, 0)
   }
-  const curve = new THREE.CatmullRomCurve3(controls)
-  curve.arcLengthDivisions = Math.max(200, controls.length * 8)
-  return { curve, mids }
+  const z = new THREE.Vector3().crossVectors(x, y).normalize()
+  x = new THREE.Vector3().crossVectors(y, z).normalize()
+  return { x, y, z }
 }
 
-function offsetPoints(points, offset) {
-  if (!offset) return points
-  return points.map((p, i) => {
-    const prev = points[i - 1] ?? p
-    const next = points[i + 1] ?? p
-    const dx = next.x - prev.x
-    const dy = next.y - prev.y
-    const scale = offset / (Math.hypot(dx, dy) || 1)
-    return new THREE.Vector3(p.x + dy * scale, p.y - dx * scale, p.z)
-  })
+// Shape each 3D cable so it exits straight out of both sockets with zero gap
+// and glides smoothly through user waypoints without jagged Z-spikes.
+function cablePath(anchors, startDir, endDir) {
+  const controls = []
+  const mids = []
+  const totalSegments = anchors.length - 1
+  for (let i = 0; i < totalSegments; i++) {
+    const a = anchors[i]
+    const b = anchors[i + 1]
+    const span = a.distanceTo(b)
+    const lead = Math.min(18, Math.max(3, span * 0.16))
+    const mid = a.clone().lerp(b, 0.5)
+
+    if (i === 0) controls.push(a.clone())
+    if (i === 0 && startDir) {
+      controls.push(a.clone().addScaledVector(startDir, lead))
+    }
+
+    if (totalSegments === 1) {
+      const arch = Math.min(22, span * 0.085)
+      mid.z = Math.max(mid.z, Math.max(a.z, b.z) + arch)
+      const bow = Math.min(0.045, 20 / (span || 1))
+      mid.x += (b.y - a.y) * bow
+      mid.y -= (b.x - a.x) * bow
+      controls.push(mid)
+    } else {
+      mid.z += Math.min(6, span * 0.03)
+      controls.push(mid)
+    }
+
+    if (i === totalSegments - 1 && endDir) {
+      controls.push(b.clone().addScaledVector(endDir, lead))
+    }
+    controls.push(b.clone())
+    mids.push(mid)
+  }
+  const curve = new THREE.CatmullRomCurve3(controls, false, 'centripetal', 0.4)
+  curve.arcLengthDivisions = Math.max(200, controls.length * 10)
+  return { curve, mids }
 }
 
 function cableGeometry(path, radius, preview) {
@@ -73,85 +79,176 @@ function cableGeometry(path, radius, preview) {
 export function createLabWires(scene) {
   const rendered = new Map()
   const materials = new Map()
-  const plug = new RoundedBoxGeometry(11, 14, 6, 2, 1.2)
-  const contact = new THREE.BoxGeometry(1.6, 5, 0.6)
+  const unitPlug = new RoundedBoxGeometry(1, 1, 1, 2, 0.14)
+  const unitContact = new THREE.BoxGeometry(1, 1, 1)
+  const unitBoot = new RoundedBoxGeometry(1, 1, 1, 2, 0.18)
 
   function material(color) {
     if (!materials.has(color)) {
-      materials.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.55 }))
+      materials.set(color, new THREE.MeshStandardMaterial({ color, roughness: 0.48, metalness: 0.06 }))
     }
     return materials.get(color)
   }
 
-  function addPlug(group, pin, tangent, selected) {
-    const cap = new THREE.Mesh(plug, material(selected ? '#57dfbd' : '#f1f1e8'))
-    cap.position.copy(pin)
-    cap.position.z += 3
-    // Align the row of three contacts across the outgoing ribbon.
-    cap.rotation.z = Math.atan2(-tangent.x, tangent.y)
-    for (const x of [-3, 0, 3]) {
-      const window = new THREE.Mesh(contact, material('#94a3b8'))
-      window.position.set(x, 0, 3)
-      cap.add(window)
+  function addJstPlug(group, socket, selected) {
+    const { x, y, z } = makeSocketBasis(socket.rowAxis, socket.exitDir)
+    const pinPitch = Math.max(2.6, socket.pinPitch || 4.8)
+    const plugRow = socket.sideEntry ? Math.max(10, pinPitch * 3.5) : Math.max(11.5, pinPitch * 3.35)
+    const plugLen = socket.sideEntry ? Math.max(8.5, pinPitch * 2.8) : Math.max(6.2, pinPitch * 1.65)
+    const plugThick = socket.sideEntry ? Math.max(6.5, pinPitch * 2.0) : Math.max(8.5, pinPitch * 2.55)
+    const seatOffset = plugLen * 0.2
+
+    const capGroup = new THREE.Group()
+    capGroup.position.copy(socket.pos).addScaledVector(y, seatOffset)
+    capGroup.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z))
+
+    const body = new THREE.Mesh(unitPlug, material(selected ? '#57dfbd' : '#f1f1e8'))
+    body.scale.set(plugRow, plugLen, plugThick)
+    body.userData.shared = true
+    capGroup.add(body)
+
+    const contactW = Math.max(1.2, pinPitch * 0.34)
+    const contactL = plugLen * 0.42
+    for (const i of [-1, 0, 1]) {
+      const win = new THREE.Mesh(unitContact, material('#94a3b8'))
+      win.scale.set(contactW, contactL, 0.6)
+      win.position.set(i * pinPitch, plugLen * 0.08, plugThick * 0.5 + 0.1)
+      win.userData.shared = true
+      capGroup.add(win)
     }
-    group.add(cap)
+
+    group.add(capGroup)
+    return {
+      exitOffset: seatOffset + plugLen * 0.42,
+      rowAxis: x,
+      exitDir: y,
+      pinPitch,
+    }
+  }
+
+  function addJumperBoot(group, socket, selected) {
+    const { x, y, z } = makeSocketBasis(socket.rowAxis, socket.exitDir)
+    const bootLen = 7.2
+    const bootW = 3.2
+    const seatOffset = bootLen * 0.32
+
+    const boot = new THREE.Mesh(unitBoot, material(selected ? '#57dfbd' : '#1e293b'))
+    boot.scale.set(bootW, bootLen, bootW)
+    boot.position.copy(socket.pos).addScaledVector(y, seatOffset)
+    boot.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z))
+    boot.userData.shared = true
+    group.add(boot)
+    return { exitOffset: seatOffset + bootLen * 0.44, exitDir: y }
   }
 
   function remove(key) {
     const entry = rendered.get(key)
     if (!entry) return
     scene.remove(entry.group)
-    for (const mesh of entry.group.children) {
-      if (mesh.geometry !== plug) mesh.geometry.dispose()
-    }
+    entry.group.traverse(node => {
+      if (node.isMesh && !node.userData.shared) node.geometry.dispose()
+    })
     rendered.delete(key)
   }
 
-  function update(connections, selectedWire, pinPosition, preview, shortedWireIndices) {
+  function update(connections, selectedWire, pinSocket, preview, shortedWireIndices) {
     const active = new Set()
     const draw = (wire, key, pending) => {
-      const a = pinPosition(wire.a)
-      const b = pending ? wire.b : pinPosition(wire.b)
-      if (!a || !b) return
+      const sockA = pinSocket(wire.a)
+      const sockB = pending ? {
+        pos: wire.b.clone(),
+        exitDir: new THREE.Vector3(0, 0, 1),
+        rowAxis: new THREE.Vector3(1, 0, 0),
+        sideEntry: false,
+        pinPitch: 3.2,
+        scale: 1,
+      } : pinSocket(wire.b)
+      if (!sockA || !sockB) return
+
       const waypoints = (pending ? wire.waypoints : wire.points) ?? []
-      const anchors = [a.clone(), ...waypoints.map(p => new THREE.Vector3(p.x, -p.y, 12)), b.clone()]
-      const points = []
+      const waypointVecs = waypoints.map(p => new THREE.Vector3(p.x, -p.y, 12))
+      const cleanWaypoints = []
       const spanIndex = []
-      for (const p of anchors) {
-        const repeated = points.length && p.distanceToSquared(points.at(-1)) < 1e-8
-        if (points.length) spanIndex.push(repeated ? -1 : points.length - 1)
-        if (!repeated) points.push(p)
+      for (let wi = 0; wi <= waypointVecs.length; wi++) {
+        const pt = wi < waypointVecs.length ? waypointVecs[wi] : sockB.pos
+        const prev = cleanWaypoints.at(-1) ?? sockA.pos
+        const repeated = pt.distanceToSquared(prev) < 1e-4
+        spanIndex.push(repeated ? -1 : cleanWaypoints.length)
+        if (!repeated && wi < waypointVecs.length) cleanWaypoints.push(pt)
       }
-      if (points.length < 2) return
+      const anchors = [sockA.pos.clone(), ...cleanWaypoints, sockB.pos.clone()]
+      if (anchors.length < 2) return
+
       const selected = !pending && key === selectedWire
       const shorted = !pending && shortedWireIndices?.has(key)
       const jst = wire.kind === 'jst'
-      const signature = [wire.color, selected, shorted, jst, ...anchors.flatMap(p => p.toArray())].join('|')
+      const sigParts = [
+        wire.color, selected, shorted, jst,
+        ...sockA.pos.toArray(), ...sockA.exitDir.toArray(), ...sockA.rowAxis.toArray(), sockA.pinPitch,
+        ...sockB.pos.toArray(), ...sockB.exitDir.toArray(), ...sockB.rowAxis.toArray(), sockB.pinPitch,
+        ...waypointVecs.flatMap(p => p.toArray()),
+      ].map(v => typeof v === 'number' ? Math.round(v * 100) / 100 : v)
+      const signature = sigParts.join('|')
       active.add(key)
       if (rendered.get(key)?.signature === signature) return
       remove(key)
 
       const group = new THREE.Group()
-      const { curve: center, mids } = cablePath(points)
-      const addCable = (route, color, radius) => {
-        const geometry = cableGeometry(route === points ? center : cablePath(route).curve, radius, pending)
-        group.add(new THREE.Mesh(geometry, material(color)))
-      }
+      let centerCurve = null
+      let centerMids = []
+
       if (pending) {
-        addCable(points, jst ? '#57dfbd' : wire.color ?? colors[0], jst ? 2 : 1.5)
+        const { curve, mids } = cablePath(anchors, sockA.exitDir, null)
+        centerCurve = curve
+        centerMids = mids
+        const geo = cableGeometry(curve, jst ? 2 : 1.5, true)
+        group.add(new THREE.Mesh(geo, material(jst ? '#57dfbd' : wire.color ?? colors[0])))
       } else if (jst) {
+        const plugA = addJstPlug(group, sockA, selected)
+        const plugB = addJstPlug(group, sockB, selected)
+        const startCenter = sockA.pos.clone().addScaledVector(plugA.exitDir, plugA.exitOffset)
+        const endCenter = sockB.pos.clone().addScaledVector(plugB.exitDir, plugB.exitOffset)
+        const centerAnchors = [startCenter, ...cleanWaypoints, endCenter]
+        const { curve, mids } = cablePath(centerAnchors, plugA.exitDir, plugB.exitDir)
+        centerCurve = curve
+        centerMids = mids
+
+        // Keep the 3-wire ribbon untwisted along the span while entering each exact pin hole.
+        const chord = endCenter.clone().sub(startCenter)
+        const ribbonPerp = new THREE.Vector3(-chord.y, chord.x, 0)
+        if (ribbonPerp.lengthSq() < 1e-4) ribbonPerp.set(0, 1, 0)
+        else ribbonPerp.normalize()
+        const signA = plugA.rowAxis.dot(ribbonPerp) >= 0 ? 1 : -1
+        const signB = plugB.rowAxis.dot(ribbonPerp) >= 0 ? 1 : -1
+
         const palette = selected ? selectedStrands : strands
-        palette.forEach((color, i) => {
-          addCable(offsetPoints(points, (i - 1) * 3.2), shorted ? '#ff3b5c' : color, selected ? 1.6 : 1.15)
+        const wireRadius = selected ? 1.55 : 1.1
+        palette.forEach((color, idx) => {
+          const offsetIdx = idx - 1
+          const strandStart = startCenter.clone().addScaledVector(plugA.rowAxis, offsetIdx * signA * plugA.pinPitch)
+          const strandEnd = endCenter.clone().addScaledVector(plugB.rowAxis, offsetIdx * signB * plugB.pinPitch)
+          const strandWaypoints = cleanWaypoints.map(wp => wp.clone().addScaledVector(ribbonPerp, offsetIdx * 2.5))
+          const strandAnchors = [strandStart, ...strandWaypoints, strandEnd]
+          const strandPath = cablePath(strandAnchors, plugA.exitDir, plugB.exitDir).curve
+          const geo = cableGeometry(strandPath, wireRadius, false)
+          group.add(new THREE.Mesh(geo, material(shorted ? '#ff3b5c' : color)))
         })
-        addPlug(group, a, points[1].clone().sub(a), selected)
-        addPlug(group, b, b.clone().sub(points.at(-2)), selected)
       } else {
+        const bootA = addJumperBoot(group, sockA, selected)
+        const bootB = addJumperBoot(group, sockB, selected)
+        const startPos = sockA.pos.clone().addScaledVector(bootA.exitDir, bootA.exitOffset)
+        const endPos = sockB.pos.clone().addScaledVector(bootB.exitDir, bootB.exitOffset)
+        const jumperAnchors = [startPos, ...cleanWaypoints, endPos]
+        const { curve, mids } = cablePath(jumperAnchors, bootA.exitDir, bootB.exitDir)
+        centerCurve = curve
+        centerMids = mids
         const color = shorted ? '#ff3b5c' : selected ? '#ffffff' : wire.color ?? colors[key % colors.length]
-        addCable(points, color, selected || shorted ? 2.25 : 1.5)
+        const geo = cableGeometry(curve, selected || shorted ? 2.2 : 1.5, false)
+        group.add(new THREE.Mesh(geo, material(color)))
       }
+
       scene.add(group)
-      rendered.set(key, { group, signature, center, mids: spanIndex.map(i => mids[i]) })
+      rendered.set(key, { group, signature, center: centerCurve, mids: spanIndex.map(i => centerMids[i]) })
     }
 
     connections.forEach((wire, index) => draw(wire, index, false))
@@ -163,8 +260,9 @@ export function createLabWires(scene) {
 
   function dispose() {
     for (const key of rendered.keys()) remove(key)
-    plug.dispose()
-    contact.dispose()
+    unitPlug.dispose()
+    unitContact.dispose()
+    unitBoot.dispose()
     for (const mat of materials.values()) mat.dispose()
     materials.clear()
   }

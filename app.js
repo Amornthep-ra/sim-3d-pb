@@ -384,37 +384,59 @@ let knobValue = 2048
 let powerOn = true
 let ioWaitConsoleShown = false
 
-function updateOledPopup() {
-  const canvas = $('oled-popup-canvas')
+function drawOledToCanvas(canvas) {
   if (!canvas) return
   const ctx = canvas.getContext('2d')
   ctx.clearRect(0, 0, canvas.width, canvas.height)
-  if (!powerOn || !usbConnected) {
-    ctx.fillStyle = '#071525'
-    ctx.fillRect(0, 0, canvas.width, canvas.height)
-  } else {
-    ctx.fillStyle = '#071525'
-    ctx.fillRect(0, 0, canvas.width, canvas.height)
-    ctx.fillStyle = '#57dfbd'
-    ctx.font = 'bold 36px monospace'
-    ctx.fillText('NKP_ONE OLED', 24, 48)
-    ctx.strokeStyle = '#1f536e'
-    ctx.lineWidth = 4
-    ctx.beginPath()
-    ctx.moveTo(20, 62)
-    ctx.lineTo(492, 62)
-    ctx.stroke()
-    ctx.fillStyle = '#e0f7ff'
-    ctx.font = 'bold 34px monospace'
-    const lines = oledBuffer.length ? oledBuffer.slice(-3) : ['USB-C: READY', 'JST A0-A8 OK', 'Press Run']
-    lines.forEach((text, index) => ctx.fillText(String(text).slice(0, 38), 24, 112 + index * 48))
-  }
+  ctx.fillStyle = '#071525'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  if (!powerOn || !usbConnected) return
+  ctx.fillStyle = '#57dfbd'
+  ctx.font = 'bold 36px monospace'
+  ctx.fillText('NKP_ONE OLED', 24, 48)
+  ctx.strokeStyle = '#1f536e'
+  ctx.lineWidth = 4
+  ctx.beginPath()
+  ctx.moveTo(20, 62)
+  ctx.lineTo(492, 62)
+  ctx.stroke()
+  ctx.fillStyle = '#e0f7ff'
+  ctx.font = 'bold 34px monospace'
+  const lines = oledBuffer.length ? oledBuffer.slice(-3) : ['USB-C: READY', 'JST A0-A8 OK', 'Press Run']
+  lines.forEach((text, index) => ctx.fillText(String(text).slice(0, 38), 24, 112 + index * 48))
+}
+
+function updateOledPopup() {
+  drawOledToCanvas($('oled-popup-canvas'))
+  drawOledToCanvas($('oled-mini-canvas'))
   if ($('oled-power-status')) $('oled-power-status').textContent = `Power: ${powerOn ? 'ON' : 'OFF'}`
   if ($('oled-usb-status')) $('oled-usb-status').textContent = `USB: ${usbConnected ? 'เสียบอยู่' : 'ถอดอยู่'}`
   if ($('oled-sw1-status')) $('oled-sw1-status').textContent = `SW1: ${sw1Pressed ? 'กด' : 'ปล่อย'}`
   if ($('oled-knob-status')) $('oled-knob-status').textContent = `Knob: ${knobValue}`
   if ($('oled-run-status')) $('oled-run-status').textContent = `Run: ${running ? 'กำลังรัน' : 'พร้อม'}`
+  if ($('oled-inline-meta')) {
+    $('oled-inline-meta').textContent = `Power: ${powerOn ? 'ON' : 'OFF'} · USB: ${usbConnected ? 'เสียบอยู่' : 'ถอดอยู่'} · SW1: ${sw1Pressed ? 'กด' : 'ปล่อย'} · Knob: ${knobValue}`
+  }
 }
+
+function openLargeOled() {
+  updateOledPopup()
+  if ($('oled-dialog') && !$('oled-dialog').open) $('oled-dialog').showModal()
+}
+$('open-oled-top')?.addEventListener('click', openLargeOled)
+$('expand-oled-inline')?.addEventListener('click', openLargeOled)
+$('oled-mini-canvas')?.addEventListener('click', openLargeOled)
+
+function setOutputTab(tab) {
+  const isOled = tab === 'oled'
+  $('out-tab-console')?.setAttribute('aria-selected', String(!isOled))
+  $('out-tab-oled')?.setAttribute('aria-selected', String(isOled))
+  if ($('out-pane-console')) $('out-pane-console').hidden = isOled
+  if ($('out-pane-oled')) $('out-pane-oled').hidden = !isOled
+  if (isOled) updateOledPopup()
+}
+$('out-tab-console')?.addEventListener('click', () => setOutputTab('console'))
+$('out-tab-oled')?.addEventListener('click', () => setOutputTab('oled'))
 let restoringState = false
 let editorExpanded = true
 let saveTimer = null
@@ -722,7 +744,6 @@ function setJstMode(active) {
 
 $('jst-toggle').onclick = () => {
   selectMode()
-  $('part-buttons').parentElement.open = false
   if (jstMode) {
     cancelPin()
   } else {
@@ -784,6 +805,8 @@ function openLab(restoredState = null) {
     $('console').textContent = 'เพิ่มเซนเซอร์แล้วกด "สาย JST 2.0" เพื่อเสียบเข้าพอร์ต A0–A8 หรือใช้สายจัมเปอร์ จากนั้นกด Run'
     renderSignals()
   }
+  syncControlsPanel()
+  updateOledPopup()
   window.scrollTo(0, 0)
   drawWires()
   $('run').focus()
@@ -815,9 +838,22 @@ $('view-toggle').onclick = () => {
   updateViewToggle()
 }
 
+let labelsVisible = true
+function setLabelsVisible(visible) {
+  labelsVisible = visible
+  world.classList.toggle('hide-labels', !visible)
+  const btn = $('labels-toggle')
+  if (btn) {
+    btn.setAttribute('aria-pressed', String(visible))
+    btn.textContent = visible ? 'ป้ายชื่อ: เปิด' : 'ป้ายชื่อ: ปิด'
+  }
+}
+$('labels-toggle')?.addEventListener('click', () => {
+  setLabelsVisible(!labelsVisible)
+})
+
 $('wire-toggle').onclick = () => {
   selectMode()
-  $('part-buttons').parentElement.open = false
   if ($('wire-toggle').getAttribute('aria-pressed') === 'true') {
     cancelPin()
   } else {
@@ -827,11 +863,11 @@ $('wire-toggle').onclick = () => {
   }
 }
 
-// Populate "+ เพิ่มอุปกรณ์" menu (only functional hardware components, NOT coiled cables!)
+// Populate Left Smart Drawer component catalog (PrinceBot sensors & pump + basic parts)
 let addedBasicDivider = false
 const pbHeader = document.createElement('div')
 pbHeader.className = 'part-menu-divider'
-pbHeader.textContent = 'PRINCEBOT SENSORS & PUMP'
+pbHeader.textContent = 'PRINCEBOT 3D PARTS'
 $('part-buttons').append(pbHeader)
 for (const [type, part] of Object.entries(components)) {
   if (!part.princebot && !addedBasicDivider) {
@@ -842,14 +878,26 @@ for (const [type, part] of Object.entries(components)) {
     $('part-buttons').append(divider)
   }
   const button = document.createElement('button')
-  button.className = 'outline'
-  button.textContent = '+ ' + part.label
+  button.type = 'button'
+  button.className = 'drawer-part-card'
+  const pinHint = part.isJst ? 'JST 2.0 (A0–A8)' : (part.pins ? part.pins.join(' · ') : '3D Part')
+  const meta = document.createElement('span')
+  meta.className = 'drawer-part-meta'
+  const strong = document.createElement('strong')
+  strong.textContent = part.label
+  const small = document.createElement('small')
+  small.textContent = pinHint
+  meta.append(strong, small)
+  const plus = document.createElement('span')
+  plus.className = 'drawer-part-plus'
+  plus.setAttribute('aria-hidden', 'true')
+  plus.textContent = '+'
+  button.append(meta, plus)
   button.onclick = () => {
     selectMode()
     cancelPin()
     const unit = addUnit(type)
     renderSignals()
-    $('part-buttons').parentElement.open = false
     unit.visual.focus({preventScroll:true})
   }
   $('part-buttons').append(button)
@@ -932,11 +980,25 @@ function createRangeRow(labelText, min, max, step, value, formatValue, onInput) 
 }
 
 let controlsFolded = false
+let drawerTab = 'parts'
+
+function setDrawerTab(tab) {
+  drawerTab = tab === 'controls' ? 'controls' : 'parts'
+  const showControls = drawerTab === 'controls'
+  $('drawer-tab-parts')?.setAttribute('aria-selected', String(!showControls))
+  $('drawer-tab-controls')?.setAttribute('aria-selected', String(showControls))
+  if ($('drawer-pane-parts')) $('drawer-pane-parts').hidden = showControls
+  if ($('drawer-pane-controls')) $('drawer-pane-controls').hidden = !showControls
+}
+
+$('drawer-tab-parts')?.addEventListener('click', () => setDrawerTab('parts'))
+$('drawer-tab-controls')?.addEventListener('click', () => setDrawerTab('controls'))
 
 function setControlsFolded(folded) {
   controlsFolded = folded
   const stage = $('controls-panel')?.closest('.viewport-stage')
   const toggle = $('toggle-controls')
+  const topToggle = $('toggle-left-drawer')
   const panel = $('controls-panel')
   if (stage) stage.classList.toggle('controls-folded', folded)
   if (panel) {
@@ -945,8 +1007,12 @@ function setControlsFolded(folded) {
   }
   if (toggle) {
     toggle.setAttribute('aria-expanded', String(!folded))
-    toggle.title = folded ? 'เปิดแผงปรับค่าอุปกรณ์' : 'พับแผงปรับค่าอุปกรณ์'
+    toggle.title = folded ? 'เปิดแผงอุปกรณ์และปรับค่า' : 'พับแผงอุปกรณ์และปรับค่า'
     toggle.setAttribute('aria-label', toggle.title)
+  }
+  if (topToggle) {
+    topToggle.setAttribute('aria-expanded', String(!folded))
+    topToggle.textContent = folded ? '◧ เปิดอุปกรณ์' : '◧ อุปกรณ์'
   }
   requestAnimationFrame(drawWires)
   setTimeout(drawWires, 260)
@@ -955,20 +1021,18 @@ function setControlsFolded(folded) {
 $('toggle-controls')?.addEventListener('click', () => {
   setControlsFolded(!controlsFolded)
 })
+$('toggle-left-drawer')?.addEventListener('click', () => {
+  setControlsFolded(!controlsFolded)
+})
 
 function syncControlsPanel() {
-  const panel = $('controls-panel')
   const list = $('controls-list')
   const count = $('controls-count')
-  const toggle = $('toggle-controls')
-  if (!panel || !list) return
+  const empty = $('controls-empty')
+  if (!list) return
   const cardsCount = list.children.length
-  const wasHidden = panel.hidden
-  panel.hidden = cardsCount === 0
-  if (toggle) toggle.hidden = cardsCount === 0
-  if (count) count.textContent = cardsCount ? `${cardsCount} อุปกรณ์` : ''
-  if (cardsCount === 0 && controlsFolded) setControlsFolded(false)
-  if (wasHidden !== panel.hidden) requestAnimationFrame(drawWires)
+  if (count) count.textContent = cardsCount ? String(cardsCount) : ''
+  if (empty) empty.hidden = cardsCount > 0
 }
 
 function attachSensorControls(unit) {
@@ -1655,6 +1719,21 @@ function startMove(e) {
   return true
 }
 
+function updateContextBar() {
+  const bar = $('context-bar')
+  const unitActions = $('context-unit-actions')
+  const unitName = $('context-unit-name')
+  const hasWire = selectedWire !== -1 && Boolean(connections[selectedWire])
+  const hasUnit = Boolean(selectedUnit)
+  if (unitActions) unitActions.hidden = !hasUnit
+  if (hasUnit && unitName) {
+    unitName.textContent = selectedUnit.type === 'board'
+      ? boards[activeBoard].title
+      : (components[selectedUnit.type]?.shortLabel ?? components[selectedUnit.type]?.label ?? selectedUnit.type)
+  }
+  if (bar) bar.hidden = !hasUnit && !hasWire
+}
+
 function updateWirePalette() {
   const palette = $('wire-palette')
   const swatchesEl = $('wire-swatches')
@@ -1662,6 +1741,7 @@ function updateWirePalette() {
   if (!palette) return
   const conn = selectedWire !== -1 ? connections[selectedWire] : null
   palette.hidden = !conn
+  updateContextBar()
   if (!conn) return
   if (swatchesEl) {
     for (const end of ['a', 'b']) {
@@ -1746,6 +1826,7 @@ function selectUnit(unit) {
   selectedUnit = unit
   unit.element.classList.add('selected')
   unit.controlCard?.classList.add('selected')
+  if (drawerTab === 'controls') unit.controlCard?.scrollIntoView({ block: 'nearest' })
   $('remove').disabled = unit.type === 'board'
   $('inspect-part').disabled = !isPrinceBotPart(unit.type)
   $('rotate-ccw').disabled = false
@@ -2014,7 +2095,7 @@ worldSurface.addEventListener('pointermove', event => {
 worldSurface.addEventListener('pointerdown', event => {
   if (handActive()) return
   if (!pendingPin) {
-    if (event.button === 0 && !event.target.closest('.pin, button, .camera-tools, .rotate-gizmo, .wire-waypoint, .wire-mid-handle, [data-index]')) {
+    if (event.button === 0 && !event.target.closest('.pin, button, .camera-tools, .lab-dock, .context-bar, .rotate-gizmo, .wire-waypoint, .wire-mid-handle, [data-index]')) {
       const caption = event.target.closest('.unit-caption, .servo-angle-readout')
       const hitUnit = caption ? units.find(item => item.element.contains(caption)) : labScene?.pick(event)
       if (hitUnit && hitUnit.type !== 'board') {
@@ -2041,7 +2122,7 @@ worldSurface.addEventListener('pointerdown', event => {
     return
   }
   if (event.button !== 0) return
-  if (event.target.closest('.pin, button, .camera-tools, .rotate-gizmo')) return
+  if (event.target.closest('.pin, button, .camera-tools, .lab-dock, .context-bar, .rotate-gizmo')) return
   if (event.target.closest('.unit:not(.board-unit)')) return
   let pt = clientToWorldPoint(event.clientX, event.clientY, !event.shiftKey)
   if (event.shiftKey) {
@@ -2106,6 +2187,11 @@ function wirePinLabel(pin) {
 
 function drawWires() {
   world.querySelectorAll('.wire-pin-highlight').forEach(pin => pin.classList.remove('wire-pin-highlight'))
+  world.querySelectorAll('.pin.connected').forEach(pin => pin.classList.remove('connected'))
+  for (const conn of connections) {
+    conn.a?.element?.classList.add('connected')
+    conn.b?.element?.classList.add('connected')
+  }
   const svg = $('wires')
   svg.replaceChildren()
   if (!labScene || $('lab').hidden) return

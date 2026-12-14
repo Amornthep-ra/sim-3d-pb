@@ -1,14 +1,14 @@
 // Carrier coordinates in the reference top view, with USB at the bottom.
 export const sensorPorts = [
   { port: 'A0', gpio: 39, x: 43, y: 44 },
-  { port: 'A1', gpio: 34, x: 14, y: 44 },
+  { port: 'A1', gpio: 34, x: 13, y: 44 },
   { port: 'A2', gpio: 32, x: 43, y: 68 },
-  { port: 'A3', gpio: 35, x: 14, y: 68 },
+  { port: 'A3', gpio: 35, x: 13, y: 68 },
   { port: 'A4', gpio: 25, x: 43, y: 92 },
-  { port: 'A5', gpio: 33, x: 14, y: 92 },
+  { port: 'A5', gpio: 33, x: 13, y: 92 },
   { port: 'A6', gpio: 27, x: 43, y: 116 },
-  { port: 'A7', gpio: 26, x: 14, y: 116 },
-  { port: 'A8', gpio: 13, x: 43, y: 140 },
+  { port: 'A7', gpio: 26, x: 13, y: 116 },
+  { port: 'A8', gpio: 13, x: 43, y: 144 },
 ]
 const servoGpios = [23, 19, 18, 5]
 
@@ -51,12 +51,12 @@ export function nkpSockets() {
       isJst: true,
       x,
       y,
-      z: 12,
+      z: 7.4,
     })),
-    ...servoGpios.map((gpio, i) => ({ name: 'GPIO' + gpio, x: 227, y: 30 + 7 * i, z: 14 })),
-    { name: 'M1', x: 143, y: 159, z: 16 },
-    { name: 'M2', x: 156, y: 159, z: 16 },
-    { name: 'GND', x: 170, y: 159, z: 16 },
-    { name: '5V', x: 196, y: 159, z: 16 },
+    ...servoGpios.map((gpio, i) => ({ name: 'GPIO' + gpio, x: 228, y: 29 + 7 * i, z: 9.6 })),
+    { name: 'M1', x: 143, y: 158, z: 12.6 },
+    { name: 'M2', x: 156, y: 158, z: 12.6 },
+    { name: 'GND', x: 169, y: 158, z: 12.6 },
+    { name: '5V', x: 195, y: 158, z: 12.6 },
   ]
 }

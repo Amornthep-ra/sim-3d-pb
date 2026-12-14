@@ -143,9 +143,10 @@ function addPlane(group, width, height, x, y, z, material, rotY = 0) {
   return mesh
 }
 
-function addPinAnchor(group, name, x, y, z) {
+function addPinAnchor(group, name, x, y, z, meta = null) {
   const anchor = new THREE.Object3D()
   anchor.position.set(x, y, z)
+  if (meta) anchor.userData.socketMeta = meta
   group.add(anchor)
   group.userData.pinAnchors ??= {}
   group.userData.pinAnchors[name] = anchor
@@ -568,7 +569,9 @@ function buildLdr01() {
   for (const sx of [-3.6, -1.6, 0.4]) addSolderBlob(group, sx, 7.45, -T / 2, 0.72, -1)
   addSolderBlob(group, -1.5, -11.4, -T / 2, 0.75, -1)
   addSolderBlob(group, 1.1, -11.4, -T / 2, 0.75, -1)
-  addPinAnchor(group, 'JST 2.0', -1.6, 15.6, T / 2 + 2.7)
+  addPinAnchor(group, 'JST 2.0', -1.6, 14.8, T / 2 + 2.55, {
+    exitDir: [0, 1, 0], rowAxis: [1, 0, 0], sideEntry: true, pinPitch: 2.0,
+  })
 
   group.userData.updateSim = ({ light = 50, powered = false }) => {
     const t = THREE.MathUtils.clamp(light / 100, 0, 1)
@@ -770,7 +773,9 @@ function buildSoil01() {
   addSmdResistor(group, -25.0, -6.9, T / 2, Math.PI / 2, '201', 0.95)
 
   for (const sy of [-1.8, 0.2, 2.2]) addSolderBlob(group, -24.5, sy, -T / 2, 0.7, -1)
-  addPinAnchor(group, 'JST 2.0', -32.6, 0.2, T / 2 + 2.7)
+  addPinAnchor(group, 'JST 2.0', -31.8, 0.2, T / 2 + 2.55, {
+    exitDir: [-1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 2.0,
+  })
 
   group.userData.updateSim = ({ moisture = 35, powered = false }) => {
     const t = THREE.MathUtils.clamp(moisture / 100, 0, 1)
@@ -853,8 +858,8 @@ function buildWaterPump() {
   group.add(new THREE.Mesh(new THREE.TubeGeometry(blkLead, 14, 0.65, 8, false), wireBlack))
   addCyl(group, 0.34, 0.34, 3.0, -36.5, 2.4, 0, copperMat, 'x', 8)
   addCyl(group, 0.34, 0.34, 3.0, -36.5, -4.8, 0, copperMat, 'x', 8)
-  addPinAnchor(group, '+', -38.0, 2.4, 0)
-  addPinAnchor(group, '-', -38.0, -4.8, 0)
+  addPinAnchor(group, '+', -37.2, 2.4, 0, { exitDir: [-1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 0 })
+  addPinAnchor(group, '-', -37.2, -4.8, 0, { exitDir: [-1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 0 })
 
   // Live animated water jet shooting out of top nozzle when pump is ON!
   const waterGroup = new THREE.Group()
@@ -1027,7 +1032,9 @@ function buildDht11() {
 
   for (const sx of [-2.5, -0.5, 1.5]) addSolderBlob(group, sx, -11.4, -T / 2, 0.72, -1)
   for (let i = 0; i < 4; i++) addSolderBlob(group, -4.31 + i * 2.54, 1.75, -T / 2, 0.72, -1)
-  addPinAnchor(group, 'JST 2.0', -0.5, -19.6, T / 2 + 2.7)
+  addPinAnchor(group, 'JST 2.0', -0.5, -18.8, T / 2 + 2.55, {
+    exitDir: [0, -1, 0], rowAxis: [-1, 0, 0], sideEntry: true, pinPitch: 2.0,
+  })
 
   group.userData.updateSim = ({ powered = false }) => {
     pwrLed.userData.lensMat.emissive.set(powered ? '#22c55e' : '#000000')
@@ -1195,7 +1202,9 @@ function buildDs18b20() {
 
   for (const sy of [-2.5, -0.5, 1.5]) addSolderBlob(group, -8.4, sy, -T / 2, 0.72, -1)
   for (const sy of [6.0, 0, -6.0]) addSolderBlob(group, 8.6, sy, -T / 2, 1.05, -1)
-  addPinAnchor(group, 'JST 2.0', -16.6, -0.5, T / 2 + 2.7)
+  addPinAnchor(group, 'JST 2.0', -15.8, -0.5, T / 2 + 2.55, {
+    exitDir: [-1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 2.0,
+  })
 
   group.userData.updateSim = ({ waterTemp = 26, powered = false }) => {
     const t = THREE.MathUtils.clamp((waterTemp - 5) / 85, 0, 1)
@@ -1429,7 +1438,9 @@ function buildIrSensor() {
   addSolderBlob(group, -13.4, -1.4, -T / 2, 0.82, -1)
   const irPinNames = ['VCC', 'GND', 'DO', 'AO']
   irPinNames.forEach((pinName, i) => {
-    addPinAnchor(group, pinName, 24.6, 3.81 - i * 2.54, T / 2 + 1.3)
+    addPinAnchor(group, pinName, 24.4, 3.81 - i * 2.54, T / 2 + 1.3, {
+      exitDir: [1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 0,
+    })
   })
 
   group.userData.updateSim = ({ irLevel = 25, threshold = 50, powered = false }) => {

@@ -73,7 +73,27 @@
   stroke-linejoin: round;
 }
 
+#camera-dock-slot .camera-tools {
+  position: static;
+  top: auto;
+  right: auto;
+  display: flex;
+  align-items: center;
+  padding: 0;
+  gap: 3px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+#camera-dock-slot .camera-tools button {
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+}
+
 @media (max-width: 520px) {
   .camera-tools { grid-auto-flow: column; align-items: center; }
   .camera-tools button { height: 40px; }
+  #camera-dock-slot .camera-tools button { width: 32px; height: 32px; }
 }

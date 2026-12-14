@@ -965,5 +965,475 @@
   box-shadow:0 0 0 3px #38bdf888, 0 0 14px #38bdf8;
   z-index:30;
 }
+/* Connected ports: hide pin icon cleanly so the seated 3D plug shows unobstructed */
+#world .pin.connected,
+#world .part-pin.connected,
+#world .part-pin.jst-socket.connected,
+#world .part-pin.pin-pos.connected,
+#world .part-pin.pin-neg.connected,
+#world .board-pin.connected {
+  background: transparent;
+  color: transparent;
+  font-size: 0;
+  border-color: transparent;
+  box-shadow: none;
+}
+#world .part-pin.jst-socket.connected {
+  width: 24px;
+  height: 22px;
+  border-radius: 6px;
+}
+#world .board-pin.jst-socket.connected {
+  width: 22px;
+  height: 26px;
+  border-radius: 6px;
+}
+#world .board-pin:not(.jst-socket).connected,
+#world .part-pin:not(.jst-socket).connected {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+#world .pin.connected:is(:hover, :focus-visible, .active) {
+  background: #38bdf822;
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px #38bdf866, 0 0 10px #38bdf8aa;
+  z-index: 30;
+}
 .hand-mode #world .pin { pointer-events:none; }
 #world .unit:is(.dragging,.rotating) .model-control { cursor:grabbing; }
+#world.hide-labels .unit-caption,
+#world.hide-labels .servo-angle-readout { display:none; }
+
+/* =========================================================
+   UX Concept #6: Hybrid Smart Workspace
+   ========================================================= */
+.lab-top {
+  position: relative;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 10px 18px;
+  background: #0d1628;
+  border-bottom: 1px solid var(--line);
+}
+.lab-top-left,
+.lab-top-status,
+.lab-top-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.lab-top-left strong {
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  color: #f1f6ff;
+}
+.lab-top .outline {
+  padding: 6px 11px;
+  font-size: 13px;
+  border-radius: 9px;
+}
+.lab-top .primary {
+  padding: 7px 16px;
+  font-size: 14px;
+  border-radius: 9px;
+}
+#toggle-left-drawer[aria-expanded="true"] {
+  border-color: #2f6c66;
+  color: var(--sky);
+  background: #102632;
+}
+.lab-top .status-pill {
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+}
+#usb-toggle[aria-pressed="true"] {
+  border-color: #265955;
+  background: #0d2426;
+  color: #57dfbd;
+}
+#usb-toggle[aria-pressed="false"] {
+  border-color: #7f1d1d;
+  background: #2b121b;
+  color: #fca5a5;
+}
+#diag-badge {
+  border-radius: 999px;
+}
+#open-oled-top {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: #7dd3fc;
+  border-color: #28516e;
+  background: #0e2135;
+}
+#open-oled-top:hover {
+  border-color: var(--sky);
+  color: #e0f7ff;
+}
+
+/* Smart 2-Tab Left Drawer (pushes 3D canvas cleanly, never overlaps) */
+.controls-panel.smart-drawer {
+  width: 248px;
+  flex: 0 0 248px;
+  background: #0c1526;
+  border-top: 0;
+  border-right: 1px solid var(--line);
+}
+.controls-panel.smart-drawer .controls-inner {
+  width: 248px;
+  height: 100%;
+}
+.drawer-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 9px 10px 8px;
+  border-bottom: 1px solid var(--line);
+  background: #0a1220;
+}
+.drawer-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 7px 8px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font: 700 12px/1.2 system-ui, "Noto Sans Thai", sans-serif;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.drawer-tab:hover {
+  color: var(--text);
+  background: #142238;
+}
+.drawer-tab[aria-selected="true"] {
+  background: #132c36;
+  border-color: #2f7d76;
+  color: var(--sky);
+}
+.drawer-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #1c314b;
+  color: #cfe4ff;
+  font: 700 11px/1 var(--mono);
+}
+.drawer-badge:empty {
+  display: none;
+}
+.drawer-pane {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+#part-buttons.drawer-part-list {
+  position: static;
+  top: auto;
+  left: auto;
+  min-width: 0;
+  padding: 10px;
+  display: grid;
+  gap: 7px;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  z-index: 1;
+}
+#part-buttons.drawer-part-list .part-menu-divider {
+  font: 700 10px/1.2 var(--mono);
+  letter-spacing: 0.1em;
+  color: var(--sky);
+  padding: 6px 4px 2px;
+  margin-top: 2px;
+}
+#part-buttons.drawer-part-list .drawer-part-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid #263a54;
+  background: #121e33;
+  color: var(--text);
+  text-align: left;
+  transition: border-color 0.14s, background 0.14s, transform 0.12s;
+}
+#part-buttons.drawer-part-list .drawer-part-card:hover {
+  border-color: var(--sky);
+  background: #172842;
+  transform: translateY(-1px);
+}
+#part-buttons.drawer-part-list .drawer-part-meta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+#part-buttons.drawer-part-list .drawer-part-meta strong {
+  font-size: 12.5px;
+  line-height: 1.25;
+  color: #eef5ff;
+}
+#part-buttons.drawer-part-list .drawer-part-meta small {
+  font: 600 10.5px/1.2 var(--mono);
+  color: var(--muted);
+}
+#part-buttons.drawer-part-list .drawer-part-plus {
+  flex: 0 0 auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  background: #1a3346;
+  color: var(--sky);
+  font: 800 14px/1 var(--mono);
+}
+.controls-empty {
+  margin: 12px;
+  padding: 14px 12px;
+  border-radius: 10px;
+  border: 1px dashed #324966;
+  background: #101b2e;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+.controls-empty b {
+  color: var(--sky);
+}
+
+/* Contextual Top-Center Floating Bar (only appears when a unit or wire is selected) */
+.context-bar {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 22;
+  max-width: calc(100% - 24px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #0d1729eb;
+  border: 1px solid #3c5b7c;
+  box-shadow: 0 10px 26px #020612b8;
+  backdrop-filter: blur(10px);
+}
+.context-unit-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.context-label {
+  padding: 0 6px;
+  font: 700 12px/1 system-ui, "Noto Sans Thai", sans-serif;
+  color: var(--sky);
+  white-space: nowrap;
+}
+.context-bar .outline {
+  padding: 5px 9px;
+  font-size: 12px;
+  border-radius: 999px;
+}
+.context-bar .wire-palette {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  gap: 6px;
+}
+
+/* Floating Bottom Dock inside the 3D Workspace */
+.lab-dock {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 22;
+  max-width: calc(100% - 24px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #0d1729eb;
+  border: 1px solid #35506f;
+  box-shadow: 0 12px 30px #020612bf;
+  backdrop-filter: blur(12px);
+}
+.dock-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.dock-sep {
+  width: 1px;
+  height: 22px;
+  background: #2c415c;
+  margin: 0 2px;
+}
+.lab-dock .dock-btn {
+  padding: 6px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border-color: transparent;
+  background: transparent;
+  color: #cbd8ea;
+  white-space: nowrap;
+}
+.lab-dock .dock-btn:hover {
+  background: #1a2c44;
+  color: #ffffff;
+  border-color: #365273;
+}
+.lab-dock .dock-btn[aria-pressed="true"] {
+  background: #133138;
+  color: var(--sky);
+  border-color: var(--sky);
+}
+.lab-dock .dock-icon {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  border-color: transparent;
+  background: transparent;
+  color: #cbd8ea;
+}
+.lab-dock .dock-icon:hover:enabled {
+  background: #1a2c44;
+  color: #ffffff;
+  border-color: #365273;
+}
+.lab-dock .dock-danger:hover:enabled,
+.lab-dock .dock-danger.drop-target {
+  background: #3d1421;
+  color: #fca5a5;
+  border-color: #ef4444;
+  box-shadow: 0 0 14px #ef444466;
+}
+
+/* Right Code Panel Tabbed Output (Serial | Live OLED) */
+.output-panel {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.output-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.output-tab {
+  padding: 5px 11px;
+  border-radius: 8px;
+  border: 1px solid #2b3f5a;
+  background: #0e182a;
+  color: var(--muted);
+  font: 700 12px/1.2 system-ui, "Noto Sans Thai", sans-serif;
+}
+.output-tab:hover {
+  color: var(--text);
+  border-color: #3f5b80;
+}
+.output-tab[aria-selected="true"] {
+  background: #132c36;
+  border-color: var(--sky);
+  color: var(--sky);
+}
+.output-expand-btn {
+  margin-left: auto;
+  padding: 4px 9px;
+  font-size: 11px;
+  border-radius: 7px;
+}
+.oled-inline-wrap {
+  padding: 8px;
+  border-radius: 8px;
+  border: 1px solid #294863;
+  background: #091322;
+  display: grid;
+  gap: 6px;
+}
+#oled-mini-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 6px;
+  border: 1px solid #35839a;
+  background: #071525;
+  cursor: pointer;
+}
+.oled-inline-meta {
+  font: 600 11px/1.3 var(--mono);
+  color: #9dc5de;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 900px) {
+  .controls-panel.smart-drawer {
+    width: 224px;
+    flex-basis: 224px;
+  }
+  .controls-panel.smart-drawer .controls-inner {
+    width: 224px;
+  }
+}
+@media (max-width: 700px) {
+  .controls-panel.smart-drawer,
+  .controls-panel.smart-drawer .controls-inner {
+    width: 100%;
+  }
+  .controls-panel.smart-drawer {
+    flex: 0 0 auto;
+    max-height: 230px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .viewport-stage.controls-folded .controls-panel.smart-drawer {
+    max-height: 0;
+    border-bottom-color: transparent;
+  }
+  .lab-dock {
+    border-radius: 16px;
+    bottom: 8px;
+    padding: 5px 8px;
+  }
+  .context-bar {
+    border-radius: 14px;
+    top: 8px;
+  }
+}
