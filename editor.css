@@ -16,8 +16,11 @@
 }
 .sketch-editor #code, .sketch-editor #sketch-colors {
   position: absolute;
-  inset: 0;
-  width: 100%;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 40px;
+  width: calc(100% - 40px);
   height: 100%;
   min-height: 0;
   max-height: none;
@@ -50,6 +53,22 @@
   caret-color: #f3f6fa;
 }
 .sketch-editor #code::selection { background: #3687be66; }
+#sketch-lines {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 40px;
+  text-align: right;
+  font: 14px/1.65 var(--mono);
+  color: #64748b;
+  background: #0c1320;
+  border-right: 1px solid #223047;
+  overflow: hidden;
+  white-space: pre;
+  padding: 10px 6px 10px 0;
+  box-sizing: border-box;
+}
 .token-type { color: #569cd6; }
 .token-keyword { color: #c586c0; }
 .token-call { color: #dcdcaa; }

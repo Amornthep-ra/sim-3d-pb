@@ -45,10 +45,10 @@
         <details class="part-menu">
           <summary class="outline">+ เพิ่มอุปกรณ์</summary>
           <div id="part-buttons">
-            <button id="wire-toggle" class="outline" aria-pressed="false">+ สายจัมเปอร์ (1 เส้น)</button>
           </div>
         </details>
         <button id="jst-toggle" class="outline" aria-pressed="false" title="ต่อสาย JST 2.0 3-pin (แดง/ขาว/ดำ) จากพอร์ต A0–A8 ไปยังเซนเซอร์">สาย JST 2.0</button>
+        <button id="wire-toggle" class="outline" aria-pressed="false">+ สายจัมเปอร์</button>
         <button id="usb-toggle" class="outline" aria-pressed="true" title="เสียบหรือถอดสาย USB Type-C เข้ากับพอร์ตบอร์ด NKP_ONE">USB Type-C: เสียบอยู่</button>
         <button id="view-toggle" class="outline" aria-pressed="true">มุมมอง 3D</button>
         <div class="rotate-toolbar-group" role="group" aria-label="เครื่องมือหมุนและย้อนกลับ">
@@ -93,9 +93,10 @@
         </button>
         <div class="world-wrap"><div id="world" class="world tilted"><svg id="wires" aria-hidden="true"></svg></div></div>
       </div>
-      <div id="circuit-tip" role="status">คลิกอุปกรณ์เพื่อเลือก · คลิกพินสองจุดเพื่อต่อสาย</div>
+      <div id="circuit-tip" role="status">ลากป้ายชื่อเพื่อย้าย · ลากโมเดลเพื่อหมุน · เลื่อนล้อเมาส์เพื่อซูม · คลิกพินสองจุดเพื่อต่อสาย</div>
     </section>
     <section class="editor"><div class="editor-content"><div class="eyebrow">CODE EDITOR</div><div class="editor-head"><h2>เขียนโค้ด</h2><select id="sketch-preset" aria-label="เลือกตัวอย่างโค้ด"></select></div><label for="code">Arduino-style sketch</label><div class="sketch-editor">
+      <div id="sketch-lines" aria-hidden="true"></div>
       <pre id="sketch-colors" aria-hidden="true"></pre>
       <textarea id="code" maxlength="20000" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
     </div><h3>ผลการจำลอง</h3><pre id="console" aria-live="polite">กด Run เพื่อเริ่มจำลอง</pre></div></section>
