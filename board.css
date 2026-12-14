@@ -50,24 +50,33 @@
   background: #17262b;
   cursor: crosshair;
 }
+.board-unit .board-pin::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
 .board-pin:hover, .board-pin:focus-visible, .board-pin.active {
   background: var(--sky);
   border-color: #cef2fe;
   outline: 1px solid var(--sky);
+  z-index: 25;
 }
 .board-pin:hover::after, .board-pin:focus-visible::after {
   content: attr(data-name);
   position: absolute;
   left: 50%;
-  bottom: calc(100% + 3px);
+  bottom: calc(100% + 6px);
   transform: translateX(-50%);
-  padding: 2px 4px;
+  padding: 4px 8px;
   background: #0b1524;
   color: #eef9ff;
+  border: 1px solid #38bdf8;
   border-radius: 3px;
-  font: 700 9px var(--mono);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.55);
+  font: 700 11px/1.2 var(--mono);
   white-space: nowrap;
   pointer-events: none;
+  z-index: 30;
 }
 
 /* Give the single supported board a legible preview on narrow screens too. */
@@ -86,7 +95,15 @@
   border-color: #fb7185;
   background: #622133;
 }
-.unit-caption { user-select: none; }
+.unit-caption {
+  user-select: none;
+  cursor: grab;
+}
+.unit-caption::before {
+  content: "⋮⋮ ";
+  opacity: .55;
+  letter-spacing: -1px;
+}
 /* 3D PrinceBot component library cards & workspace units */
 .parts-showcase {
   padding-top: 6px;

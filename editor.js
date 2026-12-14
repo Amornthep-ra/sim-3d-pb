@@ -1,5 +1,6 @@
 const code = document.getElementById('code')
 const colors = document.getElementById('sketch-colors')
+const lines = document.getElementById('sketch-lines')
 
 // Scan whole comments and strings before identifiers so text inside them keeps its color.
 const tokenPattern = /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[^\n]|[^"\\\n])*"?|'(?:\\[^\n]|[^'\\\n])*'?|\b(?:0[xX][\da-fA-F]+|0[bB][01]+|\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)[uUlLfF]*\b|\b[A-Za-z_]\w*\b/g
@@ -23,6 +24,7 @@ function tokenKind(token, source, end) {
 function synchronizeScroll() {
   colors.scrollLeft = code.scrollLeft
   colors.scrollTop = code.scrollTop
+  lines.scrollTop = code.scrollTop
 }
 
 function highlight() {
@@ -43,6 +45,8 @@ function highlight() {
   // A final marker preserves the height of an empty line after a trailing newline.
   output.append(source.slice(offset), '\u200b')
   colors.replaceChildren(output)
+  const lineCount = source.split('\n').length
+  lines.textContent = Array.from({ length: lineCount }, (_, index) => index + 1).join('\n')
   synchronizeScroll()
 }
 
@@ -121,6 +125,7 @@ code.addEventListener('keydown', event => {
 new ResizeObserver(() => {
   colors.style.width = code.clientWidth + 'px'
   colors.style.height = code.clientHeight + 'px'
+  lines.style.height = code.clientHeight + 'px'
   synchronizeScroll()
 }).observe(code)
 highlight()
