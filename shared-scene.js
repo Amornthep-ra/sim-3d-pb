@@ -111,10 +111,11 @@ export function createLabScene(world) {
       group.position.set(x, -y, 0)
       const fit = Math.min(width / size.x, height / size.y) * (board ? .88 : .93)
       group.scale.setScalar(el.classList.contains('webgl-part-unit') ? Math.min(moduleScale, fit) : fit)
-      shadow.position.set(x + 3, -y - 5, -14)
+      group.updateMatrixWorld(true)
+      const box = new THREE.Box3().setFromObject(group)
+      shadow.position.set(x + 3, -y - 5, Math.min(-14, box.min.z - 6))
       shadow.rotation.z = group.rotation.z
       shadow.scale.set(size.x * group.scale.x * 1.25, size.y * group.scale.y * 1.25, 1)
-      group.updateMatrixWorld(true)
       origin = project(group.position)
       el.style.translate = (origin.x - x) + 'px ' + (origin.y - y) + 'px'
       update?.()
@@ -169,7 +170,7 @@ export function createLabScene(world) {
       canvas.dataset.ready = 'true'
     }
     const { pitch, yaw } = getOrbit()
-    camera.rotation.set(pitch, yaw, 0, 'YXZ')
+    camera.rotation.set(pitch, 0, yaw, 'ZXY')
     camera.position.set(0,0,3600).applyQuaternion(camera.quaternion).add(center)
     camera.left = (view.left - origin.left) / scale - center.x
     camera.top = (origin.top - view.top) / scale - center.y

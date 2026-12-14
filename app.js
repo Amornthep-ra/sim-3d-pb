@@ -1,7 +1,7 @@
 import { createLabScene } from './shared-scene.js'
 import {
   initCamera, setTopView, cameraScale, visibleWorldBounds, getCameraState, isValidCameraState,
-  resetCamera, zoomOutCamera, selectMode, handActive, orbitActive,
+  resetCamera, zoomOutCamera, selectMode, handActive,
 } from './camera.js'
 import {initFold} from './fold.js'
 import { nkpBoard, nkpSockets, portAliases } from './nkp-board.js'
@@ -1272,10 +1272,10 @@ function addUnit(type, restoredUnit = null) {
   unit.visual = model.element
   element.append(unit.visual)
   element.addEventListener('pointerdown', event => {
-    if (!handActive() && !orbitActive() && !event.target.closest('button, input, select, label')) selectUnit(unit)
+    if (!handActive() && !event.target.closest('button, input, select, label')) selectUnit(unit)
   })
   unit.visual.addEventListener('focus', () => {
-    if (!handActive() && !orbitActive()) selectUnit(unit)
+    if (!handActive()) selectUnit(unit)
   })
   const caption = document.createElement('div')
   caption.className = 'unit-caption'
@@ -1322,10 +1322,48 @@ function addUnit(type, restoredUnit = null) {
   return unit
 }
 
+function startModelRotate(unit, e) {
+  selectUnit(unit)
+  const element = unit.element
+  let lastX = e.clientX
+  let lastY = e.clientY
+  let rotated = false
+  function rotateUnit(move) {
+    if (move.pointerId !== e.pointerId) return
+    const dx = move.clientX - lastX
+    const dy = move.clientY - lastY
+    if (!rotated && Math.hypot(dx, dy) < 3) return
+    if (!rotated) {
+      rotated = true
+      element.classList.add('rotating')
+    }
+    lastX = move.clientX
+    lastY = move.clientY
+    unit.model.rotate3dBy(-dy * 0.45, dx * 0.45)
+  }
+  function finish(event) {
+    if (event.type !== 'blur' && event.pointerId !== e.pointerId) return
+    window.removeEventListener('pointermove', rotateUnit)
+    window.removeEventListener('pointerup', finish)
+    window.removeEventListener('pointercancel', finish)
+    window.removeEventListener('blur', finish)
+    element.classList.remove('rotating')
+    if (rotated) scheduleSave()
+  }
+  window.addEventListener('pointermove', rotateUnit)
+  window.addEventListener('pointerup', finish)
+  window.addEventListener('pointercancel', finish)
+  window.addEventListener('blur', finish)
+  return true
+}
+
 function startMove(e) {
   const caption = e.target.closest('.unit-caption, .servo-angle-readout')
   const unit = caption ? units.find(item => item.element.contains(caption)) : labScene?.pick(e)
   if (!unit) return false
+  if (handActive() && !caption && !e.shiftKey) {
+    return startModelRotate(unit, e)
+  }
   const element = unit.element
   const isBoard = unit.type === 'board'
   selectUnit(unit)
@@ -1598,11 +1636,9 @@ function cancelPin() {
   pendingCursor = null
   setJstMode(false)
   $('wire-toggle').setAttribute('aria-pressed', 'false')
-  $('circuit-tip').textContent = orbitActive()
-    ? 'โหมดหมุน 3D 360°: ลากเมาส์เพื่อหมุนรอบทิศ 360° (ดูหน้า-ข้าง-หลังได้หมด) · ล้อเมาส์เพื่อซูม'
-    : handActive()
-      ? 'โหมดมือ: ลากอุปกรณ์เพื่อย้าย · ลากพื้นเพื่อเลื่อน · คลิกขวาลากเพื่อหมุน 3D 360° · ล้อเมาส์เพื่อซูม'
-      : 'ลากพื้นว่างหรือตัวบอร์ดเพื่อหมุน 3D 360° · ลากอุปกรณ์เพื่อย้าย · คลิกพินเพื่อต่อสาย · Delete เพื่อลบ'
+  $('circuit-tip').textContent = handActive()
+    ? 'โหมดมือ: ลากบนตัวโมเดลเพื่อหมุน 3D 360° · Shift+ลากหรือลากชื่อเพื่อย้าย · ลากพื้นเพื่อเลื่อน · ล้อเมาส์เพื่อซูม'
+    : 'ลากบอร์ดหรือใช้ปุ่ม 3D เหนืออุปกรณ์เพื่อหมุน 360° · ลากอุปกรณ์เพื่อย้าย · คลิกพินเพื่อต่อสาย · Delete เพื่อลบ'
   drawWires()
 }
 
@@ -1728,7 +1764,7 @@ function connect(pin) {
 // Live wire preview + click empty workspace to add wire bend waypoints
 const worldSurface = world.closest('.world-wrap')
 worldSurface.addEventListener('pointermove', event => {
-  if (!pendingPin || handActive() || orbitActive()) return
+  if (!pendingPin || handActive()) return
   const point = clientToWorldPoint(event.clientX, event.clientY, !event.shiftKey)
   if (event.shiftKey) {
     const reference = pendingWaypoints.at(-1) ?? labScene.pinOnPlane(pendingPin)
@@ -1739,18 +1775,20 @@ worldSurface.addEventListener('pointermove', event => {
   drawWires()
 })
 worldSurface.addEventListener('pointerdown', event => {
-  if (handActive() || orbitActive() || event.altKey) return
+  if (handActive()) return
   if (!pendingPin) {
     if (event.button === 0 && !event.target.closest('.pin, button, .camera-tools, .rotate-gizmo, .wire-waypoint, .wire-mid-handle, [data-index]')) {
       const caption = event.target.closest('.unit-caption, .servo-angle-readout')
       const hitUnit = caption ? units.find(item => item.element.contains(caption)) : labScene?.pick(event)
       if (hitUnit && hitUnit.type !== 'board') {
         event.preventDefault()
-        startMove(event)
+        if (event.altKey) startModelRotate(hitUnit, event)
+        else startMove(event)
         return
       }
       if (hitUnit) {
-        selectUnit(hitUnit)
+        event.preventDefault()
+        startModelRotate(hitUnit, event)
         return
       }
       if (selectedUnit || selectedWire !== -1) {
@@ -3114,12 +3152,7 @@ initCamera(() => {
   clearSelection()
   cancelPin()
   drawWires()
-}, startMove, savedState?.camera, () => { updateViewToggle(); drawWires(); scheduleSave() }, event => {
-  if (pendingPin) return false
-  if (event.target.closest('.pin, button, input, select, label, .camera-tools, .rotate-gizmo, .wire-waypoint, .wire-mid-handle, [data-index], .unit-caption, .servo-angle-readout')) return false
-  const hit = labScene?.pick(event)
-  return !hit || hit.type === 'board'
-})
+}, startMove, savedState?.camera, () => { updateViewToggle(); drawWires(); scheduleSave() })
 initFold(drawWires, editorExpanded, expanded => {
   editorExpanded = expanded
   scheduleSave()

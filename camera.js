@@ -2,11 +2,10 @@ const world = document.getElementById('world')
 const surface = world.closest('.world-wrap')
 const minScale = 0.15
 const maxScale = 4
-const initialPitch = -0.34
-const initialYaw = 0.24
+const initialPitch = 0.35
+const maxPitch = Math.PI * 5 / 12
 let pitch = initialPitch
-let yaw = initialYaw
-const wrapAngle = angle => Math.atan2(Math.sin(angle), Math.cos(angle))
+let yaw = 0
 let topView = false
 let scale = 1
 let panX = 0
@@ -40,8 +39,8 @@ function resetSurfaceScroll() {
 export function isValidCameraState(state) {
   return state && Number.isFinite(state.panX) && Number.isFinite(state.panY) &&
     Number.isFinite(state.scale) && state.scale >= minScale && state.scale <= maxScale &&
-    (state.pitch === undefined || (Number.isFinite(state.pitch) && Math.abs(state.pitch) <= Math.PI + 1e-6)) &&
-    (state.yaw === undefined || (Number.isFinite(state.yaw) && Math.abs(state.yaw) <= Math.PI + 1e-6)) &&
+    (state.pitch === undefined || (Number.isFinite(state.pitch) && Math.abs(state.pitch) <= maxPitch)) &&
+    (state.yaw === undefined || (Number.isFinite(state.yaw) && Math.abs(state.yaw) <= Math.PI)) &&
     (state.topView === undefined || typeof state.topView === 'boolean')
 }
 
@@ -50,7 +49,7 @@ function applyCameraState(state) {
   panY = state.panY
   scale = state.scale
   pitch = state.pitch ?? initialPitch
-  yaw = state.yaw ?? initialYaw
+  yaw = state.yaw ?? 0
   topView = state.topView ?? false
   updateView()
 }
@@ -80,27 +79,17 @@ export function handActive() {
   return surface.classList.contains('hand-mode')
 }
 
-export function orbitActive() {
-  return surface.classList.contains('orbit-mode')
-}
-
-function setToolMode(mode) {
-  if (drag) {
-    try {
-      if (surface.hasPointerCapture(drag.id)) surface.releasePointerCapture(drag.id)
-    } catch {}
-  }
+function setHand(active) {
+  if (drag) surface.releasePointerCapture(drag.id)
   drag = null
-  surface.classList.remove('panning', 'orbiting')
-  surface.classList.toggle('hand-mode', mode === 'hand')
-  surface.classList.toggle('orbit-mode', mode === 'orbit')
-  document.getElementById('tool-select')?.setAttribute('aria-pressed', String(mode === 'select'))
-  document.getElementById('tool-hand')?.setAttribute('aria-pressed', String(mode === 'hand'))
-  document.getElementById('tool-orbit')?.setAttribute('aria-pressed', String(mode === 'orbit'))
+  surface.classList.remove('panning')
+  surface.classList.toggle('hand-mode', active)
+  document.getElementById('tool-hand').setAttribute('aria-pressed', active)
+  document.getElementById('tool-select').setAttribute('aria-pressed', !active)
 }
 
 export function selectMode() {
-  setToolMode('select')
+  setHand(false)
 }
 
 function updateView() {
@@ -123,8 +112,7 @@ function centerView() {
 
 export function resetCamera() {
   pitch = initialPitch
-  yaw = initialYaw
-  topView = false
+  yaw = 0
   centerView()
   onViewChange()
 }
@@ -151,7 +139,7 @@ function zoom(factor, point) {
   updateView()
 }
 
-export function initCamera(onChange, startMove, initialState = null, onCameraChange = () => {}, canDragOrbit = () => false) {
+export function initCamera(onChange, startMove, initialState = null, onCameraChange = () => {}) {
   resetSurfaceScroll()
   const restoreInitialState = isValidCameraState(initialState)
   onViewChange = onCameraChange
@@ -172,12 +160,10 @@ export function initCamera(onChange, startMove, initialState = null, onCameraCha
     button.addEventListener('click', action)
     tools.append(button)
   }
-  addButton('tool-select', 'เลือกอุปกรณ์และต่อสาย (คลิกขวาลากเพื่อหมุนฉาก 3D)', () => { setToolMode('select'); onChange() }, 'M4 3l16 10-7 1 4 6-3 2-4-7-5 5z')
-  addButton('tool-hand', 'ลากอุปกรณ์เพื่อย้าย · ลากพื้นเพื่อเลื่อน · คลิกขวาลากเพื่อหมุนฉาก · ล้อเมาส์เพื่อซูม', () => { setToolMode('hand'); onChange() },
+  addButton('tool-select', 'เลือกอุปกรณ์และต่อสาย', () => { selectMode(); onChange() }, 'M4 3l16 10-7 1 4 6-3 2-4-7-5 5z')
+  addButton('tool-hand', 'ลากอุปกรณ์เพื่อย้าย · ลากพื้นเพื่อเลื่อน · คลิกขวาลากเพื่อหมุนฉาก · ล้อเมาส์เพื่อซูม', () => { setHand(true); onChange() },
     'M7 12V5a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-13 4l-4-6c-1-2 1-3 3-2l2 2Z')
-  addButton('tool-orbit', 'หมุนมุมมอง 3D (ลากซ้ายเพื่อหมุนฉากรอบทิศ · ล้อเมาส์เพื่อซูม)', () => { setToolMode('orbit'); onChange() },
-    'M21 12a9 9 0 1 1-2.64-6.36M21 4v5h-5M12 7v5l3 2')
-  addButton('tool-reset', 'คืนมุมมอง 3D และจัดกึ่งกลาง', resetCamera,
+  addButton('tool-reset', 'จัดมุมมองให้อยู่กึ่งกลาง', resetCamera,
     'M12 3v4m0 10v4M3 12h4m10 0h4M6.3 6.3l2.8 2.8m5.8 5.8 2.8 2.8m0-11.4-2.8 2.8m-5.8 5.8-2.8 2.8')
   surface.append(tools)
   selectMode()
@@ -194,11 +180,10 @@ export function initCamera(onChange, startMove, initialState = null, onCameraCha
   initialViewObserver.observe(surface)
 
   surface.addEventListener('wheel', event => {
-    const canZoom = handActive() || orbitActive() || event.ctrlKey
-    if (!canZoom || !(event.deltaX || event.deltaY)) return
+    if (!handActive() || !(event.deltaX || event.deltaY)) return
     event.preventDefault()
     event.stopPropagation()
-    if (!event.ctrlKey && !orbitActive() && Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+    if (!event.ctrlKey && Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
       panX -= event.deltaX
       panY -= event.deltaY
       updateView()
@@ -210,59 +195,28 @@ export function initCamera(onChange, startMove, initialState = null, onCameraCha
     onViewChange()
   }, {capture:true, passive:false})
 
-  let suppressContextMenu = false
   surface.addEventListener('contextmenu', event => {
-    if ((handActive() || orbitActive() || suppressContextMenu) && !tools.contains(event.target)) {
-      event.preventDefault()
-      suppressContextMenu = false
-    }
+    if (handActive() && !tools.contains(event.target)) event.preventDefault()
   })
   surface.addEventListener('pointerdown', event => {
-    if (tools.contains(event.target)) return
-    if (event.target.closest('.rotate-gizmo') && event.button === 0 && !event.altKey) return
-    if (drag) return
-
-    const wantDirectOrbit =
-      (orbitActive() && (event.button === 0 || event.button === 2)) ||
-      event.button === 1 ||
-      (event.button === 0 && event.altKey) ||
-      (event.button === 2 && (handActive() || !event.target.closest('button, input, select')))
-    const wantDeferredOrbit =
-      !wantDirectOrbit && !handActive() && !orbitActive() && event.button === 0 && canDragOrbit(event)
-
-    if (wantDirectOrbit || wantDeferredOrbit) {
-      // Allow quick click (without dragging) to still select/deselect or cancel pending wire
-      const deferPrevent = wantDeferredOrbit || (event.button === 2 && !handActive() && !orbitActive())
-      if (!deferPrevent) {
-        event.stopPropagation()
-        event.preventDefault()
-        surface.setPointerCapture(event.pointerId)
-        surface.classList.add('orbiting')
-      }
-      drag = { id: event.pointerId, button: event.button, x: event.clientX, y: event.clientY, pan: false, moved: !deferPrevent }
-      return
-    }
-
-    if (!handActive()) return
-    if (event.button !== 0) return
+    if (!handActive() || tools.contains(event.target)) return
+    if (event.target.closest('.rotate-gizmo') && event.button === 0) return
+    if ((event.button !== 0 && event.button !== 2) || drag) return
     event.stopPropagation()
     event.preventDefault()
-    if (startMove(event)) return
+    if (event.button === 0 && startMove(event)) return
+    if (event.button === 2 && topView) {
+      topView = false
+      onViewChange()
+    }
     surface.setPointerCapture(event.pointerId)
-    drag = { id: event.pointerId, button: event.button, x: event.clientX, y: event.clientY, pan: true, moved: true }
+    drag = {id:event.pointerId, x:event.clientX, y:event.clientY, pan:event.button === 0}
     surface.classList.add('panning')
   }, true)
-  window.addEventListener('pointermove', event => {
+  surface.addEventListener('pointermove', event => {
     if (drag?.id !== event.pointerId) return
     const dx = event.clientX - drag.x
     const dy = event.clientY - drag.y
-    if (!drag.moved && Math.hypot(dx, dy) < 4) return
-    if (!drag.moved) {
-      drag.moved = true
-      if (drag.button === 2) suppressContextMenu = true
-      try { surface.setPointerCapture(event.pointerId) } catch {}
-      surface.classList.add('orbiting')
-    }
     drag.x = event.clientX
     drag.y = event.clientY
     if (drag.pan) {
@@ -270,27 +224,22 @@ export function initCamera(onChange, startMove, initialState = null, onCameraCha
       panY += dy
       updateView()
     } else {
-      if (topView) topView = false
-      const dir = Math.cos(pitch) < 0 ? -1 : 1
-      yaw = wrapAngle(yaw - dx * 0.0085 * dir)
-      pitch = wrapAngle(pitch - dy * 0.0085)
+      const angle = yaw - dx * 0.008
+      yaw = Math.atan2(Math.sin(angle), Math.cos(angle))
+      pitch = Math.max(-maxPitch, Math.min(maxPitch, pitch + dy * 0.008))
     }
     onViewChange()
   })
   function finishPan(event) {
     if (drag?.id !== event.pointerId) return
-    if (drag.moved && !drag.pan && drag.button === 2) suppressContextMenu = true
-    try {
-      if (surface.hasPointerCapture(event.pointerId)) surface.releasePointerCapture(event.pointerId)
-    } catch {}
     drag = null
-    surface.classList.remove('panning', 'orbiting')
+    surface.classList.remove('panning')
   }
-  window.addEventListener('pointerup', finishPan)
-  window.addEventListener('pointercancel', finishPan)
+  surface.addEventListener('pointerup', finishPan)
+  surface.addEventListener('pointercancel', finishPan)
   surface.addEventListener('lostpointercapture', finishPan)
   surface.addEventListener('click', event => {
-    if ((surface.classList.contains('hand-mode') || surface.classList.contains('orbit-mode')) && !tools.contains(event.target) && !event.target.closest('.rotate-gizmo')) {
+    if (surface.classList.contains('hand-mode') && !tools.contains(event.target) && !event.target.closest('.rotate-gizmo')) {
       event.stopPropagation()
     }
   }, true)
