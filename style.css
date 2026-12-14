@@ -73,3 +73,55 @@ footer{border-top:1px solid var(--line);display:flex;justify-content:space-betwe
 .card:hover{border-color:#57dfbd}
 .card[aria-pressed=true]{border-color:#57dfbd;box-shadow:0 0 0 1px #57dfbd65,0 8px 24px #02061760}
 .board-art{background:radial-gradient(ellipse at 55% 54%,#234b5966,transparent 74%),radial-gradient(#799da365 1px,transparent 1px) 0 0/16px 16px,#121827}
+
+.top-actions{display:flex;align-items:center;gap:8px}
+.manual-shortcut{display:block;margin-top:18px}
+#manual{min-height:calc(100vh - 76px);background:radial-gradient(circle at 85% 12%,#14385255,transparent 32%),var(--bg)}
+.manual-back{position:absolute;top:92px;left:max(4vw,calc((100vw - 1312px)/2));z-index:5}
+.manual-shell{width:min(92%,1312px);margin:auto;padding:88px 0 56px}
+.manual-header{margin-bottom:28px;padding:26px 28px;border:1px solid #29445c;border-radius:16px;background:linear-gradient(135deg,#111b32,#102d3a)}
+.manual-header h1{font-size:clamp(36px,5vw,68px);margin:8px 0}
+.manual-header p{color:#bdcce0}
+.manual-section-head{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-bottom:16px}
+.manual-section-head h2{font-size:clamp(23px,3vw,32px);margin-top:5px}
+.manual-step-count{border:1px solid #2f4f69;border-radius:999px;color:var(--sky);padding:6px 12px;font:700 12px var(--mono)}
+.manual-checklist{margin-bottom:34px}
+.checklist-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.checklist-grid li{display:flex;gap:10px;min-height:150px;padding:16px;border:1px solid #2b4059;border-radius:12px;background:#111b2d}
+.checklist-grid li>span{flex:0 0 30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--sky);color:#071827;font:900 14px var(--mono)}
+.checklist-grid strong{display:block;margin-bottom:6px;color:#eef6ff}
+.checklist-grid p{color:var(--muted);font-size:14px}
+.checklist-grid b,.checklist-grid code{color:#86efac}
+.manual-guide-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,.7fr);gap:18px;align-items:start}
+.manual-board{min-width:0;border:1px solid #2d4a61;border-radius:16px;background:radial-gradient(circle at 70% 35%,#183b6a66,transparent 45%),#0d1728;overflow:hidden;padding:10px}
+#manual-board-svg{display:block;width:100%;height:auto}
+#manual-board-svg text{font:700 18px system-ui,"Noto Sans Thai",sans-serif;fill:#dce9df}
+.manual-svg-feature{opacity:.72;transition:opacity .18s,filter .18s}
+.manual-svg-feature.active{opacity:1;filter:drop-shadow(0 0 11px #57dfbd)}
+.manual-pin-markers circle,.manual-pin-numbers text{cursor:pointer}
+.manual-pin-markers circle{transition:filter .18s,fill .18s}
+.manual-pin-markers circle.active{fill:#fff;filter:drop-shadow(0 0 10px #57dfbd)}
+.manual-pin-numbers text{pointer-events:none}
+.manual-legend{display:grid;gap:8px}
+.manual-point{width:100%;display:grid;grid-template-columns:34px 1fr;gap:10px;text-align:left;align-items:start;border:1px solid #2b4059;border-radius:10px;background:#111b2d;color:var(--text);padding:10px}
+.manual-point>b{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#1b354c;color:var(--sky);font:900 13px var(--mono)}
+.manual-point strong{display:block;margin-bottom:3px}
+.manual-point small{display:block;color:var(--muted);line-height:1.45}
+.manual-point.active{border-color:var(--sky);background:#102a35;box-shadow:0 0 0 1px #57dfbd55}
+.manual-point.active>b{background:var(--sky);color:#071827}
+@media(max-width:900px){
+  .top-actions{gap:5px}.top-actions .outline{font-size:12px;padding:7px 9px}
+  .manual-shell{width:min(94%,1312px)}
+  .checklist-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .manual-guide-layout{grid-template-columns:1fr}
+  .manual-legend{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px){
+  .top-actions #guide{display:none}
+  .manual-back{top:74px;left:3vw}
+  .manual-shell{padding-top:80px}
+  .checklist-grid,.manual-legend{grid-template-columns:1fr}
+  .manual-header{padding:18px}
+  .manual-board{padding:4px}
+  #manual-board-svg text{font-size:16px}
+}

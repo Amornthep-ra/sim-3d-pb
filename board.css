@@ -843,6 +843,11 @@
   border-radius: 5px;
   background: transparent;
 }
+
+#manual-board-svg .manual-pin-markers circle,
+#manual-board-svg .manual-svg-feature {
+  cursor: pointer;
+}
 #wires .wire-flow { filter:drop-shadow(0 0 5px #fde68a); }
 #wires .wire-jumper-boot { filter:drop-shadow(0 3px 3px #0007); }
 #world .wire-pin-highlight {
