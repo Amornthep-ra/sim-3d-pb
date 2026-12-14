@@ -1,5 +1,6 @@
+import { createLabScene } from './shared-scene.js'
 import {
-  initCamera, cameraScale, visibleWorldBounds, getCameraState, isValidCameraState,
+  initCamera, setTopView, cameraScale, visibleWorldBounds, getCameraState, isValidCameraState,
   resetCamera, zoomOutCamera, selectMode, handActive,
 } from './camera.js'
 import {initFold} from './fold.js'
@@ -99,6 +100,7 @@ $('guide').onclick = () => $('help').showModal()
 setTimeout(() => $('welcome').remove(), 1400)
 
 const world = $('world')
+let labScene
 const components = {
   ...Object.fromEntries(
     Object.entries(PRINCEBOT_PARTS).map(([key, part]) => [key, {
@@ -299,6 +301,7 @@ let units = []
 let connections = [] // Array of { a, b, kind: 'wire' | 'jst', color?: string, points?: Array<{x:number,y:number}> }
 let nextUnit = 0
 let pendingPin = null
+let movingWire = null
 let pendingWaypoints = []
 let pendingCursor = null
 let jstMode = false
@@ -647,6 +650,11 @@ function openLab(restoredState = null) {
   $('lab-board').textContent = board.title
   $('picker').hidden = true
   $('lab').hidden = false
+  if (!labScene) {
+    labScene = createLabScene(world)
+    new ResizeObserver(drawWires).observe(world.parentElement)
+  }
+  updateViewToggle()
 
   if (isNewLab) {
     if (!restoredState) resetCamera()
@@ -694,11 +702,15 @@ $('back').onclick = () => {
   cards[activeBoard].focus()
 }
 
-$('view-toggle').onclick = event => {
-  const tilted = world.classList.toggle('tilted')
-  event.currentTarget.textContent = tilted ? 'มุมมอง 3D' : 'มุมมองด้านบน'
-  event.currentTarget.setAttribute('aria-pressed', tilted)
-  drawWires()
+function updateViewToggle() {
+  const tilted = !getCameraState().topView
+  world.classList.toggle('tilted', tilted)
+  $('view-toggle').textContent = tilted ? 'มุมมอง 3D' : 'มุมมองด้านบน'
+  $('view-toggle').setAttribute('aria-pressed', tilted)
+}
+$('view-toggle').onclick = () => {
+  setTopView(!getCameraState().topView)
+  updateViewToggle()
 }
 
 $('wire-toggle').onclick = () => {
@@ -787,7 +799,6 @@ function attachBoardPins(unit, board) {
       socket.element.style.left = position.x + 'px'
       socket.element.style.top = position.y + 'px'
     }
-    if (unit.element.isConnected) drawWires()
   })
 }
 
@@ -892,13 +903,13 @@ function attachSensorControls(unit) {
     toggle.type = 'button'
     toggle.textContent = unit.closed ? 'ON' : 'OFF'
     toggle.setAttribute('aria-pressed', String(unit.closed))
-    unit.visual.classList.toggle('closed', unit.closed)
+    unit.model.setSimState({closed: unit.closed})
     card.classList.toggle('powered', unit.closed)
     toggle.onclick = () => {
       unit.closed = !unit.closed
       toggle.textContent = unit.closed ? 'ON' : 'OFF'
       toggle.setAttribute('aria-pressed', String(unit.closed))
-      unit.visual.classList.toggle('closed', unit.closed)
+      unit.model.setSimState({closed: unit.closed})
       card.classList.toggle('powered', unit.closed)
       renderSignals()
       scheduleSave()
@@ -959,7 +970,7 @@ function attachSensorControls(unit) {
 }
 
 function updateServoDisplay(unit) {
-  unit.servoArm.style.transform = `translate3d(0,-16px,23px) rotateZ(${unit.servoAngle}deg)`
+  unit.model.setSimState({angle: unit.servoAngle})
   unit.servoAngleLabel.textContent = `${unit.servoAngle}°`
 }
 
@@ -1011,7 +1022,12 @@ function placeUnitInView(unit, zoomOutAttempts = 0) {
       top + height + gap <= boardTop ||
       boardTop + board.element.offsetHeight + gap <= top
   }
-  const isClear = (left, top) => isClearOfBoard(left, top) && units.every(existing => {
+  const inView = (left, top) => {
+    const p = labScene.projectPlane(left + width / 2, top + height / 2)
+    return p.x >= bounds.left + width / 2 && p.x <= bounds.right - width / 2 &&
+      p.y >= bounds.top + height / 2 && p.y <= bounds.bottom - height / 2
+  }
+  const isClear = (left, top) => inView(left, top) && isClearOfBoard(left, top) && units.every(existing => {
     if (existing === unit || existing.type === 'board') return true
     const otherLeft = existing.element.offsetLeft
     const otherTop = existing.element.offsetTop
@@ -1050,6 +1066,9 @@ function placeUnitInView(unit, zoomOutAttempts = 0) {
   }
   const position = search(minLeft, maxLeft, minTop, maxTop)
   if (position) return position
+  // After orbiting, visible circuit coordinates can lie outside the unrotated bounds.
+  const visible = search(0, worldMaxLeft, 0, worldMaxTop)
+  if (visible) return visible
   if (zoomOutAttempts < 20 && zoomOutCamera()) {
     return placeUnitInView(unit, zoomOutAttempts + 1)
   }
@@ -1097,7 +1116,6 @@ function attachPartPins(unit, type, captionText) {
         unit.rotateGizmo.style.top = Math.max(-4, projected.top - 6) + 'px'
       }
     }
-    if (unit.element.isConnected) drawWires()
   })
 }
 
@@ -1212,7 +1230,7 @@ function addUnit(type, restoredUnit = null) {
     element.style.left = '50%'
     element.style.top = '50%'
   }
-  const model = createModel(isBoard ? board : type)
+  const model = createModel(isBoard ? board : type, unit)
   unit.model = model
   unit.visual = model.element
   element.append(unit.visual)
@@ -1228,7 +1246,6 @@ function addUnit(type, restoredUnit = null) {
   unit.captionEl = caption
   if (!isBoard) element.append(caption)
   if (type === 'servo') {
-    unit.servoArm = unit.visual.querySelector('.servo-rotor')
     unit.servoAngleLabel = document.createElement('span')
     unit.servoAngleLabel.className = 'servo-angle-readout'
     element.append(unit.servoAngleLabel)
@@ -1247,20 +1264,8 @@ function addUnit(type, restoredUnit = null) {
       })
       attachPartPins(unit, type, caption.textContent)
     } else {
-      const pinRow = document.createElement('div')
-      pinRow.className = 'pins'
-      for (const name of components[type].pins) {
-        const pin = document.createElement('button')
-        pin.className = 'pin'
-        pin.textContent = name
-        pin.title = name
-        pin.setAttribute('aria-label', caption.textContent + ' ' + name)
-        const connectionPoint = { unit, name, isJst: false, element: pin }
-        unit.pins[name] = connectionPoint
-        pin.onclick = () => connect(connectionPoint)
-        pinRow.append(pin)
-      }
-      element.append(pinRow)
+      element.classList.add('basic-unit')
+      attachPartPins(unit, type, caption.textContent)
     }
     attachRotateGizmo(unit)
     attachSensorControls(unit)
@@ -1276,72 +1281,66 @@ function addUnit(type, restoredUnit = null) {
     element.style.top = position.top + 'px'
     selectUnit(unit)
   }
-  enableDrag(unit)
   scheduleSave()
   return unit
 }
 
-function enableDrag(unit) {
+function startMove(e) {
+  const caption = e.target.closest('.unit-caption, .servo-angle-readout')
+  const unit = caption ? units.find(item => item.element.contains(caption)) : labScene?.pick(e)
+  if (!unit) return false
   const element = unit.element
-  element.onpointerdown = e => {
-    if (e.button !== 0 || e.target.closest('button, input, select, label')) return
-    const isBoard = unit.type === 'board'
-    const inHand = handActive()
-    if (isBoard) {
-      if (!inHand || (e.target.closest('.model-control') && !e.shiftKey)) return
-    } else if (inHand) {
-      // In Hand mode: drag caption or Shift+drag anywhere to move; drag 3D model to rotate
-      if (e.target.closest('.model-control') && !e.shiftKey) return
-    }
-    if (!inHand && !isBoard) selectUnit(unit)
-    e.preventDefault()
-    const trash = $('remove')
-    const start = { x: e.clientX, y: e.clientY, left: element.offsetLeft, top: element.offsetTop }
-    let moved = false
-    const overTrash = event => {
-      const bounds = trash.getBoundingClientRect()
-      return !isBoard && event.clientX >= bounds.left && event.clientX <= bounds.right &&
-        event.clientY >= bounds.top && event.clientY <= bounds.bottom
-    }
-    function moveUnit(move) {
-      if (move.pointerId !== e.pointerId) return
-      const dx = move.clientX - start.x
-      const dy = move.clientY - start.y
-      if (!moved && Math.hypot(dx, dy) < 3) return
-      if (!moved) {
-        moved = true
-        element.classList.add('dragging')
-      }
-      const scale = cameraScale()
-      const left = start.left + dx / scale
-      const top = start.top + dy / scale
-      const offsetX = isBoard ? element.offsetWidth / 2 : 0
-      const offsetY = isBoard ? element.offsetHeight / 2 : 0
-      element.style.left = Math.max(offsetX, Math.min(world.clientWidth - element.offsetWidth + offsetX, left)) + 'px'
-      element.style.top = Math.max(offsetY, Math.min(world.clientHeight - element.offsetHeight + offsetY, top)) + 'px'
-      trash.classList.toggle('drop-target', overTrash(move))
-      drawWires()
-      scheduleSave()
-    }
-    function finish(event) {
-      if (event.type !== 'blur' && event.pointerId !== e.pointerId) return
-      window.removeEventListener('pointermove', moveUnit)
-      window.removeEventListener('pointerup', finish)
-      window.removeEventListener('pointercancel', finish)
-      window.removeEventListener('blur', finish)
-      element.classList.remove('dragging')
-      trash.classList.remove('drop-target')
-      if (moved && event.type === 'pointerup' && overTrash(event)) {
-        selectUnit(unit)
-        trash.click()
-      }
-      if (moved) scheduleSave()
-    }
-    window.addEventListener('pointermove', moveUnit)
-    window.addEventListener('pointerup', finish)
-    window.addEventListener('pointercancel', finish)
-    window.addEventListener('blur', finish)
+  const isBoard = unit.type === 'board'
+  selectUnit(unit)
+  const trash = $('remove')
+  const start = { x: e.clientX, y: e.clientY, left: element.offsetLeft, top: element.offsetTop }
+  let moved = false
+  const overTrash = event => {
+    const bounds = trash.getBoundingClientRect()
+    return !isBoard && event.clientX >= bounds.left && event.clientX <= bounds.right &&
+      event.clientY >= bounds.top && event.clientY <= bounds.bottom
   }
+  function moveUnit(move) {
+    if (move.pointerId !== e.pointerId) return
+    const dx = move.clientX - start.x
+    const dy = move.clientY - start.y
+    if (!moved && Math.hypot(dx, dy) < 3) return
+    if (!moved) {
+      moved = true
+      element.classList.add('dragging')
+    }
+    const scale = cameraScale()
+    const a = labScene.unproject(0, 0)
+    const b = labScene.unproject(dx / scale, dy / scale)
+    const left = start.left + b.x - a.x
+    const top = start.top + b.y - a.y
+    const offsetX = isBoard ? element.offsetWidth / 2 : 0
+    const offsetY = isBoard ? element.offsetHeight / 2 : 0
+    element.style.left = Math.max(offsetX, Math.min(world.clientWidth - element.offsetWidth + offsetX, left)) + 'px'
+    element.style.top = Math.max(offsetY, Math.min(world.clientHeight - element.offsetHeight + offsetY, top)) + 'px'
+    trash.classList.toggle('drop-target', overTrash(move))
+    drawWires()
+    scheduleSave()
+  }
+  function finish(event) {
+    if (event.type !== 'blur' && event.pointerId !== e.pointerId) return
+    window.removeEventListener('pointermove', moveUnit)
+    window.removeEventListener('pointerup', finish)
+    window.removeEventListener('pointercancel', finish)
+    window.removeEventListener('blur', finish)
+    element.classList.remove('dragging')
+    trash.classList.remove('drop-target')
+    if (moved && event.type === 'pointerup' && overTrash(event)) {
+      selectUnit(unit)
+      trash.click()
+    }
+    if (moved) scheduleSave()
+  }
+  window.addEventListener('pointermove', moveUnit)
+  window.addEventListener('pointerup', finish)
+  window.addEventListener('pointercancel', finish)
+  window.addEventListener('blur', finish)
+  return true
 }
 
 function updateWirePalette() {
@@ -1353,6 +1352,10 @@ function updateWirePalette() {
   palette.hidden = !conn
   if (!conn) return
   if (swatchesEl) {
+    for (const end of ['a', 'b']) {
+      const pin = conn[end]
+      $('move-wire-' + end).textContent = (end === 'a' ? 'ย้ายต้นสาย ' : 'ย้ายปลายสาย ') + (pin.port || pin.name)
+    }
     swatchesEl.hidden = conn.kind !== 'wire'
     const currentColor = conn.color ?? activeWireColor
     for (const btn of swatchesEl.querySelectorAll('.wire-swatch')) {
@@ -1400,7 +1403,25 @@ $('wire-straighten')?.addEventListener('click', () => {
   saveState()
 })
 
+// Commit only when a valid replacement pin is picked. Esc retains the old connection.
+for (const end of ['a', 'b']) {
+  $('move-wire-' + end).onclick = () => {
+    const wire = connections[selectedWire]
+    if (!wire) return
+    cancelPin()
+    clearSelection()
+    const anchor = wire[end === 'a' ? 'b' : 'a']
+    if (wire.kind === 'jst') setJstMode(true)
+    connect(anchor)
+    movingWire = {wire, end}
+    pendingWaypoints = [...(wire.points ?? [])]
+    if (end === 'a') pendingWaypoints.reverse()
+    $('circuit-tip').textContent = 'คลิกพินใหม่เพื่อย้ายสาย หรือกด Esc เพื่อใช้พินเดิม'
+  }
+}
+
 function selectWireAt(index) {
+  cancelPin()
   clearSelection()
   selectedWire = index
   $('remove').disabled = false
@@ -1499,7 +1520,7 @@ $('remove').onclick = () => {
   if (selectedWire !== -1) connections.splice(selectedWire, 1)
   if (selectedUnit && selectedUnit.type !== 'board') {
     connections = connections.filter(conn => conn.a.unit !== selectedUnit && conn.b.unit !== selectedUnit)
-    if (pendingPin?.unit === selectedUnit) cancelPin()
+    if (movingWire || pendingPin?.unit === selectedUnit) cancelPin()
     disposeUnit(selectedUnit)
     units = units.filter(unit => unit !== selectedUnit)
     syncControlsPanel()
@@ -1527,6 +1548,7 @@ $('clear-circuit').onclick = () => {
   saveState()
 }
 function cancelPin() {
+  movingWire = null
   pendingPin?.element.classList.remove('active')
   pendingPin = null
   pendingWaypoints = []
@@ -1534,8 +1556,8 @@ function cancelPin() {
   setJstMode(false)
   $('wire-toggle').setAttribute('aria-pressed', 'false')
   $('circuit-tip').textContent = handActive()
-    ? 'ลากพื้นเพื่อเลื่อน · ล้อเมาส์เพื่อซูม · ลากโมเดลเพื่อหมุน · Shift + ลากเพื่อย้ายตำแหน่ง'
-    : 'ลากอุปกรณ์เพื่อย้ายตำแหน่ง · คลิกพินแล้วคลิกพื้นว่างเพื่อดัดจุดหักมุมสาย · Delete เพื่อลบ · Ctrl+Z ย้อนกลับ'
+    ? 'ลากอุปกรณ์เพื่อย้าย · ลากพื้นเพื่อเลื่อน · คลิกขวาลากเพื่อหมุนฉาก · ล้อเมาส์เพื่อซูม'
+    : 'คลิกพินเพื่อต่อสาย · คลิกพื้นว่างเพื่อเพิ่มจุดหักมุม · ใช้โหมดมือเพื่อย้ายอุปกรณ์ · Delete เพื่อลบ · Ctrl+Z ย้อนกลับ'
   drawWires()
 }
 
@@ -1558,8 +1580,7 @@ function smartWireColor(sourcePin) {
 function clientToWorldPoint(clientX, clientY, snap = true) {
   const origin = $('wires').getBoundingClientRect()
   const scale = cameraScale()
-  let x = (clientX - origin.left) / scale
-  let y = (clientY - origin.top) / scale
+  let {x,y} = labScene.unproject((clientX - origin.left) / scale, (clientY - origin.top) / scale)
   if (snap) {
     x = Math.round(x / 16) * 16
     y = Math.round(y / 16) * 16
@@ -1582,6 +1603,7 @@ function connect(pin) {
   const wantJst = jstMode || clickedSensorJst || (pendingPin?.isJst && pendingPin.unit.type !== 'board')
 
   if (!pendingPin) {
+    if (selectedWire !== -1) clearSelection()
     if (jstMode && !pin.isJst) {
       $('circuit-tip').textContent = 'สาย JST 2.0 ใช้ต่อเฉพาะพอร์ต A0–A8 บนบอร์ดกับช่อง JST 2.0 ของเซนเซอร์'
       return
@@ -1609,7 +1631,22 @@ function connect(pin) {
     return
   }
 
-  if (wantJst) {
+  if (movingWire) {
+    const { wire, end } = movingWire
+    if (wire.kind === 'jst') {
+      if (!pin.isJst || (pin.unit.type === 'board') === (pendingPin.unit.type === 'board') ||
+          connections.some(c => c !== wire && c.kind === 'jst' && (c.a === pin || c.b === pin))) {
+        $('circuit-tip').textContent = 'เลือกพอร์ต JST ที่ว่างและตรงกับชนิดปลายสายเดิม หรือกด Esc เพื่อยกเลิก'
+        return
+      }
+    } else if ((pin.isJst && pin.unit.type !== 'board') || connections.some(c =>
+        c !== wire && [c.a,c.b].includes(pin) && [c.a,c.b].includes(pendingPin))) {
+      $('circuit-tip').textContent = 'เลือกพินจัมเปอร์ที่ไม่ซ้ำกับสายเดิม หรือกด Esc เพื่อยกเลิก'
+      return
+    }
+    wire[end] = pin
+    wire.points = end === 'b' ? pendingWaypoints : [...pendingWaypoints].reverse()
+  } else if (wantJst) {
     const validJstPair = pendingPin.isJst && pin.isJst &&
       ((pendingPin.unit.type === 'board' && pin.unit.type !== 'board') ||
        (pendingPin.unit.type !== 'board' && pin.unit.type === 'board'))
@@ -1649,10 +1686,7 @@ worldSurface.addEventListener('pointermove', event => {
   if (!pendingPin || handActive()) return
   const point = clientToWorldPoint(event.clientX, event.clientY, !event.shiftKey)
   if (event.shiftKey) {
-    const reference = pendingWaypoints.at(-1) ?? (() => {
-      const [x, y] = pinCenter(pendingPin)
-      return { x, y }
-    })()
+    const reference = pendingWaypoints.at(-1) ?? labScene.pinOnPlane(pendingPin)
     pendingCursor = snapOrthogonalPoint(point, reference)
   } else {
     pendingCursor = point
@@ -1680,10 +1714,7 @@ worldSurface.addEventListener('pointerdown', event => {
   if (event.target.closest('.unit:not(.board-unit)')) return
   let pt = clientToWorldPoint(event.clientX, event.clientY, !event.shiftKey)
   if (event.shiftKey) {
-    const reference = pendingWaypoints.at(-1) ?? (() => {
-      const [x, y] = pinCenter(pendingPin)
-      return { x, y }
-    })()
+    const reference = pendingWaypoints.at(-1) ?? labScene.pinOnPlane(pendingPin)
     pt = snapOrthogonalPoint(pt, reference)
   }
   pendingWaypoints.push(pt)
@@ -1697,48 +1728,6 @@ worldSurface.addEventListener('contextmenu', event => {
   }
 })
 
-function buildRoundedPath(pts, radius = 14) {
-  if (pts.length < 2) return ''
-  if (pts.length === 2) {
-    const [p1, p2] = pts
-    const lift = Math.max(26, Math.abs(p1.x - p2.x) * 0.24)
-    return `M${p1.x} ${p1.y} C${p1.x} ${p1.y - lift} ${p2.x} ${p2.y - lift} ${p2.x} ${p2.y}`
-  }
-  let d = `M${pts[0].x} ${pts[0].y}`
-  for (let i = 1; i < pts.length - 1; i++) {
-    const prev = pts[i - 1]
-    const curr = pts[i]
-    const next = pts[i + 1]
-    const v1x = prev.x - curr.x
-    const v1y = prev.y - curr.y
-    const v2x = next.x - curr.x
-    const v2y = next.y - curr.y
-    const len1 = Math.hypot(v1x, v1y) || 1
-    const len2 = Math.hypot(v2x, v2y) || 1
-    const r = Math.min(radius, len1 * 0.45, len2 * 0.45)
-    const startX = curr.x + (v1x / len1) * r
-    const startY = curr.y + (v1y / len1) * r
-    const endX = curr.x + (v2x / len2) * r
-    const endY = curr.y + (v2y / len2) * r
-    d += ` L${startX} ${startY} Q${curr.x} ${curr.y} ${endX} ${endY}`
-  }
-  const last = pts[pts.length - 1]
-  d += ` L${last.x} ${last.y}`
-  return d
-}
-
-function offsetPolyline(pts, offset) {
-  if (offset === 0) return pts
-  return pts.map((p, i) => {
-    const prev = pts[Math.max(0, i - 1)]
-    const next = pts[Math.min(pts.length - 1, i + 1)]
-    const dx = next.x - prev.x
-    const dy = next.y - prev.y
-    const len = Math.hypot(dx, dy) || 1
-    return { x: p.x + (-dy / len) * offset, y: p.y + (dx / len) * offset }
-  })
-}
-
 function startWaypointDrag(event, conn, wpIndex) {
   event.stopPropagation()
   event.preventDefault()
@@ -1750,8 +1739,7 @@ function startWaypointDrag(event, conn, wpIndex) {
       if (wpIndex > 0) {
         reference = conn.points[wpIndex - 1]
       } else {
-        const [x, y] = pinCenter(conn.a)
-        reference = { x, y }
+        reference = labScene.pinOnPlane(conn.a)
       }
       point = snapOrthogonalPoint(point, reference)
     }
@@ -1773,16 +1761,6 @@ function startWaypointDrag(event, conn, wpIndex) {
   window.addEventListener('blur', finish)
 }
 
-function pinCenter(pin) {
-  const rect = pin.element.getBoundingClientRect()
-  const origin = $('wires').getBoundingClientRect()
-  const scale = cameraScale()
-  return [
-    (rect.left + rect.width / 2 - origin.left) / scale,
-    (rect.top + rect.height / 2 - origin.top) / scale,
-  ]
-}
-
 function svgEl(tag, attrs = {}) {
   const el = document.createElementNS('http://www.w3.org/2000/svg', tag)
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v))
@@ -1795,33 +1773,22 @@ function wirePinLabel(pin) {
   return `${label} (${pin.name})`
 }
 
-function drawJstPlugSvg(group, x, y, angleDeg, selected) {
-  const plug = svgEl('g', { transform: `translate(${x} ${y}) rotate(${angleDeg})` })
-  plug.append(svgEl('rect', {
-    x: -7, y: -5.5, width: 14, height: 11, rx: 2,
-    fill: '#f1f1e8',
-    stroke: selected ? '#57dfbd' : '#475569',
-    'stroke-width': selected ? 2 : 1.2,
-  }))
-  // 3 tiny metallic pin windows inside the JST plug cap
-  for (const py of [-3, 0, 3]) {
-    plug.append(svgEl('rect', { x: -3.5, y: py - 0.8, width: 5, height: 1.6, fill: '#94a3b8' }))
-  }
-  group.append(plug)
-}
-
 function drawWires() {
+  world.querySelectorAll('.wire-pin-highlight').forEach(pin => pin.classList.remove('wire-pin-highlight'))
   const svg = $('wires')
   svg.replaceChildren()
-  const level = running && usbConnected ? signalNetwork() : () => undefined
+  if (!labScene || $('lab').hidden) return
+  const preview = pendingPin && pendingCursor ? {
+    a:pendingPin, b:pendingCursor, waypoints:pendingWaypoints,
+    kind:jstMode ? 'jst' : 'wire', color:movingWire?.wire.color ?? pendingWireColor,
+  } : null
+  labScene.sync(connections, selectedWire, preview, shortedWireIndices)
+  // Project signal indicators and editing controls onto the same 3D cable path.
+  const level = running && usbConnected && units.length ? signalNetwork() : () => undefined
   connections.forEach((conn, index) => {
-    const [x1, y1] = pinCenter(conn.a)
-    const [x2, y2] = pinCenter(conn.b)
-    const pts = [{ x: x1, y: y1 }, ...(conn.points ?? []), { x: x2, y: y2 }]
-    const selected = index === selectedWire
-    const shorted = shortedWireIndices.has(index)
-    const dMain = buildRoundedPath(pts)
-
+    const path = labScene.path(index)
+    if (!path.length) return
+    const dMain = 'M' + path.map(p => p.x + ' ' + p.y).join(' L')
     const onWireClick = event => {
       const socket = document.elementsFromPoint(event.clientX, event.clientY)
         .find(element => element.matches('.pin'))
@@ -1832,166 +1799,57 @@ function drawWires() {
       selectWireAt(index)
     }
 
-    if (conn.kind === 'jst') {
-      const g = svgEl('g', shorted ? { class: 'wire-shorted' } : {})
-      const energized = running && !shorted &&
-        (level(conn.a) === 1 || level(conn.b) === 1 ||
-         (typeof level(conn.a) === 'number' && level(conn.a) > 0) ||
-         (typeof level(conn.b) === 'number' && level(conn.b) > 0))
-      const strands = [
-        { off: -3.2, color: selected ? '#fca5a5' : '#ef4444' }, // Red VCC
-        { off: 0, color: selected ? '#ffffff' : '#f1f5f9' },    // White Signal
-        { off: 3.2, color: selected ? '#cbd5e1' : '#1e293b' },  // Black GND
-      ]
-      const hit = svgEl('path', {
-        d: dMain,
-        stroke: 'transparent',
-        'stroke-width': 16,
-        fill: 'none',
-        'data-index': index,
-      })
-      const title = svgEl('title', {})
-      title.textContent = `${wirePinLabel(conn.a)} ↔ ${wirePinLabel(conn.b)}`
-      hit.append(title)
-      hit.onclick = onWireClick
-      hit.addEventListener('pointerenter', () => {
-        conn.a.element.classList.add('wire-pin-highlight')
-        conn.b.element.classList.add('wire-pin-highlight')
-      })
-      hit.addEventListener('pointerleave', () => {
-        conn.a.element.classList.remove('wire-pin-highlight')
-        conn.b.element.classList.remove('wire-pin-highlight')
-      })
-      hit.addEventListener('contextmenu', event => {
-        event.preventDefault()
-        pushHistory()
-        connections.splice(index, 1)
-        selectedWire = -1
-        clearSelection()
-        drawWires()
-        renderSignals()
-        scheduleSave()
-      })
-      g.append(hit)
-
-      for (const s of strands) {
-        const path = svgEl('path', {
-          d: buildRoundedPath(offsetPolyline(pts, s.off)),
-          stroke: s.color,
-          fill: 'none',
-          'stroke-width': selected ? 3.2 : 2.3,
-          'stroke-linecap': 'round',
-        })
-        path.style.pointerEvents = 'none'
-        g.append(path)
-      }
-      if (energized) {
-        const flow = svgEl('path', {
-          d: dMain,
-          class: 'wire-flow',
-          fill: 'none',
-          stroke: '#fff7b2',
-          'stroke-width': 3,
-          'stroke-linecap': 'round',
-          'stroke-dasharray': '5 10',
-        })
-        flow.style.pointerEvents = 'none'
-        g.append(flow)
-      }
-      drawJstPlugSvg(g, x1, y1, -90, selected)
-      drawJstPlugSvg(g, x2, y2, -90, selected)
-      svg.append(g)
-    } else {
-      const strokeColor = shorted
-        ? '#ff3b5c'
-        : selected
-          ? '#ffffff'
-          : (conn.color ?? ['#38bdf8', '#34d399', '#f8a960', '#bc9cfc'][index % 4])
-      const energized = running && !shorted &&
-        (level(conn.a) === 1 || level(conn.b) === 1 ||
-         (typeof level(conn.a) === 'number' && level(conn.a) > 0) ||
-         (typeof level(conn.b) === 'number' && level(conn.b) > 0))
-      const hit = svgEl('path', {
-        d: dMain,
-        stroke: 'transparent',
-        'stroke-width': 14,
-        fill: 'none',
-        'data-index': index,
-      })
-      const title = svgEl('title', {})
-      title.textContent = `${wirePinLabel(conn.a)} ↔ ${wirePinLabel(conn.b)}`
-      hit.append(title)
-      hit.onclick = onWireClick
-      hit.addEventListener('pointerenter', () => {
-        conn.a.element.classList.add('wire-pin-highlight')
-        conn.b.element.classList.add('wire-pin-highlight')
-      })
-      hit.addEventListener('pointerleave', () => {
-        conn.a.element.classList.remove('wire-pin-highlight')
-        conn.b.element.classList.remove('wire-pin-highlight')
-      })
-      hit.addEventListener('contextmenu', event => {
-        event.preventDefault()
-        pushHistory()
-        connections.splice(index, 1)
-        selectedWire = -1
-        clearSelection()
-        drawWires()
-        renderSignals()
-        scheduleSave()
-      })
-      svg.append(hit)
-
-      const path = svgEl('path', {
-        d: dMain,
-        stroke: strokeColor,
-        fill: 'none',
-        'stroke-width': selected || shorted ? 4.5 : 3,
-        'stroke-linecap': 'round',
-        ...(shorted ? { class: 'wire-shorted' } : {}),
-      })
-      path.style.pointerEvents = 'none'
-      path.style.filter = 'drop-shadow(0 3px 3px rgba(0, 0, 0, 0.45))'
-      svg.append(path)
-      if (energized) {
-        const flow = svgEl('path', {
-          d: dMain,
-          class: 'wire-flow',
-          fill: 'none',
-          stroke: '#fff7b2',
-          'stroke-width': 2.4,
-          'stroke-linecap': 'round',
-          'stroke-dasharray': '5 10',
-        })
-        flow.style.pointerEvents = 'none'
-        flow.style.filter = 'drop-shadow(0 0 5px #fde68a)'
-        svg.append(flow)
-      }
-      const bootRadius = 3.5
-      for (const [x, y] of [[x1, y1], [x2, y2]]) {
-        const boot = svgEl('rect', {
-          x: x - bootRadius,
-          y: y - bootRadius,
-          width: 7,
-          height: 7,
-          rx: 2,
-          fill: '#263746',
-          stroke: '#0b111b',
-          'stroke-width': 1,
-          class: 'wire-jumper-boot',
-        })
-        boot.style.filter = 'drop-shadow(0 3px 3px rgba(0, 0, 0, 0.45))'
-        boot.style.pointerEvents = 'none'
-        svg.append(boot)
+    const hit = svgEl('path', {
+      d:dMain, stroke:'transparent', 'stroke-width':16, fill:'none', 'data-index':index,
+    })
+    const title = svgEl('title')
+    title.textContent = wirePinLabel(conn.a) + ' ↔ ' + wirePinLabel(conn.b)
+    hit.append(title)
+    const highlight = active => {
+      for (const pin of [conn.a, conn.b]) pin.element.classList.toggle('wire-pin-highlight', active)
+    }
+    hit.addEventListener('pointerenter', () => highlight(true))
+    hit.addEventListener('pointerleave', () => highlight(false))
+    hit.addEventListener('contextmenu', event => {
+      if (handActive() || pendingPin) return
+      event.preventDefault()
+      pushHistory()
+      clearSelection()
+      connections.splice(index, 1)
+      drawWires()
+      renderSignals()
+      scheduleSave()
+    })
+    hit.onclick = onWireClick
+    if (pendingPin) hit.style.pointerEvents = 'none'
+    if (conn.kind === 'wire') {
+      svg.append(svgEl('path', {
+        d:dMain, class:'wire-shadow', fill:'none', stroke:'#000', 'stroke-width':3,
+        'pointer-events':'none',
+      }))
+    }
+    svg.append(hit)
+    if (!shortedWireIndices.has(index) && (level(conn.a) > 0 || level(conn.b) > 0)) {
+      svg.append(svgEl('path', {
+        d:dMain, class:'wire-flow', fill:'none', stroke:'#fff7b2',
+        'stroke-width':conn.kind === 'jst' ? 3 : 2.4, 'stroke-linecap':'round',
+        'stroke-dasharray':'5 10', 'pointer-events':'none',
+      }))
+    }
+    if (conn.kind === 'wire') {
+      for (const point of [path[0], path.at(-1)]) {
+        svg.append(svgEl('rect', {
+          x:point.x-3.5, y:point.y-3.5, width:7, height:7, rx:2,
+          fill:'#263746', stroke:'#0b111b', class:'wire-jumper-boot', 'pointer-events':'none',
+        }))
       }
     }
-
-    // Interactive waypoint & segment midpoint handles when this wire is selected
-    if (selected) {
+    if (index === selectedWire) {
       conn.points ??= []
-      for (let i = 0; i < pts.length - 1; i++) {
-        const mx = (pts[i].x + pts[i + 1].x) / 2
-        const my = pts[i].y + (pts[i + 1].y - pts[i].y) / 2 - (pts.length === 2 ? Math.max(26, Math.abs(x1 - x2) * 0.24) * 0.72 : 0)
+      for (let i = 0; i <= conn.points.length; i++) {
+        const point = labScene.mid(index, i)
+        if (!point) continue
+        const { x:mx, y:my } = point
         const mid = svgEl('circle', {
           cx: mx, cy: my, r: 5,
           fill: '#0f1d33',
@@ -2001,13 +1859,14 @@ function drawWires() {
         })
         mid.addEventListener('pointerdown', e => {
           if (e.button !== 0) return
-          conn.points.splice(i, 0, { x: mx, y: my })
+          conn.points.splice(i, 0, labScene.unproject(mx, my))
           startWaypointDrag(e, conn, i)
           drawWires()
         })
         svg.append(mid)
       }
-      conn.points.forEach((wp, wpIdx) => {
+      conn.points.forEach((point, wpIdx) => {
+        const wp = labScene.projectWaypoint(point)
         const dot = svgEl('circle', {
           cx: wp.x, cy: wp.y, r: 6.5,
           fill: '#57dfbd',
@@ -2033,20 +1892,8 @@ function drawWires() {
 
   // Live preview wire while user is routing a new wire
   if (pendingPin && pendingCursor) {
-    const [sx, sy] = pinCenter(pendingPin)
-    const previewPts = [{ x: sx, y: sy }, ...pendingWaypoints, pendingCursor]
-    const preview = svgEl('path', {
-      d: buildRoundedPath(previewPts),
-      stroke: jstMode ? '#57dfbd' : pendingWireColor,
-      fill: 'none',
-      'stroke-width': jstMode ? 4 : 3,
-      'stroke-dasharray': '7 5',
-      'stroke-linecap': 'round',
-      opacity: 0.85,
-    })
-    preview.style.pointerEvents = 'none'
-    svg.append(preview)
-    for (const wp of pendingWaypoints) {
+    for (const point of pendingWaypoints) {
+      const wp = labScene.projectWaypoint(point)
       const dot = svgEl('circle', { cx: wp.x, cy: wp.y, r: 4.5, fill: '#57dfbd', stroke: '#071422', 'stroke-width': 1.5 })
       dot.style.pointerEvents = 'none'
       svg.append(dot)
@@ -2382,6 +2229,7 @@ function renderSignals() {
     if (unit.type === 'led') {
       unit.visual.classList.toggle('lit', running && level(unit.pins.A) === 1 && level(unit.pins.K) === 0 &&
         (level(unit.pins.A, true) !== 1 || level(unit.pins.K, true) !== 0))
+      unit.model.setSimState({lit: unit.visual.classList.contains('lit')})
       if (running && !ledSafetyWarningShown &&
           level(unit.pins.A, true) === 1 && level(unit.pins.K, true) === 0) {
         ledSafetyWarningShown = true
@@ -3032,7 +2880,7 @@ function makePartModel(model, type) {
   }
 }
 
-function createModel(item) {
+function createModel(item, unit) {
   const element = document.createElement('div')
   const model = document.createElement('div')
   element.className = 'model-control'
@@ -3040,10 +2888,10 @@ function createModel(item) {
   element.tabIndex = 0
   const isBoard = typeof item === 'object'
   const isPart3d = !isBoard && isPrinceBotPart(item)
-  const sceneModel = isBoard ? createNkp3d(element, model) : isPart3d ? createPart3d(element, model, item) : null
+  const sceneModel = unit ? labScene.createUnit(unit, element, model) : isBoard ? createNkp3d(element, model) : isPart3d ? createPart3d(element, model, item) : null
   const labelText = isBoard ? item.title : (components[item]?.label ?? getPartMeta(item)?.label ?? item)
   element.setAttribute('role', 'group')
-  element.setAttribute('aria-label', labelText + ' หมุนโมเดลด้วยการลากหรือปุ่มลูกศร')
+  element.setAttribute('aria-label', labelText + (unit ? ' ใช้โหมดมือเพื่อลากย้าย' : ' หมุนโมเดลด้วยการลากหรือปุ่มลูกศร'))
   if (!sceneModel) {
     element.append(model)
     makePartModel(model, item)
@@ -3125,8 +2973,8 @@ function createModel(item) {
   const getAngles = () => ({ pitch: targetPitch, yaw: targetYaw, roll: targetRoll })
 
   const reset = () => {
-    pitch = 20
-    yaw = -8
+    pitch = unit ? 0 : 20
+    yaw = unit ? 0 : -8
     roll = 0
     targetPitch = pitch
     targetYaw = yaw
@@ -3143,16 +2991,15 @@ function createModel(item) {
   }, { passive: false })
 
   element.addEventListener('pointerdown', event => {
-    if (world.contains(element) && !handActive()) return
+    if (unit) return
     if (event.button !== 0 || drag || event.target.closest('button')) return
-    if (event.shiftKey && element.closest('.unit')) return
     drag = { id: event.pointerId, x: event.clientX, y: event.clientY }
     element.setPointerCapture(event.pointerId)
     element.classList.add('rotating')
   })
 
   element.addEventListener('pointermove', event => {
-    if (world.contains(element) && !handActive()) return
+    if (unit) return
     if (drag?.id !== event.pointerId) return
     targetPitch -= (event.clientY - drag.y) * 0.45
     targetYaw += (event.clientX - drag.x) * 0.45
@@ -3167,7 +3014,7 @@ function createModel(item) {
   })
 
   element.addEventListener('keydown', event => {
-    if (world.contains(element) && !handActive()) return
+    if (unit) return
     const angles = { ArrowUp: [-15, 0], ArrowDown: [15, 0], ArrowLeft: [0, -15], ArrowRight: [0, 15] }
     const offset = angles[event.key]
     if (!offset) return
@@ -3187,7 +3034,6 @@ function createModel(item) {
     setAngles,
     getAngles,
     dispose: () => sceneModel?.dispose(),
-    hitsBoard: event => sceneModel?.hitsBoard(event),
     projectPoint: point => sceneModel?.projectPoint(point),
     getProjectedBounds: () => sceneModel?.getProjectedBounds?.() ?? null,
     setOnUpdate: callback => sceneModel?.setOnUpdate(callback),
@@ -3205,7 +3051,7 @@ initCamera(() => {
   clearSelection()
   cancelPin()
   drawWires()
-}, event => units[0]?.model.hitsBoard(event), savedState?.camera, scheduleSave)
+}, startMove, savedState?.camera, () => { updateViewToggle(); drawWires(); scheduleSave() })
 initFold(drawWires, editorExpanded, expanded => {
   editorExpanded = expanded
   scheduleSave()

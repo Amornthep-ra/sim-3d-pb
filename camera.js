@@ -2,6 +2,11 @@ const world = document.getElementById('world')
 const surface = world.closest('.world-wrap')
 const minScale = 0.15
 const maxScale = 4
+const initialPitch = 0.35
+const maxPitch = Math.PI * 5 / 12
+let pitch = initialPitch
+let yaw = 0
+let topView = false
 let scale = 1
 let panX = 0
 let panY = 0
@@ -13,7 +18,17 @@ export function cameraScale() {
 }
 
 export function getCameraState() {
-  return {panX, panY, scale}
+  return {panX, panY, scale, pitch, yaw, topView}
+}
+
+export function getOrbit() {
+  return topView ? {pitch: 0, yaw: 0} : {pitch, yaw}
+}
+
+export function setTopView(active) {
+  if (active === topView) return
+  topView = active
+  onViewChange()
 }
 
 function resetSurfaceScroll() {
@@ -23,13 +38,19 @@ function resetSurfaceScroll() {
 
 export function isValidCameraState(state) {
   return state && Number.isFinite(state.panX) && Number.isFinite(state.panY) &&
-    Number.isFinite(state.scale) && state.scale >= minScale && state.scale <= maxScale
+    Number.isFinite(state.scale) && state.scale >= minScale && state.scale <= maxScale &&
+    (state.pitch === undefined || (Number.isFinite(state.pitch) && Math.abs(state.pitch) <= maxPitch)) &&
+    (state.yaw === undefined || (Number.isFinite(state.yaw) && Math.abs(state.yaw) <= Math.PI)) &&
+    (state.topView === undefined || typeof state.topView === 'boolean')
 }
 
 function applyCameraState(state) {
   panX = state.panX
   panY = state.panY
   scale = state.scale
+  pitch = state.pitch ?? initialPitch
+  yaw = state.yaw ?? 0
+  topView = state.topView ?? false
   updateView()
 }
 
@@ -90,6 +111,8 @@ function centerView() {
 }
 
 export function resetCamera() {
+  pitch = initialPitch
+  yaw = 0
   centerView()
   onViewChange()
 }
@@ -116,7 +139,7 @@ function zoom(factor, point) {
   updateView()
 }
 
-export function initCamera(onChange, hitsBoard, initialState = null, onCameraChange = () => {}) {
+export function initCamera(onChange, startMove, initialState = null, onCameraChange = () => {}) {
   resetSurfaceScroll()
   const restoreInitialState = isValidCameraState(initialState)
   onViewChange = onCameraChange
@@ -138,7 +161,7 @@ export function initCamera(onChange, hitsBoard, initialState = null, onCameraCha
     tools.append(button)
   }
   addButton('tool-select', 'เลือกอุปกรณ์และต่อสาย', () => { selectMode(); onChange() }, 'M4 3l16 10-7 1 4 6-3 2-4-7-5 5z')
-  addButton('tool-hand', 'เลื่อน ย้าย หมุน และซูม', () => { setHand(true); onChange() },
+  addButton('tool-hand', 'ลากอุปกรณ์เพื่อย้าย · ลากพื้นเพื่อเลื่อน · คลิกขวาลากเพื่อหมุนฉาก · ล้อเมาส์เพื่อซูม', () => { setHand(true); onChange() },
     'M7 12V5a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-13 4l-4-6c-1-2 1-3 3-2l2 2Z')
   addButton('tool-reset', 'จัดมุมมองให้อยู่กึ่งกลาง', resetCamera,
     'M12 3v4m0 10v4M3 12h4m10 0h4M6.3 6.3l2.8 2.8m5.8 5.8 2.8 2.8m0-11.4-2.8 2.8m-5.8 5.8-2.8 2.8')
@@ -152,36 +175,59 @@ export function initCamera(onChange, hitsBoard, initialState = null, onCameraCha
     if (restoreInitialState) applyCameraState(initialState)
     else centerView()
     initialViewObserver.disconnect()
+    onViewChange()
   })
   initialViewObserver.observe(surface)
 
   surface.addEventListener('wheel', event => {
-    if (!handActive() || !event.deltaY) return
+    if (!handActive() || !(event.deltaX || event.deltaY)) return
     event.preventDefault()
     event.stopPropagation()
+    if (!event.ctrlKey && Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
+      panX -= event.deltaX
+      panY -= event.deltaY
+      updateView()
+      onViewChange()
+      return
+    }
     const delta = event.deltaMode === 0 ? event.deltaY : event.deltaY * 16
     zoom(Math.exp(-Math.max(-250, Math.min(250, delta)) * 0.002), event)
     onViewChange()
   }, {capture:true, passive:false})
 
+  surface.addEventListener('contextmenu', event => {
+    if (handActive() && !tools.contains(event.target)) event.preventDefault()
+  })
   surface.addEventListener('pointerdown', event => {
     if (!handActive() || tools.contains(event.target)) return
-    const unit = event.target.closest('.unit')
-    if (unit && (!unit.classList.contains('board-unit') || hitsBoard(event))) return
+    if (event.target.closest('.rotate-gizmo') && event.button === 0) return
+    if ((event.button !== 0 && event.button !== 2) || drag) return
     event.stopPropagation()
-    if (event.button !== 0 || drag) return
     event.preventDefault()
+    if (event.button === 0 && startMove(event)) return
+    if (event.button === 2 && topView) {
+      topView = false
+      onViewChange()
+    }
     surface.setPointerCapture(event.pointerId)
-    drag = {id:event.pointerId, x:event.clientX, y:event.clientY}
+    drag = {id:event.pointerId, x:event.clientX, y:event.clientY, pan:event.button === 0}
     surface.classList.add('panning')
   }, true)
   surface.addEventListener('pointermove', event => {
     if (drag?.id !== event.pointerId) return
-    panX += event.clientX - drag.x
-    panY += event.clientY - drag.y
+    const dx = event.clientX - drag.x
+    const dy = event.clientY - drag.y
     drag.x = event.clientX
     drag.y = event.clientY
-    updateView()
+    if (drag.pan) {
+      panX += dx
+      panY += dy
+      updateView()
+    } else {
+      const angle = yaw - dx * 0.008
+      yaw = Math.atan2(Math.sin(angle), Math.cos(angle))
+      pitch = Math.max(-maxPitch, Math.min(maxPitch, pitch + dy * 0.008))
+    }
     onViewChange()
   })
   function finishPan(event) {
@@ -193,7 +239,7 @@ export function initCamera(onChange, hitsBoard, initialState = null, onCameraCha
   surface.addEventListener('pointercancel', finishPan)
   surface.addEventListener('lostpointercapture', finishPan)
   surface.addEventListener('click', event => {
-    if (surface.classList.contains('hand-mode') && !tools.contains(event.target)) {
+    if (surface.classList.contains('hand-mode') && !tools.contains(event.target) && !event.target.closest('.rotate-gizmo')) {
       event.stopPropagation()
     }
   }, true)

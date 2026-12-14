@@ -1580,7 +1580,10 @@ export function getPartMeta(type) {
 export function buildPartGroup(type) {
   const build = builders[type]
   if (!build) throw new Error('Unknown 3D part type: ' + type)
-  const root = build()
+  return centerPartGroup(build())
+}
+
+export function centerPartGroup(root) {
   root.updateMatrixWorld(true)
   const bounds = new THREE.Box3().setFromObject(root)
   const center = bounds.getCenter(new THREE.Vector3())
@@ -1822,3 +1825,6 @@ export function createPart3d(element, overlay, type) {
     },
   }
 }
+
+// Geometry helpers shared by the lab-only components.
+export { addBox, addCyl, addPinAnchor, addPlane, makeCanvasTexture, stdMat, disposeScene }

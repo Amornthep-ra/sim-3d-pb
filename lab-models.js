@@ -1,0 +1,155 @@
+import * as THREE from 'three'
+import { buildBoard } from './nkp-three.js'
+import { nkpSockets } from './nkp-board.js'
+import {
+  addBox, addCyl, addPinAnchor, addPlane, makeCanvasTexture, stdMat, disposeScene,
+  buildPartGroup, centerPartGroup, isPrinceBotPart,
+} from './parts-three.js'
+
+function marking(group, text, width, height, y, z, color = '#eef2f5', x = 0) {
+  const map = makeCanvasTexture(256, 64, (ctx, w, h) => {
+    ctx.fillStyle = color
+    ctx.font = 'bold 50px monospace'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(text, w / 2, h / 2)
+  })
+  addPlane(group, width, height, x, y, z, new THREE.MeshBasicMaterial({ map, transparent: true }))
+}
+
+// Ordinary components previously made from CSS faces. Pin anchors sit on the
+// exposed lead tips and follow the geometry through centering and rotation.
+function buildBasicPart(type) {
+  const root = new THREE.Group()
+  const steel = stdMat('#c5ccd3', 0.27, 0.64)
+  const black = stdMat('#222a32')
+  const white = stdMat('#e7edf2')
+  const pin = (name, x, y, z = 0) => addPinAnchor(root, name, x, y, z)
+  function lead(name, x, start, end, width = 3) {
+    addBox(root, width, Math.abs(end - start), width, x, (start + end) / 2, 0, steel)
+    pin(name, x, end)
+  }
+
+  if (type === 'led') {
+    lead('A', -9, -8, -52, 4)
+    lead('K', 9, -8, -47, 4)
+    const lens = stdMat('#c52655', 0.16, 0.05)
+    // The original lens has a flared base and four tapered, faceted bands.
+    const radii = [17, 17, 16, 13, 8]
+    for (let i = 0; i < 4; i++) {
+      addCyl(root, radii[i+1], radii[i], 6, 0, -7 + 6*i, 0, lens, 'y', 12)
+    }
+    addCyl(root, 7, 8, 2, 0, 15, 0, lens, 'y', 12)
+    root.userData.updateSim = ({ lit }) => {
+      lens.color.set(lit ? '#54efad' : '#c52655')
+      lens.emissive.set(lit ? '#34d399' : '#000000')
+    }
+  } else if (type === 'resistor') {
+    addCyl(root, 2, 2, 124, 0, 0, 0, steel, 'x')
+    pin('1', -62, 0)
+    pin('2', 62, 0)
+    const ceramic = stdMat('#e1c99b')
+    addCyl(root, 10, 10, 57, 0, 0, 0, ceramic, 'x', 12)
+    // Red, red, brown, gold for the 220 Ω component listed in the picker.
+    for (const [x, color] of [[-17, '#a12e34'], [-4, '#a12e34'], [10, '#8f543d'], [22, '#baa050']]) {
+      addCyl(root, 10.15, 10.15, 4, x, 0, 0, stdMat(color), 'x', 12)
+    }
+  } else if (type === 'switch') {
+    lead('1', -13, -14, -39, 5)
+    lead('2', 13, -14, -39, 5)
+    addBox(root, 47, 33, 21, 0, 0, 0, black, 2)
+    addBox(root, 38, 17, 1, 0, 0, 10.6, stdMat('#080c10'))
+    const slider = addBox(root, 15, 14, 14, -10, 0, 17, stdMat('#626e76'), 1)
+    const rim = addBox(root, 17, 16, 1, -10, 0, 11.3, stdMat('#34d399'))
+    rim.visible = false
+    root.userData.updateSim = ({ closed }) => {
+      slider.position.x = closed ? 10 : -10
+      rim.position.x = slider.position.x
+      rim.visible = closed
+    }
+  } else if (type === 'sensor') {
+    const names = ['VCC', 'DATA', 'NC', 'GND']
+    names.forEach((name, i) => lead(name, i * 10 - 15, -25, -49))
+    addBox(root, 57, 57, 21, 0, 0, 0, stdMat('#dae2e6'), 2)
+    const vent = stdMat('#8e9ca5')
+    for (let i = -4; i <= 4; i++) {
+      for (const y of [-16, 16]) addBox(root, 2, 19, 0.5, i * 6, y, 10.5, vent)
+    }
+    marking(root, 'DHT22', 38, 10, 0, 10.6, '#27333d')
+  } else if (type === 'ic') {
+    addBox(root, 91, 41, 15, 0, 0, 5, black, 2)
+    const names = ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC']
+    for (let i = 0; i < 7; i++) {
+      lead(names[i], (i - 3) * 12, -18, -34, 4)
+      lead(names[13 - i], (i - 3) * 12, 18, 34, 4)
+    }
+    addCyl(root, 2.5, 2.5, 0.5, -36, -12, 12.5, stdMat('#75808a'))
+    marking(root, '74HC00', 55, 13, 0, 12.6)
+  } else if (type === 'servo') {
+    addBox(root, 66, 35, 31, 0, 0, 3, stdMat('#1f73b9'), 2)
+    marking(root, 'SERVO', 25, 8, -6, 18.6, '#eef2f5', -17)
+    addBox(root, 16, 9, 8, 0, 21, 17, white, 1)
+    // Single-ended horn makes the difference between 0° and 180° visible.
+    const rotor = new THREE.Group()
+    rotor.position.set(0, 16, 23)
+    rotor.rotation.z = -Math.PI / 2
+    root.add(rotor)
+    addBox(rotor, 48, 8, 4, 24, 0, 0, white, 2)
+    addCyl(rotor, 6, 6, 8, 0, 0, 0, stdMat('#f3cb4d'))
+    addCyl(rotor, 2, 2, 1, 0, 0, 4, steel)
+    for (const x of [16, 23, 30, 37, 44]) addCyl(rotor, 1.4, 1.4, 0.5, x, 0, 2, black)
+    lead('SIG', -14, -16, -30)
+    lead('VCC', 0, -16, -30)
+    lead('GND', 14, -16, -30)
+    root.userData.updateSim = ({ angle = 90 }) => { rotor.rotation.z = -THREE.MathUtils.degToRad(angle) }
+  } else {
+    throw new Error('Unknown lab component: ' + type)
+  }
+  return centerPartGroup(root)
+}
+
+export function buildLabModel(type) {
+  const group = type === 'board' ? new THREE.Group()
+    : isPrinceBotPart(type) ? buildPartGroup(type) : buildBasicPart(type)
+  const board = type === 'board' ? buildBoard(group) : null
+  const pins = new Map()
+  if (board) {
+    for (const { name, port, x, y, z } of nkpSockets()) {
+      const point = board.point(x, y, z)
+      pins.set(name, point)
+      if (port) pins.set(port, point)
+    }
+  } else {
+    // Cache in pivot coordinates before the scene applies its own transform.
+    group.updateMatrixWorld(true)
+    for (const [name, anchor] of Object.entries(group.userData.pinAnchors)) {
+      pins.set(name, anchor.getWorldPosition(new THREE.Vector3()))
+    }
+  }
+
+  const state = {}
+  function setSimState(next) {
+    Object.assign(state, next)
+    group.userData.updateSim?.({ ...state, phase: performance.now() * 0.004 })
+  }
+  return {
+    group,
+    pinPoint(pin) {
+      if (board && Number.isFinite(pin.x) && Number.isFinite(pin.y)) {
+        return board.point(pin.x, pin.y, pin.z ?? 8)
+      }
+      const name = typeof pin === 'string' ? pin : pin.name
+      return pins.get(name)?.clone() ?? new THREE.Vector3()
+    },
+    setSimState,
+    setServoAngle: angle => setSimState({ angle }),
+    setOledLines: lines => board?.setOledLines(lines),
+    setUsbConnected: connected => board?.setUsbConnected(connected),
+    tick(now) {
+      if (type !== 'water_pump' || !state.active) return false
+      group.userData.updateSim({ ...state, phase: now * 0.004 })
+      return true
+    },
+    dispose: () => disposeScene(group),
+  }
+}
