@@ -173,7 +173,10 @@ export function createLabScene(world) {
         if (origin) layout()
         invalidate()
       },
-      setOnUpdate(fn) { update = fn },
+      setOnUpdate(fn) {
+        update = fn
+        if (origin) fn?.()
+      },
       projectPoint(pin) { return local(group.localToWorld(model.pinPoint(pin))) },
       getProjectedBounds() {
         let top = Infinity
@@ -195,6 +198,8 @@ export function createLabScene(world) {
       setOledLines(lines) { model.setOledLines(lines); invalidate() },
       setBoardCallbacks(callbacks) { model.setBoardCallbacks(callbacks); invalidate() },
       getHardwareState() { return model.getHardwareState() },
+      pressControl(name, ray) { model.pressControl(name, ray); invalidate() },
+      releaseControl(name) { model.releaseControl(name); invalidate() },
       dispose() {
         models.delete(unit)
         scene.remove(group)

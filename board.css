@@ -803,6 +803,46 @@
   color: #b9cbe1;
   font: 700 11px var(--mono);
 }
+
+.nkp-board-hotspot {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  pointer-events: auto;
+  z-index: 30;
+  touch-action: none;
+  transition: transform 80ms ease, background 120ms ease, box-shadow 120ms ease;
+}
+.nkp-board-hotspot:focus-visible {
+  outline: 2px solid #67e8f9;
+  outline-offset: 2px;
+}
+.nkp-sw1-hotspot.pressed {
+  transform: scale(.82);
+  background: rgba(239, 68, 68, .12);
+  box-shadow: 0 0 12px rgba(239, 68, 68, .72);
+}
+.nkp-power-hotspot {
+  width: 18px;
+  height: 30px;
+  margin: -15px 0 0 -9px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  box-shadow: none;
+  color: transparent;
+  font-size: 0;
+}
+.nkp-oled-hotspot {
+  border-radius: 5px;
+  background: transparent;
+}
 #wires .wire-flow { filter:drop-shadow(0 0 5px #fde68a); }
 #wires .wire-jumper-boot { filter:drop-shadow(0 3px 3px #0007); }
 #world .wire-pin-highlight {
