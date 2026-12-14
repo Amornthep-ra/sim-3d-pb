@@ -1324,12 +1324,12 @@ function addUnit(type, restoredUnit = null) {
   nextUnit = Math.max(nextUnit, unit.id + 1)
   units.push(unit)
   const isBoard = type === 'board'
-  if (restoredUnit) {
-    element.style.left = restoredUnit.left + 'px'
-    element.style.top = restoredUnit.top + 'px'
-  } else if (isBoard) {
+  if (isBoard) {
     element.style.left = '50%'
     element.style.top = '50%'
+  } else if (restoredUnit) {
+    element.style.left = restoredUnit.left + 'px'
+    element.style.top = restoredUnit.top + 'px'
   }
   const model = createModel(isBoard ? board : type, unit)
   unit.model = model
@@ -1346,13 +1346,22 @@ function addUnit(type, restoredUnit = null) {
       },
       onPowerChange: on => {
         powerOn = on
-        if (!powerOn && running) stop()
+        if (!powerOn && running) {
+          stop()
+          oledBuffer = []
+          unit.model.setOledLines?.([])
+          $('console').textContent = 'สวิตช์ไฟเลี้ยงถูกปิด — หยุดการทำงานชั่วคราว'
+        }
         updateOledPopup()
-        unit.model.setUsbConnected?.(usbConnected)
+        if (typeof powerHotspot !== 'undefined') {
+          powerHotspot.dataset.state = on ? 'on' : 'off'
+          powerHotspot.title = on
+            ? 'สวิตช์ไฟเลี้ยง: ON (คลิกเพื่อปิด)'
+            : 'สวิตช์ไฟเลี้ยง: OFF (คลิกเพื่อเปิด)'
+        }
       },
       onUsbChange: connected => {
         usbConnected = connected
-        updateUsbUi()
         updateOledPopup()
       },
       onOledClick: () => {
@@ -1373,6 +1382,92 @@ function addUnit(type, restoredUnit = null) {
         updateOledPopup()
       },
     })
+    const sw1Hotspot = document.createElement('button')
+    sw1Hotspot.type = 'button'
+    sw1Hotspot.className = 'nkp-board-hotspot nkp-sw1-hotspot'
+    sw1Hotspot.title = 'SW1 (IO15) — กดปุ่ม'
+    sw1Hotspot.setAttribute('aria-label', 'SW1 IO15')
+
+    const powerHotspot = document.createElement('button')
+    powerHotspot.type = 'button'
+    powerHotspot.className = 'nkp-board-hotspot nkp-power-hotspot'
+    powerHotspot.dataset.state = powerOn ? 'on' : 'off'
+    powerHotspot.title = powerOn
+      ? 'สวิตช์ไฟเลี้ยง: ON (คลิกเพื่อปิด)'
+      : 'สวิตช์ไฟเลี้ยง: OFF (คลิกเพื่อเปิด)'
+    powerHotspot.setAttribute('aria-label', 'สวิตช์ไฟเลี้ยง Power ON OFF')
+
+    const stopSw1 = event => {
+      event?.stopPropagation?.()
+      model.pressControl?.('sw1')
+      sw1Hotspot.classList.add('pressed')
+    }
+    sw1Hotspot.addEventListener('pointerdown', event => {
+      event.preventDefault()
+      event.stopPropagation()
+      sw1Hotspot.setPointerCapture?.(event.pointerId)
+      stopSw1(event)
+    })
+    const releaseSw1 = event => {
+      event?.stopPropagation?.()
+      model.releaseControl?.('sw1')
+      sw1Hotspot.classList.remove('pressed')
+    }
+    sw1Hotspot.addEventListener('pointerup', releaseSw1)
+    sw1Hotspot.addEventListener('pointercancel', releaseSw1)
+    sw1Hotspot.addEventListener('lostpointercapture', releaseSw1)
+    sw1Hotspot.addEventListener('click', event => event.stopPropagation())
+
+    powerHotspot.addEventListener('pointerdown', event => {
+      event.preventEventDefault?.()
+      event.preventDefault()
+      event.stopPropagation()
+    })
+    powerHotspot.addEventListener('click', event => {
+      event.stopPropagation()
+      model.pressControl?.('power')
+    })
+
+    const oledHotspot = document.createElement('button')
+    oledHotspot.type = 'button'
+    oledHotspot.className = 'nkp-board-hotspot nkp-oled-hotspot'
+    oledHotspot.title = 'เปิดหน้าจอ OLED ขนาดใหญ่'
+    oledHotspot.setAttribute('aria-label', 'เปิดหน้าจอ OLED ขนาดใหญ่')
+    oledHotspot.addEventListener('pointerdown', event => {
+      event.preventDefault()
+      event.stopPropagation()
+    })
+    oledHotspot.addEventListener('click', event => {
+      event.stopPropagation()
+      model.pressControl?.('oled')
+    })
+
+    model.element.append(sw1Hotspot, powerHotspot, oledHotspot)
+    const positionHotspots = () => {
+      const sw1 = model.projectPoint({ x: 229, y: 97, z: 21.3 })
+      const power = model.projectPoint({ x: 236.5, y: 142, z: 10.9 })
+      const oledCenter = model.projectPoint({ x: 174.5, y: 35, z: 9.92 })
+      const oledTopLeft = model.projectPoint({ x: 145.5, y: 18.5, z: 9.92 })
+      const oledBottomRight = model.projectPoint({ x: 203.5, y: 51.5, z: 9.92 })
+      if ([sw1, power, oledCenter, oledTopLeft, oledBottomRight].some(p => !Number.isFinite(p?.x) || !Number.isFinite(p?.y))) return
+
+      sw1Hotspot.style.left = `${sw1.x}px`
+      sw1Hotspot.style.top = `${sw1.y}px`
+      powerHotspot.style.left = `${power.x}px`
+      powerHotspot.style.top = `${power.y}px`
+      oledHotspot.style.left = `${oledTopLeft.x}px`
+      oledHotspot.style.top = `${oledTopLeft.y}px`
+      oledHotspot.style.width = `${Math.max(28, Math.abs(oledBottomRight.x - oledTopLeft.x))}px`
+      oledHotspot.style.height = `${Math.max(24, Math.abs(oledBottomRight.y - oledTopLeft.y))}px`
+      oledHotspot.style.margin = '0'
+      oledHotspot.style.borderRadius = '5px'
+    }
+    model.setOnUpdate?.(positionHotspots)
+    const trackHotspots = () => {
+      positionHotspots()
+      if (sw1Hotspot.isConnected) requestAnimationFrame(trackHotspots)
+    }
+    requestAnimationFrame(trackHotspots)
   }
   element.append(unit.visual)
   element.addEventListener('pointerdown', event => {
@@ -2557,8 +2652,9 @@ function compile(code) {
           }
         }
         consume('sym', ')')
-        if (['SW1', 'buttonRead', 'knobRead'].includes(t.value)) {
+        if (['SW1', 'sw1', 'buttonRead', 'knobRead', 'IO15'].includes(t.value)) {
           if (args.length) throw Error(t.value + ' ไม่รับพารามิเตอร์')
+          if (t.value === 'IO15') return { kind: 'ioWait', fn: 'IO15', pin: '' }
           return { kind: 'hwRead', fn: t.value, pin: '' }
         }
         if (t.value === 'analogRead' && args.length === 1) {
@@ -2774,6 +2870,14 @@ function compile(code) {
         if (args.length !== 1) throw Error('delay ต้องมี 1 พารามิเตอร์')
         return { kind: 'delay', expr: args[0] }
       }
+      if (fn === 'IO15') {
+        if (args.length) throw Error('IO15 ไม่รับพารามิเตอร์')
+        return { kind: 'ioWait' }
+      }
+      if (fn === 'sw1') {
+        if (args.length) throw Error('sw1 ไม่รับพารามิเตอร์')
+        return { kind: 'readWait' }
+      }
       throw Error('คำสั่งที่ยังไม่รองรับ: ' + fn)
     }
     throw Error('คำสั่งที่ยังไม่รองรับใกล้: ' + t.value)
@@ -2829,6 +2933,11 @@ function stop() {
 }
 
 function start() {
+  if (!powerOn) {
+    $('console').textContent = 'สวิตช์ไฟเลี้ยงปิดอยู่ — กรุณาเปิดสวิตช์ Power ก่อนกด Run'
+    updateOledPopup()
+    return
+  }
   if (!usbConnected) {
     $('console').textContent = 'ยังไม่ได้เสียบสาย USB Type-C — กดปุ่ม "USB Type-C" ด้านบนเพื่อเสียบสายเข้าบอร์ด NKP_ONE ก่อนกด Run'
     return
@@ -2900,7 +3009,7 @@ function start() {
       }
     }
     if (expr.kind === 'hwRead') {
-      if (expr.fn === 'SW1' || expr.fn === 'buttonRead') return sw1Pressed ? 1 : 0
+      if (expr.fn === 'SW1' || expr.fn === 'sw1' || expr.fn === 'buttonRead') return sw1Pressed ? 1 : 0
       if (expr.fn === 'knobRead') return knobValue
       if (expr.fn === 'analogRead') {
         const analogSensor = findJstSensorOnPin(expr.pin)
@@ -2929,7 +3038,7 @@ function start() {
         return readAnalogValue(expr.pin)
       }
       if (expr.fn === 'digitalRead') {
-        if (expr.pin === 'GPIO15') return sw1Pressed ? 1 : 0
+        if (expr.pin === 'GPIO15') return sw1Pressed ? 0 : 1
         return signalNetwork()(units[0].pins[expr.pin]) ?? 0
       }
       if (expr.fn === 'dhtReadTemp' || expr.fn === 'dhtReadHumid') {
@@ -2985,6 +3094,15 @@ function start() {
       }
       const stmt = frame.stmts[frame.i++]
       if (stmt.kind === 'noop') continue
+      if (stmt.kind === 'ioWait') {
+        if (!sw1Pressed) {
+          oledPrintLine('press sw1 to start')
+          frame.i--
+          timer = setTimeout(advance, 40)
+          return
+        }
+        continue
+      }
       if (stmt.kind === 'delay') {
         const ms = Math.max(10, Math.min(60000, Number(evalExpr(stmt.expr)) || 10))
         renderSignals()
@@ -3309,6 +3427,8 @@ function createModel(item, unit) {
     setOledLines: lines => sceneModel?.setOledLines?.(lines),
     setBoardCallbacks: callbacks => sceneModel?.setBoardCallbacks?.(callbacks),
     getHardwareState: () => sceneModel?.getHardwareState?.() ?? null,
+    pressControl: (name, ray) => sceneModel?.pressControl?.(name, ray),
+    releaseControl: name => sceneModel?.releaseControl?.(name),
   }
 }
 

@@ -696,6 +696,7 @@ export function createNkp3d(element, overlay) {
     },
     setOnUpdate(callback) {
       onUpdate = callback
+      callback()
       render()
     },
     setUsbConnected(connected) {
