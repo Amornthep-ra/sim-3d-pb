@@ -24,10 +24,11 @@ function buildBasicPart(type) {
   const steel = stdMat('#c5ccd3', 0.27, 0.64)
   const black = stdMat('#222a32')
   const white = stdMat('#e7edf2')
-  const pin = (name, x, y, z = 0) => addPinAnchor(root, name, x, y, z)
+  const pin = (name, x, y, z = 0, exitDir = [0, 0, 1]) =>
+    addPinAnchor(root, name, x, y, z, { exitDir, rowAxis: [1, 0, 0], sideEntry: true, pinPitch: 0 })
   function lead(name, x, start, end, width = 3) {
     addBox(root, width, Math.abs(end - start), width, x, (start + end) / 2, 0, steel)
-    pin(name, x, end)
+    pin(name, x, end, 0, [0, end >= start ? 1 : -1, 0])
   }
 
   if (type === 'led') {
@@ -46,8 +47,8 @@ function buildBasicPart(type) {
     }
   } else if (type === 'resistor') {
     addCyl(root, 2, 2, 124, 0, 0, 0, steel, 'x')
-    pin('1', -62, 0)
-    pin('2', 62, 0)
+    pin('1', -62, 0, 0, [-1, 0, 0])
+    pin('2', 62, 0, 0, [1, 0, 0])
     const ceramic = stdMat('#e1c99b')
     addCyl(root, 10, 10, 57, 0, 0, 0, ceramic, 'x', 12)
     // Red, red, brown, gold for the 220 Ω component listed in the picker.
