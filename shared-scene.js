@@ -163,6 +163,10 @@ export function createLabScene(world) {
   }
   const waypoint = p => new THREE.Vector3(p.x,-p.y,12)
   return { createUnit, pick, sync, unproject, projectPlane: (x,y) => project(new THREE.Vector3(x,-y,0)),
+    pinOnPlane(pin) {
+      const p = pinPosition(pin)
+      return { x:p.x, y:-p.y }
+    },
     projectWaypoint: p => project(waypoint(p)),
     path: i => wires.path(i).map(project),
     mid(i,j) { const p = wires.mid(i,j); return p && project(p) },
