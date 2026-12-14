@@ -315,6 +315,7 @@ let restoringState = false
 let editorExpanded = true
 let saveTimer = null
 let activeWireColor = '#38bdf8'
+let pendingWireColor = '#38bdf8'
 let shortedWireIndices = new Set()
 let currentDiagnostics = []
 const WIRE_COLORS = [
@@ -1376,6 +1377,10 @@ if (wireSwatchesEl) {
     swatch.setAttribute('aria-pressed', String(hex === activeWireColor))
     swatch.onclick = () => {
       activeWireColor = hex
+      if (pendingPin && !jstMode) {
+        pendingWireColor = hex
+        drawWires()
+      }
       if (selectedWire !== -1 && connections[selectedWire]?.kind === 'wire') {
         connections[selectedWire].color = hex
         updateWirePalette()
@@ -1538,7 +1543,16 @@ function defaultColorForPins(pinA, pinB) {
   const names = [pinA.name, pinB.name]
   if (names.some(n => ['5V', '3V3', 'VBUS', 'VCC', '+'].includes(n))) return '#ef4444'
   if (names.some(n => ['GND', 'AGND', '-'].includes(n))) return '#1f2937'
-  return activeWireColor
+  return pendingWireColor
+}
+
+function smartWireColor(sourcePin) {
+  const name = String(sourcePin?.name ?? '').trim().toUpperCase()
+  if (['5V', '3V3', 'VCC', 'VIN', 'VBUS', 'VSYS', '+'].includes(name)) return '#ef4444'
+  if (['GND', 'AGND', '-'].includes(name)) return '#1f2937'
+  const signalColors = ['#38bdf8', '#22c55e', '#eab308', '#f97316', '#a855f7']
+  const signalWireCount = connections.filter(conn => conn.kind !== 'jst').length
+  return signalColors[signalWireCount % signalColors.length]
 }
 
 function clientToWorldPoint(clientX, clientY, snap = true) {
@@ -1556,6 +1570,13 @@ function clientToWorldPoint(clientX, clientY, snap = true) {
   }
 }
 
+function snapOrthogonalPoint(point, reference) {
+  if (!reference) return point
+  return Math.abs(point.x - reference.x) >= Math.abs(point.y - reference.y)
+    ? { x: point.x, y: reference.y }
+    : { x: reference.x, y: point.y }
+}
+
 function connect(pin) {
   const clickedSensorJst = pin.isJst && pin.unit.type !== 'board'
   const wantJst = jstMode || clickedSensorJst || (pendingPin?.isJst && pendingPin.unit.type !== 'board')
@@ -1566,6 +1587,7 @@ function connect(pin) {
       return
     }
     pendingPin = pin
+    pendingWireColor = jstMode ? '#57dfbd' : smartWireColor(pin)
     pendingWaypoints = []
     pendingCursor = null
     pin.element.classList.add('active')
@@ -1625,7 +1647,16 @@ function connect(pin) {
 const worldSurface = world.closest('.world-wrap')
 worldSurface.addEventListener('pointermove', event => {
   if (!pendingPin || handActive()) return
-  pendingCursor = clientToWorldPoint(event.clientX, event.clientY, !event.shiftKey)
+  const point = clientToWorldPoint(event.clientX, event.clientY, !event.shiftKey)
+  if (event.shiftKey) {
+    const reference = pendingWaypoints.at(-1) ?? (() => {
+      const [x, y] = pinCenter(pendingPin)
+      return { x, y }
+    })()
+    pendingCursor = snapOrthogonalPoint(point, reference)
+  } else {
+    pendingCursor = point
+  }
   drawWires()
 })
 worldSurface.addEventListener('pointerdown', event => {
@@ -1647,7 +1678,14 @@ worldSurface.addEventListener('pointerdown', event => {
   if (event.button !== 0) return
   if (event.target.closest('.pin, button, .camera-tools, .rotate-gizmo')) return
   if (event.target.closest('.unit:not(.board-unit)')) return
-  const pt = clientToWorldPoint(event.clientX, event.clientY, !event.shiftKey)
+  let pt = clientToWorldPoint(event.clientX, event.clientY, !event.shiftKey)
+  if (event.shiftKey) {
+    const reference = pendingWaypoints.at(-1) ?? (() => {
+      const [x, y] = pinCenter(pendingPin)
+      return { x, y }
+    })()
+    pt = snapOrthogonalPoint(pt, reference)
+  }
   pendingWaypoints.push(pt)
   pendingCursor = pt
   drawWires()
@@ -1706,7 +1744,18 @@ function startWaypointDrag(event, conn, wpIndex) {
   event.preventDefault()
   const move = e => {
     if (e.pointerId !== event.pointerId) return
-    conn.points[wpIndex] = clientToWorldPoint(e.clientX, e.clientY, !e.shiftKey)
+    let point = clientToWorldPoint(e.clientX, e.clientY, !e.shiftKey)
+    if (e.shiftKey) {
+      let reference
+      if (wpIndex > 0) {
+        reference = conn.points[wpIndex - 1]
+      } else {
+        const [x, y] = pinCenter(conn.a)
+        reference = { x, y }
+      }
+      point = snapOrthogonalPoint(point, reference)
+    }
+    conn.points[wpIndex] = point
     drawWires()
   }
   const finish = e => {
@@ -1740,6 +1789,12 @@ function svgEl(tag, attrs = {}) {
   return el
 }
 
+function wirePinLabel(pin) {
+  if (pin.unit?.type === 'board') return `NKP_ONE (${pin.name})`
+  const label = components[pin.unit?.type]?.shortLabel ?? components[pin.unit?.type]?.label ?? pin.unit?.type ?? 'อุปกรณ์'
+  return `${label} (${pin.name})`
+}
+
 function drawJstPlugSvg(group, x, y, angleDeg, selected) {
   const plug = svgEl('g', { transform: `translate(${x} ${y}) rotate(${angleDeg})` })
   plug.append(svgEl('rect', {
@@ -1758,6 +1813,7 @@ function drawJstPlugSvg(group, x, y, angleDeg, selected) {
 function drawWires() {
   const svg = $('wires')
   svg.replaceChildren()
+  const level = running && usbConnected ? signalNetwork() : () => undefined
   connections.forEach((conn, index) => {
     const [x1, y1] = pinCenter(conn.a)
     const [x2, y2] = pinCenter(conn.b)
@@ -1778,6 +1834,10 @@ function drawWires() {
 
     if (conn.kind === 'jst') {
       const g = svgEl('g', shorted ? { class: 'wire-shorted' } : {})
+      const energized = running && !shorted &&
+        (level(conn.a) === 1 || level(conn.b) === 1 ||
+         (typeof level(conn.a) === 'number' && level(conn.a) > 0) ||
+         (typeof level(conn.b) === 'number' && level(conn.b) > 0))
       const strands = [
         { off: -3.2, color: selected ? '#fca5a5' : '#ef4444' }, // Red VCC
         { off: 0, color: selected ? '#ffffff' : '#f1f5f9' },    // White Signal
@@ -1790,7 +1850,28 @@ function drawWires() {
         fill: 'none',
         'data-index': index,
       })
+      const title = svgEl('title', {})
+      title.textContent = `${wirePinLabel(conn.a)} ↔ ${wirePinLabel(conn.b)}`
+      hit.append(title)
       hit.onclick = onWireClick
+      hit.addEventListener('pointerenter', () => {
+        conn.a.element.classList.add('wire-pin-highlight')
+        conn.b.element.classList.add('wire-pin-highlight')
+      })
+      hit.addEventListener('pointerleave', () => {
+        conn.a.element.classList.remove('wire-pin-highlight')
+        conn.b.element.classList.remove('wire-pin-highlight')
+      })
+      hit.addEventListener('contextmenu', event => {
+        event.preventDefault()
+        pushHistory()
+        connections.splice(index, 1)
+        selectedWire = -1
+        clearSelection()
+        drawWires()
+        renderSignals()
+        scheduleSave()
+      })
       g.append(hit)
 
       for (const s of strands) {
@@ -1804,6 +1885,19 @@ function drawWires() {
         path.style.pointerEvents = 'none'
         g.append(path)
       }
+      if (energized) {
+        const flow = svgEl('path', {
+          d: dMain,
+          class: 'wire-flow',
+          fill: 'none',
+          stroke: '#fff7b2',
+          'stroke-width': 3,
+          'stroke-linecap': 'round',
+          'stroke-dasharray': '5 10',
+        })
+        flow.style.pointerEvents = 'none'
+        g.append(flow)
+      }
       drawJstPlugSvg(g, x1, y1, -90, selected)
       drawJstPlugSvg(g, x2, y2, -90, selected)
       svg.append(g)
@@ -1813,6 +1907,10 @@ function drawWires() {
         : selected
           ? '#ffffff'
           : (conn.color ?? ['#38bdf8', '#34d399', '#f8a960', '#bc9cfc'][index % 4])
+      const energized = running && !shorted &&
+        (level(conn.a) === 1 || level(conn.b) === 1 ||
+         (typeof level(conn.a) === 'number' && level(conn.a) > 0) ||
+         (typeof level(conn.b) === 'number' && level(conn.b) > 0))
       const hit = svgEl('path', {
         d: dMain,
         stroke: 'transparent',
@@ -1820,7 +1918,28 @@ function drawWires() {
         fill: 'none',
         'data-index': index,
       })
+      const title = svgEl('title', {})
+      title.textContent = `${wirePinLabel(conn.a)} ↔ ${wirePinLabel(conn.b)}`
+      hit.append(title)
       hit.onclick = onWireClick
+      hit.addEventListener('pointerenter', () => {
+        conn.a.element.classList.add('wire-pin-highlight')
+        conn.b.element.classList.add('wire-pin-highlight')
+      })
+      hit.addEventListener('pointerleave', () => {
+        conn.a.element.classList.remove('wire-pin-highlight')
+        conn.b.element.classList.remove('wire-pin-highlight')
+      })
+      hit.addEventListener('contextmenu', event => {
+        event.preventDefault()
+        pushHistory()
+        connections.splice(index, 1)
+        selectedWire = -1
+        clearSelection()
+        drawWires()
+        renderSignals()
+        scheduleSave()
+      })
       svg.append(hit)
 
       const path = svgEl('path', {
@@ -1832,7 +1951,39 @@ function drawWires() {
         ...(shorted ? { class: 'wire-shorted' } : {}),
       })
       path.style.pointerEvents = 'none'
+      path.style.filter = 'drop-shadow(0 3px 3px rgba(0, 0, 0, 0.45))'
       svg.append(path)
+      if (energized) {
+        const flow = svgEl('path', {
+          d: dMain,
+          class: 'wire-flow',
+          fill: 'none',
+          stroke: '#fff7b2',
+          'stroke-width': 2.4,
+          'stroke-linecap': 'round',
+          'stroke-dasharray': '5 10',
+        })
+        flow.style.pointerEvents = 'none'
+        flow.style.filter = 'drop-shadow(0 0 5px #fde68a)'
+        svg.append(flow)
+      }
+      const bootRadius = 3.5
+      for (const [x, y] of [[x1, y1], [x2, y2]]) {
+        const boot = svgEl('rect', {
+          x: x - bootRadius,
+          y: y - bootRadius,
+          width: 7,
+          height: 7,
+          rx: 2,
+          fill: '#263746',
+          stroke: '#0b111b',
+          'stroke-width': 1,
+          class: 'wire-jumper-boot',
+        })
+        boot.style.filter = 'drop-shadow(0 3px 3px rgba(0, 0, 0, 0.45))'
+        boot.style.pointerEvents = 'none'
+        svg.append(boot)
+      }
     }
 
     // Interactive waypoint & segment midpoint handles when this wire is selected
@@ -1886,7 +2037,7 @@ function drawWires() {
     const previewPts = [{ x: sx, y: sy }, ...pendingWaypoints, pendingCursor]
     const preview = svgEl('path', {
       d: buildRoundedPath(previewPts),
-      stroke: jstMode ? '#57dfbd' : activeWireColor,
+      stroke: jstMode ? '#57dfbd' : pendingWireColor,
       fill: 'none',
       'stroke-width': jstMode ? 4 : 3,
       'stroke-dasharray': '7 5',
@@ -2278,6 +2429,7 @@ function renderSignals() {
     }
   }
   diagnoseCircuit(level)
+  drawWires()
 }
 
 // ---------- Safe Arduino-Style Parser & Executor ----------
