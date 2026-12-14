@@ -345,6 +345,7 @@ let oledBuffer = []
 let sw1Pressed = false
 let knobValue = 2048
 let powerOn = true
+let ioWaitConsoleShown = false
 
 function updateOledPopup() {
   const canvas = $('oled-popup-canvas')
@@ -2605,7 +2606,7 @@ function compile(code) {
   if (code.length > 20000) throw Error('โค้ดต้องมีความยาวไม่เกิน 20,000 ตัวอักษร')
   const board = boards[openedBoard]
   const source = code.replace(/^[ \t]*#include[ \t]*<([^>\r\n]+)>[ \t\r]*$/gm, (line, library) => {
-    if (library !== 'Servo.h') throw Error('ยังไม่รองรับไลบรารี ' + library)
+    if (!['Servo.h', 'NKP_ONE.h'].includes(library)) throw Error('ยังไม่รองรับไลบรารี ' + library)
     return ''
   })
   const tokens = tokenizeCode(source)
@@ -2729,6 +2730,22 @@ function compile(code) {
   function parseStmt() {
     const t = peek()
     if (!t) throw Error('คำสั่งไม่สมบูรณ์')
+    if (t.type === 'id' && t.value === 'while') {
+      consume('id', 'while')
+      consume('sym', '(')
+      const cond = parseExpr()
+      consume('sym', ')')
+      const body = parseBlock()
+      return { kind: 'while', cond, body }
+    }
+    if (t.type === 'id' && (t.value === 'NKP_ONE' || t.value === 'IO15')) {
+      const fn = consume('id').value
+      consume('sym', '(')
+      consume('sym', ')')
+      consume('sym', ';')
+      if (fn === 'NKP_ONE') return { kind: 'nkpInit' }
+      return { kind: 'ioWait' }
+    }
     if (t.type === 'id' && t.value === 'if') {
       consume('id', 'if')
       consume('sym', '(')
@@ -2959,6 +2976,7 @@ function start() {
   outputs = {}
   ledSafetyWarningShown = false
   oledBuffer = []
+  ioWaitConsoleShown = false
   const env = {}
   running = true
   $('run-state').classList.add('running')
@@ -3090,6 +3108,9 @@ function start() {
       const frame = stack[stack.length - 1]
       if (frame.i >= frame.stmts.length) {
         stack.pop()
+        if (frame.repeatWhile && evalExpr(frame.repeatWhile.cond)) {
+          stack.push({ stmts: frame.repeatWhile.body, i: 0, repeatWhile: frame.repeatWhile })
+        }
         continue
       }
       const stmt = frame.stmts[frame.i++]
@@ -3097,10 +3118,26 @@ function start() {
       if (stmt.kind === 'ioWait') {
         if (!sw1Pressed) {
           oledPrintLine('press sw1 to start')
+          if (!ioWaitConsoleShown) {
+            ioWaitConsoleShown = true
+            const output = $('console')
+            output.textContent = [...output.textContent.split('\n').slice(-14), 'กำลังรอการกดปุ่มแดง SW1 (IO15)'].join('\n')
+            output.scrollTop = output.scrollHeight
+          }
           frame.i--
           timer = setTimeout(advance, 40)
           return
         }
+        oledBuffer = []
+        units[0]?.model.setOledLines?.([])
+        updateOledPopup()
+        ioWaitConsoleShown = false
+        continue
+      }
+      if (stmt.kind === 'nkpInit') {
+        oledBuffer = ['NKP_ONE READY', 'Serial 115200']
+        units[0]?.model.setOledLines?.(oledBuffer)
+        updateOledPopup()
         continue
       }
       if (stmt.kind === 'delay') {
@@ -3147,6 +3184,10 @@ function start() {
       } else if (stmt.kind === 'if') {
         const branch = evalExpr(stmt.cond) ? stmt.thenBody : stmt.elseBody
         if (branch.length) stack.push({ stmts: branch, i: 0 })
+      } else if (stmt.kind === 'while') {
+        if (evalExpr(stmt.cond) && stmt.body.length) {
+          stack.push({ stmts: stmt.body, i: 0, repeatWhile: stmt })
+        }
       }
       renderSignals()
     }
