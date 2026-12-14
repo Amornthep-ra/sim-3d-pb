@@ -1200,7 +1200,44 @@ function attachRotateGizmo(unit) {
     dial.classList.remove('dragging')
   })
 
-  gizmo.append(ccwBtn, dial, cwBtn, flipBtn, resetBtn)
+  const tumbleBtn = document.createElement('button')
+  tumbleBtn.type = 'button'
+  tumbleBtn.className = 'rotate-3d-handle'
+  tumbleBtn.title = 'ลากเพื่อหมุนตัวโมเดลนี้แบบ 3D อิสระทุกทิศ (หรือใช้ปุ่มลูกศร ↑↓←→)'
+  tumbleBtn.setAttribute('aria-label', 'ลากเพื่อหมุนโมเดล 3D อิสระ')
+  tumbleBtn.textContent = '3D'
+
+  let tumbleDrag = null
+  tumbleBtn.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    e.preventDefault()
+    tumbleDrag = { id: e.pointerId, x: e.clientX, y: e.clientY }
+    tumbleBtn.setPointerCapture(e.pointerId)
+    tumbleBtn.classList.add('dragging')
+  })
+  tumbleBtn.addEventListener('pointermove', e => {
+    if (tumbleDrag?.id !== e.pointerId) return
+    const dx = e.clientX - tumbleDrag.x
+    const dy = e.clientY - tumbleDrag.y
+    tumbleDrag.x = e.clientX
+    tumbleDrag.y = e.clientY
+    unit.model.rotate3dBy(-dy * 0.6, dx * 0.6)
+  })
+  const endTumble = e => {
+    if (tumbleDrag?.id !== e.pointerId) return
+    tumbleDrag = null
+    tumbleBtn.classList.remove('dragging')
+    scheduleSave()
+  }
+  tumbleBtn.addEventListener('pointerup', endTumble)
+  tumbleBtn.addEventListener('pointercancel', endTumble)
+  tumbleBtn.addEventListener('lostpointercapture', () => {
+    tumbleDrag = null
+    tumbleBtn.classList.remove('dragging')
+  })
+
+  gizmo.append(ccwBtn, dial, cwBtn, tumbleBtn, flipBtn, resetBtn)
   unit.rotateGizmo = gizmo
   unit.updateRotateDial = updateDialLabel
   unit.element.append(gizmo)
@@ -1285,10 +1322,48 @@ function addUnit(type, restoredUnit = null) {
   return unit
 }
 
+function startModelRotate(unit, e) {
+  selectUnit(unit)
+  const element = unit.element
+  let lastX = e.clientX
+  let lastY = e.clientY
+  let rotated = false
+  function rotateUnit(move) {
+    if (move.pointerId !== e.pointerId) return
+    const dx = move.clientX - lastX
+    const dy = move.clientY - lastY
+    if (!rotated && Math.hypot(dx, dy) < 3) return
+    if (!rotated) {
+      rotated = true
+      element.classList.add('rotating')
+    }
+    lastX = move.clientX
+    lastY = move.clientY
+    unit.model.rotate3dBy(-dy * 0.45, dx * 0.45)
+  }
+  function finish(event) {
+    if (event.type !== 'blur' && event.pointerId !== e.pointerId) return
+    window.removeEventListener('pointermove', rotateUnit)
+    window.removeEventListener('pointerup', finish)
+    window.removeEventListener('pointercancel', finish)
+    window.removeEventListener('blur', finish)
+    element.classList.remove('rotating')
+    if (rotated) scheduleSave()
+  }
+  window.addEventListener('pointermove', rotateUnit)
+  window.addEventListener('pointerup', finish)
+  window.addEventListener('pointercancel', finish)
+  window.addEventListener('blur', finish)
+  return true
+}
+
 function startMove(e) {
   const caption = e.target.closest('.unit-caption, .servo-angle-readout')
   const unit = caption ? units.find(item => item.element.contains(caption)) : labScene?.pick(e)
   if (!unit) return false
+  if (handActive() && !caption && !e.shiftKey) {
+    return startModelRotate(unit, e)
+  }
   const element = unit.element
   const isBoard = unit.type === 'board'
   selectUnit(unit)
@@ -1509,6 +1584,12 @@ window.addEventListener('keydown', event => {
   } else if (event.key === 'f' || event.key === 'F') {
     event.preventDefault()
     flipSelected()
+  } else if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) {
+    event.preventDefault()
+    const deltas = { ArrowUp: [-15, 0], ArrowDown: [15, 0], ArrowLeft: [0, -15], ArrowRight: [0, 15] }
+    const [dp, dy] = deltas[event.key]
+    selectedUnit.model.rotate3dBy(dp, dy)
+    scheduleSave()
   }
 })
 
@@ -1556,8 +1637,8 @@ function cancelPin() {
   setJstMode(false)
   $('wire-toggle').setAttribute('aria-pressed', 'false')
   $('circuit-tip').textContent = handActive()
-    ? 'ลากอุปกรณ์เพื่อย้าย · ลากพื้นเพื่อเลื่อน · คลิกขวาลากเพื่อหมุนฉาก · ล้อเมาส์เพื่อซูม'
-    : 'คลิกพินเพื่อต่อสาย · คลิกพื้นว่างเพื่อเพิ่มจุดหักมุม · ใช้โหมดมือเพื่อย้ายอุปกรณ์ · Delete เพื่อลบ · Ctrl+Z ย้อนกลับ'
+    ? 'โหมดมือ: ลากบนตัวโมเดลเพื่อหมุน 3D 360° · Shift+ลากหรือลากชื่อเพื่อย้าย · ลากพื้นเพื่อเลื่อน · ล้อเมาส์เพื่อซูม'
+    : 'ลากบอร์ดหรือใช้ปุ่ม 3D เหนืออุปกรณ์เพื่อหมุน 360° · ลากอุปกรณ์เพื่อย้าย · คลิกพินเพื่อต่อสาย · Delete เพื่อลบ'
   drawWires()
 }
 
@@ -1696,7 +1777,20 @@ worldSurface.addEventListener('pointermove', event => {
 worldSurface.addEventListener('pointerdown', event => {
   if (handActive()) return
   if (!pendingPin) {
-    if (event.button === 0 && !event.target.closest('.unit, .pin, .camera-tools, .rotate-gizmo, .wire-waypoint, .wire-mid-handle, [data-index]')) {
+    if (event.button === 0 && !event.target.closest('.pin, button, .camera-tools, .rotate-gizmo, .wire-waypoint, .wire-mid-handle, [data-index]')) {
+      const caption = event.target.closest('.unit-caption, .servo-angle-readout')
+      const hitUnit = caption ? units.find(item => item.element.contains(caption)) : labScene?.pick(event)
+      if (hitUnit && hitUnit.type !== 'board') {
+        event.preventDefault()
+        if (event.altKey) startModelRotate(hitUnit, event)
+        else startMove(event)
+        return
+      }
+      if (hitUnit) {
+        event.preventDefault()
+        startModelRotate(hitUnit, event)
+        return
+      }
       if (selectedUnit || selectedWire !== -1) {
         clearSelection()
         drawWires()
@@ -2950,6 +3044,12 @@ function createModel(item, unit) {
     animateRotation()
   }
 
+  const rotate3dBy = (deltaPitch, deltaYaw) => {
+    targetPitch += deltaPitch
+    targetYaw += deltaYaw
+    animateRotation()
+  }
+
   const flipSide = () => {
     targetYaw += 180
     animateRotation()
@@ -3030,6 +3130,7 @@ function createModel(item, unit) {
     setView,
     setRoll,
     rotateBy,
+    rotate3dBy,
     flipSide,
     setAngles,
     getAngles,

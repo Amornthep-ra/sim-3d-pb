@@ -6,28 +6,25 @@ import { getOrbit, cameraScale } from './camera.js'
 // Circuit coordinates use CSS pixels with Y down. The common work plane is Z=0.
 export function createLabScene(world) {
   const surface = world.parentElement
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true })
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' })
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+  renderer.outputColorSpace = THREE.SRGBColorSpace
+  renderer.toneMapping = THREE.ACESFilmicToneMapping
+  renderer.toneMappingExposure = 1.14
   const canvas = renderer.domElement
   canvas.className = 'lab-canvas'
   canvas.setAttribute('aria-hidden', 'true')
   surface.prepend(canvas)
   const scene = new THREE.Scene()
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 8000)
-  const key = new THREE.DirectionalLight(0xfff7e8, 2)
-  key.position.set(-2, 4, 6)
-  scene.add(key, new THREE.HemisphereLight(0xffffff, 0xbad6ff, 1.7))
+  const key = new THREE.DirectionalLight(0xfff3de, 2.7)
+  key.position.set(-220, 320, 420)
+  const fill = new THREE.DirectionalLight(0x9cc8ff, 1.25)
+  fill.position.set(280, -180, 240)
+  const backLight = new THREE.DirectionalLight(0xf2f7ff, 2.15)
+  backLight.position.set(120, -140, -420)
+  scene.add(key, fill, backLight, new THREE.HemisphereLight(0xf5f9ff, 0x263f57, 1.85))
   const wires = createLabWires(scene)
-  // A shared soft contact shadow keeps small parts distinct from the grid.
-  const mask = document.createElement('canvas')
-  mask.width = mask.height = 128
-  const ctx = mask.getContext('2d')
-  ctx.filter = 'blur(7px)'
-  ctx.fillRect(14,14,100,100)
-  const shadowMaterial = new THREE.MeshBasicMaterial({
-    map: new THREE.CanvasTexture(mask), transparent:true, opacity:0.42, depthWrite:false,
-  })
-  const shadowPlane = new THREE.PlaneGeometry(1,1)
   const models = new Map()
   const center = new THREE.Vector3(world.clientWidth / 2, -world.clientHeight / 2, 0)
   const dots = []
@@ -52,7 +49,8 @@ export function createLabScene(world) {
   function unproject(x, y, z = 12) {
     const p = new THREE.Vector3(x - center.x, -y - center.y, 0).applyMatrix4(camera.matrixWorld)
     const direction = camera.getWorldDirection(new THREE.Vector3())
-    p.addScaledVector(direction, (z - p.z) / direction.z)
+    const dz = Math.abs(direction.z) < 0.08 ? (direction.z < 0 ? -0.08 : 0.08) : direction.z
+    p.addScaledVector(direction, (z - p.z) / dz)
     return { x:p.x, y:-p.y }
   }
   function pinPosition(pin) {
@@ -87,12 +85,11 @@ export function createLabScene(world) {
     element.append(overlay)
     const model = buildLabModel(unit.type)
     const { group } = model
-    const shadow = new THREE.Mesh(shadowPlane, shadowMaterial)
-    scene.add(group, shadow)
+    scene.add(group)
     const board = unit.type === 'board'
     // Keep the same scale for the PrinceBot module family, limited by the card bounds.
     const moduleScale = 2.85
-    const size = board ? {x:250, y:180} : new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3())
+    const size = board ? new THREE.Vector3(250, 180, 24) : new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3())
     let update, origin, width, height
     function layout() {
       const el = unit.element
@@ -103,9 +100,6 @@ export function createLabScene(world) {
       group.position.set(x, -y, 0)
       const fit = Math.min(width / size.x, height / size.y) * (board ? .88 : .93)
       group.scale.setScalar(el.classList.contains('webgl-part-unit') ? Math.min(moduleScale, fit) : fit)
-      shadow.position.set(x + 3, -y - 5, -14)
-      shadow.rotation.z = group.rotation.z
-      shadow.scale.set(size.x * group.scale.x * 1.25, size.y * group.scale.y * 1.25, 1)
       group.updateMatrixWorld(true)
       origin = project(group.position)
       el.style.translate = (origin.x - x) + 'px ' + (origin.y - y) + 'px'
@@ -117,23 +111,35 @@ export function createLabScene(world) {
       return { x:p.x - origin.x + width / 2, y:p.y - origin.y + height / 2 }
     }
     return {
-      setRotation(pitch, yaw, roll) {
+      setRotation(pitch, yaw, roll = 0) {
+        group.rotation.order = 'XYZ'
         group.rotation.set(...[pitch, yaw, -roll].map(THREE.MathUtils.degToRad))
+        if (origin) layout()
+        invalidate()
       },
       setOnUpdate(fn) { update = fn },
       projectPoint(pin) { return local(group.localToWorld(model.pinPoint(pin))) },
       getProjectedBounds() {
-        let bottom = 0
-        for (const x of [-1,1]) for (const y of [-1,1])
-          bottom = Math.max(bottom, local(group.localToWorld(new THREE.Vector3(x*size.x/2,y*size.y/2,0))).y)
-        return { bottom, top:height-bottom }
+        let top = Infinity
+        let bottom = -Infinity
+        const hz = Math.max(size.z || 4, 4) / 2
+        for (const x of [-1, 1]) {
+          for (const y of [-1, 1]) {
+            for (const z of [-1, 1]) {
+              const py = local(group.localToWorld(new THREE.Vector3(x * size.x / 2, y * size.y / 2, z * hz))).y
+              if (py < top) top = py
+              if (py > bottom) bottom = py
+            }
+          }
+        }
+        return { top, bottom }
       },
       setSimState(state) { model.setSimState(state); invalidate() },
       setUsbConnected(value) { model.setUsbConnected(value); invalidate() },
       setOledLines(lines) { model.setOledLines(lines); invalidate() },
       dispose() {
         models.delete(unit)
-        scene.remove(group, shadow)
+        scene.remove(group)
         model.dispose()
         invalidate()
       },
