@@ -758,6 +758,51 @@
   animation: wire-flow 0.55s linear infinite;
 }
 #wires .wire-shadow { transform:translateY(3px); filter:blur(3px); opacity:0.45; }
+
+#oled-dialog {
+  width: min(760px, calc(100vw - 32px));
+  padding: 18px;
+  border: 1px solid #3a5877;
+  border-radius: 14px;
+  background: #0b1425;
+  color: #e8f1ff;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.7);
+}
+#oled-dialog::backdrop {
+  background: rgba(3, 8, 18, 0.78);
+  backdrop-filter: blur(5px);
+}
+.oled-dialog-head,
+.oled-dialog-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.oled-dialog-head h2 { margin: 2px 0 10px; }
+#oled-popup-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 2px solid #57dfbd;
+  border-radius: 8px;
+  background: #071525;
+  box-shadow: inset 0 0 24px #38bdf822, 0 12px 30px rgba(0, 0, 0, 0.48);
+}
+.oled-status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+.oled-status span {
+  padding: 5px 8px;
+  border: 1px solid #29415a;
+  border-radius: 6px;
+  background: #101d31;
+  color: #b9cbe1;
+  font: 700 11px var(--mono);
+}
 #wires .wire-flow { filter:drop-shadow(0 0 5px #fde68a); }
 #wires .wire-jumper-boot { filter:drop-shadow(0 3px 3px #0007); }
 #world .wire-pin-highlight {

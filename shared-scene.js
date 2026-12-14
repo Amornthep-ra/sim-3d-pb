@@ -42,6 +42,62 @@ export function createLabScene(world) {
       renderer.render(scene, camera)
     })
   }
+  let activeBoardControl = null
+  function controlRay(event) {
+    const bounds = canvas.getBoundingClientRect()
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera({
+      x: 2 * (event.clientX - bounds.left) / bounds.width - 1,
+      y: 1 - 2 * (event.clientY - bounds.top) / bounds.height,
+    }, camera)
+    return ray
+  }
+  function hitBoardControl(event) {
+    const ray = controlRay(event)
+    for (const { model } of models.values()) {
+      const hit = model.hitControl?.(ray)
+      if (hit) return { model, hit, ray }
+    }
+    return null
+  }
+  canvas.addEventListener('pointermove', event => {
+    if (activeBoardControl?.hit.name === 'knob' && event.buttons) {
+      activeBoardControl.ray = controlRay(event)
+      activeBoardControl.model.pressControl('knob', activeBoardControl.ray)
+      invalidate()
+      return
+    }
+    const found = hitBoardControl(event)
+    canvas.style.cursor = found ? 'pointer' : ''
+    canvas.title = found?.hit.name === 'knob'
+      ? `Potentiometer: ${found.model.getHardwareState?.()?.knobValue ?? 0}`
+      : found?.hit.name === 'sw1'
+        ? 'SW1 / GPIO15'
+        : found?.hit.name === 'oled'
+          ? 'เปิดหน้าจอ OLED'
+          : found?.hit.name === 'power'
+            ? 'สวิตช์ Power'
+            : found?.hit.name === 'en'
+              ? 'Reset / EN'
+              : found?.hit.name === 'boot'
+                ? 'BOOT'
+                : ''
+  })
+  canvas.addEventListener('pointerdown', event => {
+    if (event.button !== 0) return
+    const found = hitBoardControl(event)
+    if (!found) return
+    event.preventDefault()
+    event.stopPropagation()
+    activeBoardControl = found
+    found.model.pressControl(found.hit.name, found.ray)
+    invalidate()
+  })
+  window.addEventListener('pointerup', () => {
+    if (activeBoardControl?.hit.name === 'sw1') activeBoardControl.model.releaseControl('sw1')
+    activeBoardControl = null
+    invalidate()
+  })
   function project(point) {
     const p = point.clone().applyMatrix4(camera.matrixWorldInverse)
     return { x: p.x + center.x, y: -p.y - center.y }
@@ -137,6 +193,8 @@ export function createLabScene(world) {
       setSimState(state) { model.setSimState(state); invalidate() },
       setUsbConnected(value) { model.setUsbConnected(value); invalidate() },
       setOledLines(lines) { model.setOledLines(lines); invalidate() },
+      setBoardCallbacks(callbacks) { model.setBoardCallbacks(callbacks); invalidate() },
+      getHardwareState() { return model.getHardwareState() },
       dispose() {
         models.delete(unit)
         scene.remove(group)
