@@ -97,6 +97,43 @@ $('start').onclick = () => {
   }
 }
 $('guide').onclick = () => $('help').showModal()
+let manualReturn = 'picker'
+
+function openManual() {
+  manualReturn = !$('lab').hidden ? 'lab' : 'picker'
+  $('picker').hidden = true
+  $('lab').hidden = true
+  $('manual').hidden = false
+  document.querySelector('footer')?.setAttribute('hidden', '')
+  window.scrollTo(0, 0)
+  history.replaceState(null, '', '#manual')
+  $('back-to-lab').focus()
+}
+
+function closeManual() {
+  $('manual').hidden = true
+  if (manualReturn === 'lab') $('lab').hidden = false
+  else $('picker').hidden = false
+  document.querySelector('footer')?.removeAttribute('hidden')
+  history.replaceState(null, '', manualReturn === 'lab' ? '#lab' : '#')
+}
+
+$('open-manual').onclick = openManual
+$('picker-open-manual').onclick = openManual
+$('back-to-lab').onclick = closeManual
+
+function activateManualPoint(number) {
+  document.querySelectorAll('[data-guide]').forEach(element => {
+    element.classList.toggle('active', element.dataset.guide === String(number))
+  })
+  document.querySelector(`.manual-point[data-guide="${number}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+}
+document.querySelectorAll('[data-guide]').forEach(element => {
+  element.addEventListener('click', event => {
+    event.stopPropagation()
+    activateManualPoint(element.dataset.guide)
+  })
+})
 $('oled-close')?.addEventListener('click', () => $('oled-dialog').close())
 $('oled-clear')?.addEventListener('click', () => {
   oledBuffer = []

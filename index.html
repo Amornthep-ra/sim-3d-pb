@@ -17,7 +17,10 @@
 <header class="top">
   <a class="brand" href="./"><span class="logo" aria-hidden="true">⌁</span><span>CIRCUIT<small>BY PRINCE BOT</small></span></a>
   <span class="nav-label"><i></i> ห้องทดลองวงจร IoT</span>
-  <button id="guide" class="outline" type="button">ⓘ &nbsp; วิธีใช้งาน</button>
+  <div class="top-actions">
+    <button id="open-manual" class="outline" type="button">📖 &nbsp; คู่มือเริ่มต้น</button>
+    <button id="guide" class="outline" type="button">ⓘ &nbsp; วิธีใช้งาน</button>
+  </div>
 </header>
 <main id="picker">
   <section class="hero">
@@ -26,6 +29,7 @@
       <div class="eyebrow"><span></span> VIRTUAL IOT LAB</div>
       <h1>เลือกบอร์ด<br>เพื่อ<span>เริ่มทดลอง</span></h1>
       <p>ต่อวงจร เขียนโค้ด และทดสอบไอเดีย IoT ของคุณในพื้นที่จำลอง 3D</p>
+      <button id="picker-open-manual" class="primary manual-shortcut" type="button">📖 เปิดคู่มือสำหรับผู้เริ่มต้น</button>
     </div>
   </section>
   <section class="choose" aria-labelledby="board-heading">
@@ -36,6 +40,101 @@
     <div class="section-head"><div><div class="eyebrow">3D COMPONENT LIBRARY</div><h2 id="parts-heading">โมเดลอุปกรณ์ 3D (PrinceBot)</h2></div><span class="count" id="parts-count">8 อุปกรณ์</span></div>
     <div class="cards part-cards" id="part-cards"></div>
   </section>
+</main>
+<main id="manual" hidden>
+  <button id="back-to-lab" class="outline manual-back" type="button">‹ กลับหน้าก่อนหน้า</button>
+  <div class="manual-shell">
+    <header class="manual-header">
+      <div class="eyebrow">BEGINNER GUIDE</div>
+      <h1>คู่มือเริ่มต้น <span>NKP_ONE</span></h1>
+      <p>เช็ก 4 ขั้นตอนก่อนกด Run เพื่อให้บอร์ดและโมเดลอุปกรณ์ทำงานอย่างปลอดภัย</p>
+    </header>
+
+    <section class="manual-checklist" aria-labelledby="pre-run-heading">
+      <div class="manual-section-head">
+        <div><div class="eyebrow">BEFORE RUN</div><h2 id="pre-run-heading">เช็กลิสต์ก่อนกด Run</h2></div>
+        <span class="manual-step-count">4 ขั้นตอน</span>
+      </div>
+      <ol class="checklist-grid">
+        <li><span>1</span><div><strong>เช็กสาย USB</strong><p>ปุ่ม <b>USB Type-C: เสียบอยู่</b> ควรเป็นสีเขียว หรือดูสาย USB ที่เสียบเข้าบอร์ด</p></div></li>
+        <li><span>2</span><div><strong>เปิดไฟเลี้ยงบอร์ด</strong><p>สวิตช์สีดำ (Power ON/OFF) ด้านล่างขวาบอร์ดต้องอยู่ <b>ON</b> และไฟ Power LED สีแดงมุมซ้ายล่างต้องติด</p></div></li>
+        <li><span>3</span><div><strong>ต่ออุปกรณ์ให้ครบ</strong><p>กด <b>+ เพิ่มอุปกรณ์</b> แล้วใช้สาย JST 2.0 สำหรับเซนเซอร์ A0–A8 หรือต่อ <b>+ สายจัมเปอร์</b> ทีละเส้น</p></div></li>
+        <li><span>4</span><div><strong>เขียนโค้ดและ Run</strong><p>เลือกตัวอย่างโค้ดหรือเขียนเอง จากนั้นกด <b>▷ Run</b> หากโค้ดมี <code>IO15()</code> ให้กดปุ่มแดง SW1 เพื่อเริ่ม</p></div></li>
+      </ol>
+    </section>
+
+    <section class="manual-annotated" aria-labelledby="annotated-heading">
+      <div class="manual-section-head">
+        <div><div class="eyebrow">ANNOTATED GUIDE</div><h2 id="annotated-heading">แผนภาพบอร์ด NKP_ONE และหน้าจอ Lab</h2></div>
+      </div>
+      <div class="manual-guide-layout">
+        <div class="manual-board" aria-label="แผนภาพตำแหน่งชี้จุดบนบอร์ด NKP_ONE">
+          <svg id="manual-board-svg" viewBox="0 0 860 520" role="img" aria-label="แผนภาพบอร์ด NKP_ONE พร้อมหมุดตัวเลข 1 ถึง 8">
+            <rect x="62" y="36" width="736" height="448" rx="28" fill="#087b4c" stroke="#65b787" stroke-width="5"/>
+            <g fill="#e8efe7" stroke="#8ba49b" stroke-width="3">
+              <circle cx="92" cy="66" r="18"/><circle cx="768" cy="66" r="18"/><circle cx="92" cy="454" r="18"/><circle cx="768" cy="454" r="18"/>
+            </g>
+            <g class="manual-svg-feature" data-guide="4">
+              <circle cx="150" cy="125" r="48" fill="#bec6b9"/><circle cx="150" cy="125" r="36" fill="#222827"/><path d="M150 125l20-18" stroke="#d7ddd7" stroke-width="7" stroke-linecap="round"/>
+              <text x="150" y="188" text-anchor="middle">KNOB 36</text>
+            </g>
+            <g class="manual-svg-feature" data-guide="3">
+              <rect x="328" y="82" width="260" height="150" rx="12" fill="#132039" stroke="#57dfbd" stroke-width="5"/>
+              <rect x="350" y="104" width="216" height="106" rx="6" fill="#071525"/>
+              <text x="458" y="158" text-anchor="middle" fill="#57dfbd">OLED</text>
+              <text x="458" y="185" text-anchor="middle" fill="#dff8ff">LIVE DATA</text>
+            </g>
+            <g class="manual-svg-feature" data-guide="2">
+              <circle cx="646" cy="292" r="58" fill="#3a1719"/><circle cx="646" cy="292" r="44" fill="#ed4a43" stroke="#d62c31" stroke-width="8"/>
+              <text x="646" y="365" text-anchor="middle">SW1 IO15</text>
+            </g>
+            <g class="manual-svg-feature" data-guide="1">
+              <rect x="718" y="350" width="54" height="72" rx="9" fill="#20272a" stroke="#aab3af" stroke-width="4"/>
+              <rect x="728" y="360" width="34" height="34" rx="5" fill="#30383a"/>
+              <text x="745" y="442" text-anchor="middle">POWER</text>
+            </g>
+            <g class="manual-svg-feature" data-guide="7">
+              <rect x="455" y="420" width="150" height="38" rx="8" fill="#172126"/>
+              <rect x="468" y="426" width="12" height="26" fill="#cfd6dd"/><text x="530" y="449" text-anchor="middle" fill="#dfe9e7">USB-C</text>
+              <circle cx="118" cy="400" r="12" fill="#ef4444"/><circle cx="118" cy="400" r="6" fill="#fecaca"/>
+            </g>
+            <g class="manual-svg-feature" data-guide="5">
+              <g fill="#f1f1e8" stroke="#77b69a" stroke-width="3">
+                <rect x="92" y="220" width="112" height="52" rx="8"/><rect x="92" y="280" width="112" height="52" rx="8"/>
+                <rect x="92" y="340" width="112" height="52" rx="8"/>
+              </g><text x="148" y="251" text-anchor="middle">A0–A8 JST</text><text x="148" y="311" text-anchor="middle">RED</text><text x="148" y="371" text-anchor="middle">WHT / BLK</text>
+            </g>
+            <g class="manual-svg-feature" data-guide="6">
+              <g fill="#78a876" stroke="#47754f" stroke-width="3"><rect x="468" y="278" width="64" height="92" rx="8"/><rect x="540" y="278" width="64" height="92" rx="8"/></g>
+              <text x="500" y="330" text-anchor="middle" fill="#071827">M1</text><text x="572" y="330" text-anchor="middle" fill="#071827">M2</text>
+              <rect x="618" y="278" width="70" height="92" rx="8" fill="#8fa09a"/><text x="653" y="330" text-anchor="middle" fill="#071827">GND · 5V</text>
+            </g>
+            <g class="manual-svg-feature" data-guide="8">
+              <rect x="62" y="482" width="736" height="24" rx="12" fill="#0b1425"/><text x="430" y="499" text-anchor="middle" fill="#57dfbd">LAB TOOLBAR · WIRE · CODE · RUN</text>
+            </g>
+            <g class="manual-pin-markers" fill="#57dfbd" stroke="#081521" stroke-width="4">
+              <circle data-guide="1" cx="745" cy="344" r="20"/><circle data-guide="2" cx="646" cy="292" r="20"/><circle data-guide="3" cx="458" cy="82" r="20"/><circle data-guide="4" cx="150" cy="125" r="20"/>
+              <circle data-guide="5" cx="148" cy="220" r="20"/><circle data-guide="6" cx="618" cy="278" r="20"/><circle data-guide="7" cx="530" cy="420" r="20"/><circle data-guide="8" cx="430" cy="482" r="20"/>
+            </g>
+            <g class="manual-pin-numbers" fill="#071827" font-size="18" font-weight="900" text-anchor="middle">
+              <text x="745" y="351">1</text><text x="646" y="299">2</text><text x="458" y="89">3</text><text x="150" y="132">4</text>
+              <text x="148" y="227">5</text><text x="618" y="285">6</text><text x="530" y="427">7</text><text x="430" y="489">8</text>
+            </g>
+          </svg>
+        </div>
+        <aside class="manual-legend" aria-label="คำอธิบายจุดบอร์ด">
+          <button class="manual-point active" type="button" data-guide="1"><b>1</b><span><strong>สวิตช์ Power</strong><small>คืออะไร: เปิด/ปิดไฟเลี้ยงบอร์ด<br>ใช้งาน: ตั้ง ON ก่อนกด Run</small></span></button>
+          <button class="manual-point" type="button" data-guide="2"><b>2</b><span><strong>ปุ่มแดง SW1</strong><small>คืออะไร: ปุ่ม IO15 สำหรับโต้ตอบ<br>ใช้งาน: กดเพื่อเริ่มเมื่อโค้ดใช้ IO15()</small></span></button>
+          <button class="manual-point" type="button" data-guide="3"><b>3</b><span><strong>หน้าจอ OLED</strong><small>คืออะไร: แสดงข้อความและค่า<br>ใช้งาน: คลิกจอเพื่อเปิด Pop-up ใหญ่</small></span></button>
+          <button class="manual-point" type="button" data-guide="4"><b>4</b><span><strong>ลูกบิด Knob</strong><small>คืออะไร: GPIO36/Analog 0–4095<br>ใช้งาน: คลิกหรือเลื่อนปรับค่า</small></span></button>
+          <button class="manual-point" type="button" data-guide="5"><b>5</b><span><strong>พอร์ต JST A0–A8</strong><small>คืออะไร: ช่องต่อเซนเซอร์ 3 เส้น<br>ใช้งาน: ใช้สาย JST (แดง/ขาว/ดำ)</small></span></button>
+          <button class="manual-point" type="button" data-guide="6"><b>6</b><span><strong>พอร์ต M1/M2/GND/5V</strong><small>คืออะไร: มอเตอร์ ปั๊ม LED ไฟเลี้ยง<br>ใช้งาน: ต่อสายจัมเปอร์แต่ละขาให้ครบ</small></span></button>
+          <button class="manual-point" type="button" data-guide="7"><b>7</b><span><strong>USB-C & Power LED</strong><small>คืออะไร: จ่ายไฟและเชื่อมคอมพิวเตอร์<br>ใช้งาน: USB เสียบอยู่ และ LED สีแดงติด</small></span></button>
+          <button class="manual-point" type="button" data-guide="8"><b>8</b><span><strong>แถบเครื่องมือ & โค้ด</strong><small>คืออะไร: เพิ่มอุปกรณ์ เลือกสาย เลือกโค้ด<br>ใช้งาน: ตั้งวงจรให้เสร็จแล้วกด Run</small></span></button>
+        </aside>
+      </div>
+    </section>
+  </div>
 </main>
 <main id="lab" hidden>
   <div class="lab-top"><button class="outline" id="back">‹ เลือกบอร์ด</button><strong id="lab-board"></strong><div class="spacer"></div><span id="run-state" role="status">พร้อมทดลอง</span><button id="run" class="primary">▷ &nbsp; Run</button></div>
