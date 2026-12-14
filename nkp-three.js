@@ -380,7 +380,7 @@ function addUsbCable(group) {
   return usb
 }
 
-function buildBoard(group) {
+export function buildBoard(group) {
   roundedBox(group, 0, 0, BOARD_WIDTH, BOARD_HEIGHT, 4, -2, standard('#087b4c', 0.48), 4)
   addCarrierDetails(group)
   addMountingHoles(group)
@@ -405,7 +405,23 @@ function buildBoard(group) {
   cylinder(group, 27, 164, 2.6, 1.6, 4.8, '#e34a4e', { material: pwrLedMat })
 
   const usbCable = addUsbCable(group)
-  return { usbCable, pwrLedMat, drawOled }
+  let usbConnected = false
+  let oledLines = []
+  return {
+    usbCable,
+    point,
+    setUsbConnected(connected) {
+      usbConnected = Boolean(connected)
+      usbCable.visible = usbConnected
+      pwrLedMat.emissive.set(usbConnected ? '#ff3b3f' : '#000000')
+      pwrLedMat.emissiveIntensity = usbConnected ? 2.4 : 0
+      drawOled(oledLines, usbConnected)
+    },
+    setOledLines(lines) {
+      oledLines = lines
+      drawOled(oledLines, usbConnected)
+    },
+  }
 }
 
 export function createNkp3d(element, overlay) {
@@ -443,7 +459,8 @@ export function createNkp3d(element, overlay) {
 
   const board = new THREE.Group()
   scene.add(board)
-  const { usbCable, pwrLedMat, drawOled } = buildBoard(board)
+  const screen = buildBoard(board)
+  const { usbCable } = screen
   // Include the attached USB-C plug & cord in fitRadius so rotating 360° never clips the board or USB plug
   usbCable.visible = true
   board.updateMatrixWorld(true)
@@ -460,8 +477,6 @@ export function createNkp3d(element, overlay) {
   let zoomFactor = 1
   let onUpdate = () => {}
   let disposed = false
-  let usbConnected = false
-  let oledLines = []
 
   function fitCamera() {
     const halfFovY = THREE.MathUtils.degToRad(camera.fov / 2)
@@ -540,16 +555,11 @@ export function createNkp3d(element, overlay) {
       render()
     },
     setUsbConnected(connected) {
-      usbConnected = Boolean(connected)
-      usbCable.visible = usbConnected
-      pwrLedMat.emissive.set(usbConnected ? '#ff3b3f' : '#000000')
-      pwrLedMat.emissiveIntensity = usbConnected ? 2.4 : 0
-      drawOled(oledLines, usbConnected)
+      screen.setUsbConnected(connected)
       render()
     },
     setOledLines(lines) {
-      oledLines = lines
-      drawOled(oledLines, usbConnected)
+      screen.setOledLines(lines)
       render()
     },
     dispose() {

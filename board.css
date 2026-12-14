@@ -826,3 +826,22 @@
 .unit.diag-error-unit .model-control {
   filter: drop-shadow(0 0 12px #ef4444cc);
 }
+
+/* One viewport-sized canvas sits beneath the projected pin controls. */
+.lab-canvas { position:absolute; inset:0; pointer-events:none; }
+#world { background:transparent; border:0; }
+.viewport .world-wrap { background:#101e31; }
+#world .webgl-model { overflow:visible; }
+#world .basic-unit { width:144px; }
+#world .basic-unit .model-control { height:100px; }
+#world .basic-unit .part-pin { width:11px; height:11px; }
+#world .basic-unit .unit-caption { margin-top:6px; }
+.world-wrap:not(.hand-mode) #world .unit :is(.model-control,.unit-caption) { cursor:default; }
+.wire-palette { flex-wrap:wrap; max-width:100%; }
+#world .pin:is(:hover,:focus-visible,.active) {
+  background:#38bdf8;
+  box-shadow:0 0 0 3px #38bdf888, 0 0 14px #38bdf8;
+  z-index:30;
+}
+.hand-mode #world .pin { pointer-events:none; }
+.hand-mode #world .unit.dragging .model-control { cursor:grabbing; }
