@@ -2173,6 +2173,11 @@ function wirePinLabel(pin) {
 
 function drawWires() {
   world.querySelectorAll('.wire-pin-highlight').forEach(pin => pin.classList.remove('wire-pin-highlight'))
+  world.querySelectorAll('.pin.connected').forEach(pin => pin.classList.remove('connected'))
+  for (const conn of connections) {
+    conn.a?.element?.classList.add('connected')
+    conn.b?.element?.classList.add('connected')
+  }
   const svg = $('wires')
   svg.replaceChildren()
   if (!labScene || $('lab').hidden) return

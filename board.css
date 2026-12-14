@@ -965,6 +965,41 @@
   box-shadow:0 0 0 3px #38bdf888, 0 0 14px #38bdf8;
   z-index:30;
 }
+/* Connected ports: hide center pin icon and show a green glow ring around the port */
+#world .pin.connected,
+#world .part-pin.connected,
+#world .part-pin.jst-socket.connected,
+#world .part-pin.pin-pos.connected,
+#world .part-pin.pin-neg.connected,
+#world .board-pin.connected {
+  background: transparent;
+  color: transparent;
+  font-size: 0;
+  border: 2px solid #22c55e;
+  box-shadow: 0 0 0 1px #052e1688, 0 0 10px #22c55ecc, inset 0 0 6px #22c55e44;
+}
+#world .part-pin.jst-socket.connected {
+  width: 24px;
+  height: 22px;
+  border-radius: 6px;
+}
+#world .board-pin.jst-socket.connected {
+  width: 22px;
+  height: 26px;
+  border-radius: 6px;
+}
+#world .board-pin:not(.jst-socket).connected,
+#world .part-pin:not(.jst-socket).connected {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+}
+#world .pin.connected:is(:hover, :focus-visible, .active) {
+  background: #22c55e33;
+  border-color: #86efac;
+  box-shadow: 0 0 0 2px #22c55e88, 0 0 14px #4ade80ee;
+  z-index: 30;
+}
 .hand-mode #world .pin { pointer-events:none; }
 #world .unit:is(.dragging,.rotating) .model-control { cursor:grabbing; }
 
