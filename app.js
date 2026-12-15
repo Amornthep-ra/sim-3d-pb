@@ -685,7 +685,6 @@ function applyHistorySnapshot(rawSnapshot) {
     soilLab.restore()
     waterLab.restore()
     restoreEnvironmentBindings()
-    restoreEnvironmentBindings()
     const unitsById = new Map(units.map(unit => [unit.id, unit]))
     connections = parsed.connections.map(({ a, b, kind, color, points }) => {
       const first = unitsById.get(a.unitId)?.pins[a.name]
@@ -919,7 +918,7 @@ pbHeader.className = 'part-menu-divider'
 pbHeader.textContent = 'PRINCEBOT 3D PARTS'
 $('part-buttons').append(pbHeader)
 for (const [type, part] of Object.entries(components)) {
-  if (type === 'pot' || type === 'tank') continue
+  if (type === 'pot' || type === 'tank' || type === 'light_source' || type === 'climate_chamber' || type === 'ir_object') continue
   if (part.prop && !addedPropDivider) {
     addedPropDivider = true
     const divider = document.createElement('div')
@@ -966,6 +965,7 @@ if (partCardsEl) {
     ...Object.entries(PRINCEBOT_PARTS),
     ...Object.entries(PRINCEBOT_CABLES),
   ]
+  if ($('parts-count')) $('parts-count').textContent = `${showcaseEntries.length} อุปกรณ์`
   for (const [type, part] of showcaseEntries) {
     const button = document.createElement('button')
     button.className = 'card'
@@ -1126,28 +1126,34 @@ function restoreEnvironmentBindings() {
     if (unit.type === 'ldr01' && unit.sim.lightSourceId != null) {
       const source = units.find(u => u.type === 'light_source' && u.id === unit.sim.lightSourceId)
       if (source) { unit.boundLightSource = source; source.boundLdr = unit }
+      delete unit.sim.lightSourceId
     }
     if ((unit.type === 'dht11' || unit.type === 'sensor') && unit.sim.climateChamberId != null) {
       const chamber = units.find(u => u.type === 'climate_chamber' && u.id === unit.sim.climateChamberId)
       if (chamber) { unit.boundClimateChamber = chamber; chamber.boundDht = unit }
+      delete unit.sim.climateChamberId
     }
     if (unit.type === 'ir_sensor' && unit.sim.irTargetId != null) {
       const target = units.find(u => u.type === 'ir_object' && u.id === unit.sim.irTargetId)
       if (target) { unit.boundIrTarget = target; target.boundIrSensor = unit }
+      delete unit.sim.irTargetId
     }
   }
   for (const unit of units) {
     if (unit.type === 'light_source' && unit.sim.ldrId != null) {
       const sensor = units.find(u => u.type === 'ldr01' && u.id === unit.sim.ldrId)
       if (sensor) { unit.boundLdr = sensor; sensor.boundLightSource = unit }
+      delete unit.sim.ldrId
     }
     if (unit.type === 'climate_chamber' && unit.sim.dhtId != null) {
       const sensor = units.find(u => (u.type === 'dht11' || u.type === 'sensor') && u.id === unit.sim.dhtId)
       if (sensor) { unit.boundDht = sensor; sensor.boundClimateChamber = unit }
+      delete unit.sim.dhtId
     }
     if (unit.type === 'ir_object' && unit.sim.irSensorId != null) {
       const sensor = units.find(u => u.type === 'ir_sensor' && u.id === unit.sim.irSensorId)
       if (sensor) { unit.boundIrSensor = sensor; sensor.boundIrTarget = unit }
+      delete unit.sim.irSensorId
     }
   }
   redrawEnvironmentBindings()
@@ -1162,47 +1168,117 @@ function applyEnvironmentState(saved) {
   updateEnvironmentCards()
 }
 
-function syncEnvironmentUnits() {
-  for (const unit of units) {
-    if (unit.type === 'ldr01') {
-      unit.sim.light = environmentState.light
-      if (unit.envLightInput) {
-        unit.envLightInput.input.value = String(environmentState.light)
-        unit.envLightInput.valEl.textContent = `${environmentState.light}% (ADC ${Math.round(environmentState.light / 100 * 4095)})`
-      }
-    }
-    if (unit.type === 'dht11' || unit.type === 'sensor') {
-      unit.sim.temp = environmentState.temp
-      unit.sim.humid = environmentState.humid
-      if (unit.envTempInput) {
-        unit.envTempInput.input.value = String(environmentState.temp)
-        unit.envTempInput.valEl.textContent = `${environmentState.temp}°C`
-      }
-      if (unit.envHumidInput) {
-        unit.envHumidInput.input.value = String(environmentState.humid)
-        unit.envHumidInput.valEl.textContent = `${environmentState.humid}%`
-      }
-    }
-    if (unit.type === 'ir_object' && unit.irStatusBadge) {
-      unit.irStatusBadge.textContent = environmentState.distance <= 10
-        ? 'ตรวจพบวัตถุ (0 / LOW)'
-        : 'ไม่พบวัตถุ (1 / HIGH)'
-    }
-    if (unit.type === 'ir_sensor') {
-      unit.sim.distance = environmentState.distance
-      unit.sim.irLevel = Math.round((30 - environmentState.distance) / 30 * 100)
-      unit.sim.threshold = 67
-      if (unit.envDistanceInput) {
-        unit.envDistanceInput.input.value = String(environmentState.distance)
-        unit.envDistanceInput.valEl.textContent = `${environmentState.distance} cm`
-      }
-      if (unit.irBadge) unit.irBadge.textContent = environmentState.distance <= 10
-        ? 'ตรวจพบวัตถุ (0 / LOW)'
-        : 'ไม่พบวัตถุ (1 / HIGH)'
-    }
+function applyLightUi(unit) {
+  if (!unit) return
+  const v = clampEnvValue(unit.sim.light, 0, 100, 55)
+  unit.sim.light = v
+  if (unit.envLightInput) {
+    unit.envLightInput.input.value = String(v)
+    unit.envLightInput.valEl.textContent = `${v}% (ADC ${Math.round(v / 100 * 4095)})`
+  }
+}
+
+function applyClimateUi(unit) {
+  if (!unit) return
+  const t = clampEnvValue(unit.sim.temp, 0, 50, 26)
+  const h = clampEnvValue(unit.sim.humid, 0, 100, 60)
+  unit.sim.temp = t
+  unit.sim.humid = h
+  if (unit.envTempInput) {
+    unit.envTempInput.input.value = String(t)
+    unit.envTempInput.valEl.textContent = unit.type === 'climate_chamber' ? `${t} °C` : `${t}°C`
+  }
+  if (unit.envHumidInput) {
+    unit.envHumidInput.input.value = String(h)
+    unit.envHumidInput.valEl.textContent = unit.type === 'climate_chamber' ? `${h}% RH` : unit.type === 'dht11' ? `${h}%RH` : `${h}%`
+  }
+}
+
+function applyIrUi(unit) {
+  if (!unit) return
+  const d = clampEnvValue(unit.sim.distance, 0, 30, 15)
+  unit.sim.distance = d
+  if (unit.type === 'ir_sensor') {
+    unit.sim.irLevel = Math.round((30 - d) / 30 * 100)
+    unit.sim.threshold = 67
+  }
+  if (unit.envDistanceInput) {
+    unit.envDistanceInput.input.value = String(d)
+    unit.envDistanceInput.valEl.textContent = `${d} cm`
+  }
+  const label = d <= 10 ? 'ตรวจพบวัตถุ (0 / LOW)' : 'ไม่พบวัตถุ (1 / HIGH)'
+  if (unit.irBadge) unit.irBadge.textContent = label
+  if (unit.irStatusBadge) unit.irStatusBadge.textContent = label
+}
+
+function syncLightPair(unit, light) {
+  unit.sim.light = clampEnvValue(light, 0, 100, 55)
+  applyLightUi(unit)
+  const partner = unit.type === 'light_source' ? unit.boundLdr : unit.boundLightSource
+  if (partner) {
+    partner.sim.light = unit.sim.light
+    applyLightUi(partner)
   }
   renderSignals()
   scheduleSave()
+}
+
+function syncClimatePair(unit, temp, humid) {
+  unit.sim.temp = clampEnvValue(temp, 0, 50, 26)
+  unit.sim.humid = clampEnvValue(humid, 0, 100, 60)
+  applyClimateUi(unit)
+  const partner = unit.type === 'climate_chamber' ? unit.boundDht : unit.boundClimateChamber
+  if (partner) {
+    partner.sim.temp = unit.sim.temp
+    partner.sim.humid = unit.sim.humid
+    applyClimateUi(partner)
+  }
+  renderSignals()
+  scheduleSave()
+}
+
+function syncIrPair(unit, distance) {
+  unit.sim.distance = clampEnvValue(distance, 0, 30, 15)
+  applyIrUi(unit)
+  const partner = unit.type === 'ir_object' ? unit.boundIrSensor : unit.boundIrTarget
+  if (partner) {
+    partner.sim.distance = unit.sim.distance
+    applyIrUi(partner)
+  }
+  renderSignals()
+  scheduleSave()
+}
+
+function syncEnvironmentUnits() {
+  for (const unit of units) {
+    if (unit.type === 'light_source') {
+      applyLightUi(unit)
+      if (unit.boundLdr) {
+        unit.boundLdr.sim.light = unit.sim.light
+        applyLightUi(unit.boundLdr)
+      }
+    } else if (unit.type === 'ldr01' && !unit.boundLightSource) {
+      applyLightUi(unit)
+    } else if (unit.type === 'climate_chamber') {
+      applyClimateUi(unit)
+      if (unit.boundDht) {
+        unit.boundDht.sim.temp = unit.sim.temp
+        unit.boundDht.sim.humid = unit.sim.humid
+        applyClimateUi(unit.boundDht)
+      }
+    } else if ((unit.type === 'dht11' || unit.type === 'sensor') && !unit.boundClimateChamber) {
+      applyClimateUi(unit)
+    } else if (unit.type === 'ir_object') {
+      applyIrUi(unit)
+      if (unit.boundIrSensor) {
+        unit.boundIrSensor.sim.distance = unit.sim.distance
+        applyIrUi(unit.boundIrSensor)
+      }
+    } else if (unit.type === 'ir_sensor' && !unit.boundIrTarget) {
+      applyIrUi(unit)
+    }
+  }
+  renderSignals()
 }
 
 function updateEnvironmentCards() {
@@ -1295,8 +1371,8 @@ function addLightSource(withSensor) {
   }
   setDrawerTab('controls')
   clearSelection()
+  redrawEnvironmentBindings()
   source.controlCard?.scrollIntoView({block:'nearest'})
-  renderSignals()
   saveState()
   $('circuit-tip').textContent = withSensor
     ? 'ต่อ LDR01 พร้อมแหล่งกำเนิดแสงแล้ว เลื่อนความสว่างในแท็บปรับค่า'
@@ -1324,8 +1400,8 @@ function addClimateChamber(withSensor) {
   }
   setDrawerTab('controls')
   clearSelection()
+  redrawEnvironmentBindings()
   chamber.controlCard?.scrollIntoView({block:'nearest'})
-  renderSignals()
   saveState()
   $('circuit-tip').textContent = 'ปรับอุณหภูมิและความชื้นในแท็บปรับค่าอุปกรณ์'
 }
@@ -1348,8 +1424,8 @@ function addIrObject(withSensor) {
   }
   setDrawerTab('controls')
   clearSelection()
+  redrawEnvironmentBindings()
   objectUnit.controlCard?.scrollIntoView({block:'nearest'})
-  renderSignals()
   saveState()
   $('circuit-tip').textContent = withSensor
     ? 'เพิ่มวัตถุจำลองและ IR Sensor พร้อมเชื่อมไฟเลี้ยงและสัญญาณแล้ว'
@@ -1528,7 +1604,8 @@ function attachSensorControls(unit) {
     box.append(toggle)
   } else if (type === 'light_source') {
     dot.hidden = true
-    title.textContent = 'แหล่งกำเนิดแสง'
+    title.textContent = `แหล่งกำเนิดแสง #${unit.id}`
+    unit.sim.light = clampEnvValue(unit.sim.light, 0, 100, 55)
     unit.status = document.createElement('small')
     unit.source = document.createElement('select')
     unit.source.setAttribute('aria-label', 'จับคู่แหล่งแสงกับ LDR01')
@@ -1538,14 +1615,18 @@ function attachSensorControls(unit) {
       unit.boundLdr = next ?? null
       if (next) next.boundLightSource = unit
       redrawEnvironmentBindings()
+      syncLightPair(unit, unit.sim.light)
     }
-    const row = createRangeRow('ความสว่าง', 0, 100, 1, environmentState.light,
+    const row = createRangeRow('ความสว่าง', 0, 100, 1, unit.sim.light,
       v => `${v}% (ADC ${Math.round(v / 100 * 4095)})`,
-      v => { environmentState.light = v; syncEnvironmentUnits(); updateEnvironmentCards(); scheduleSave() })
+      v => syncLightPair(unit, v))
+    unit.envLightInput = row
     box.append(unit.status, unit.source, row.row)
   } else if (type === 'climate_chamber') {
     dot.hidden = true
-    title.textContent = 'ห้องจำลองสภาพอากาศ'
+    title.textContent = `ห้องจำลองสภาพอากาศ #${unit.id}`
+    unit.sim.temp = clampEnvValue(unit.sim.temp, 0, 50, 26)
+    unit.sim.humid = clampEnvValue(unit.sim.humid, 0, 100, 60)
     unit.status = document.createElement('small')
     unit.source = document.createElement('select')
     unit.source.setAttribute('aria-label', 'จับคู่ห้องสภาพอากาศกับ DHT11/DHT22')
@@ -1555,15 +1636,19 @@ function attachSensorControls(unit) {
       unit.boundDht = next ?? null
       if (next) next.boundClimateChamber = unit
       redrawEnvironmentBindings()
+      syncClimatePair(unit, unit.sim.temp, unit.sim.humid)
     }
-    const temp = createRangeRow('อุณหภูมิ', 0, 50, 1, environmentState.temp, v => `${v} °C`,
-      v => { environmentState.temp = v; syncEnvironmentUnits(); updateEnvironmentCards(); scheduleSave() })
-    const humid = createRangeRow('ความชื้นสัมพัทธ์', 0, 100, 1, environmentState.humid, v => `${v}% RH`,
-      v => { environmentState.humid = v; syncEnvironmentUnits(); updateEnvironmentCards(); scheduleSave() })
+    const temp = createRangeRow('อุณหภูมิ', 0, 50, 1, unit.sim.temp, v => `${v} °C`,
+      v => syncClimatePair(unit, v, unit.sim.humid))
+    const humid = createRangeRow('ความชื้นสัมพัทธ์', 0, 100, 1, unit.sim.humid, v => `${v}% RH`,
+      v => syncClimatePair(unit, unit.sim.temp, v))
+    unit.envTempInput = temp
+    unit.envHumidInput = humid
     box.append(unit.status, unit.source, temp.row, humid.row)
   } else if (type === 'ir_object') {
     dot.hidden = true
-    title.textContent = 'วัตถุจำลองการตรวจจับ'
+    title.textContent = `วัตถุจำลอง #${unit.id}`
+    unit.sim.distance = clampEnvValue(unit.sim.distance, 0, 30, 15)
     unit.status = document.createElement('small')
     unit.source = document.createElement('select')
     unit.source.setAttribute('aria-label', 'จับคู่วัตถุกับ IR Sensor')
@@ -1573,53 +1658,58 @@ function attachSensorControls(unit) {
       unit.boundIrSensor = next ?? null
       if (next) next.boundIrTarget = unit
       redrawEnvironmentBindings()
+      syncIrPair(unit, unit.sim.distance)
     }
-    const distance = createRangeRow('ระยะห่างวัตถุ', 0, 30, 1, environmentState.distance, v => `${v} cm`,
-      v => { environmentState.distance = v; syncEnvironmentUnits(); updateEnvironmentCards(); scheduleSave() })
+    const distance = createRangeRow('ระยะห่างวัตถุ', 0, 30, 1, unit.sim.distance, v => `${v} cm`,
+      v => syncIrPair(unit, v))
+    unit.envDistanceInput = distance
     const actions = document.createElement('div')
     actions.className = 'ir-actions'
     const near = document.createElement('button')
     near.type = 'button'
     near.textContent = 'วางวัตถุใกล้'
-    near.onclick = () => { environmentState.distance = 3; distance.input.value = '3'; distance.valEl.textContent = '3 cm'; syncEnvironmentUnits(); updateEnvironmentCards(); scheduleSave() }
+    near.onclick = () => syncIrPair(unit, 3)
     const remove = document.createElement('button')
     remove.type = 'button'
     remove.textContent = 'นำวัตถุออก'
-    remove.onclick = () => { environmentState.distance = 30; distance.input.value = '30'; distance.valEl.textContent = '30 cm'; syncEnvironmentUnits(); updateEnvironmentCards(); scheduleSave() }
+    remove.onclick = () => syncIrPair(unit, 30)
     const irBadge = document.createElement('div')
     irBadge.className = 'pump-status'
-    irBadge.textContent = environmentState.distance <= 10 ? 'ตรวจพบวัตถุ (0 / LOW)' : 'ไม่พบวัตถุ (1 / HIGH)'
+    irBadge.textContent = unit.sim.distance <= 10 ? 'ตรวจพบวัตถุ (0 / LOW)' : 'ไม่พบวัตถุ (1 / HIGH)'
     irBadge.hidden = !unit.boundIrSensor
     unit.irStatusBadge = irBadge
     actions.append(near, remove)
     box.append(unit.status, unit.source, distance.row, actions, irBadge)
   } else if (type === 'ldr01') {
-    unit.sim = { light: unit.sim.light ?? 55 }
+    title.textContent = `LDR01 #${unit.id} · ความเข้มแสง`
+    unit.sim.light = clampEnvValue(unit.sim.light, 0, 100, 55)
     const lightRow = createRangeRow('แสง', 0, 100, 1, unit.sim.light,
       v => `${v}% (ADC ${Math.round((v / 100) * 4095)})`,
-      v => { unit.sim.light = v; environmentState.light = v; for (const u of units) if (u.type === 'ldr01') u.sim.light = v; updateEnvironmentCards(); renderSignals(); scheduleSave() })
+      v => syncLightPair(unit, v))
     unit.envLightInput = lightRow
     box.append(lightRow.row)
   } else if (type === 'soil01' || type === 'pot') {
     soilLab.attach(unit, box, title)
     if (type === 'pot') dot.hidden = true
   } else if (type === 'dht11') {
-    unit.sim = { temp: unit.sim.temp ?? environmentState.temp, humid: unit.sim.humid ?? environmentState.humid }
-    environmentState.temp = clampEnvValue(unit.sim.temp, 0, 50, 26)
-    environmentState.humid = clampEnvValue(unit.sim.humid, 0, 100, 60)
+    title.textContent = `DHT11 #${unit.id} · อุณหภูมิ/ความชื้น`
+    unit.sim.temp = clampEnvValue(unit.sim.temp, 0, 50, 26)
+    unit.sim.humid = clampEnvValue(unit.sim.humid, 0, 100, 60)
     const r1 = createRangeRow('อุณหภูมิ', 0, 50, 1, unit.sim.temp, v => `${v}°C`,
-      v => { unit.sim.temp = v; environmentState.temp = v; for (const u of units) if (u.type === 'dht11' || u.type === 'sensor') u.sim.temp = v; updateEnvironmentCards(); renderSignals(); scheduleSave() })
+      v => syncClimatePair(unit, v, unit.sim.humid))
     const r2 = createRangeRow('ความชื้น', 0, 100, 1, unit.sim.humid, v => `${v}%RH`,
-      v => { unit.sim.humid = v; environmentState.humid = v; for (const u of units) if (u.type === 'dht11' || u.type === 'sensor') u.sim.humid = v; updateEnvironmentCards(); renderSignals(); scheduleSave() })
+      v => syncClimatePair(unit, unit.sim.temp, v))
     unit.envTempInput = r1
     unit.envHumidInput = r2
     box.append(r1.row, r2.row)
   } else if (type === 'sensor') {
-    unit.sim = { temp: unit.sim.temp ?? environmentState.temp, humid: unit.sim.humid ?? environmentState.humid }
+    title.textContent = `DHT22 #${unit.id} · อุณหภูมิ/ความชื้น`
+    unit.sim.temp = clampEnvValue(unit.sim.temp, 0, 50, 26)
+    unit.sim.humid = clampEnvValue(unit.sim.humid, 0, 100, 60)
     const r1 = createRangeRow('อุณหภูมิ', 0, 50, 1, unit.sim.temp, v => `${v}°C`,
-      v => { unit.sim.temp = v; environmentState.temp = v; for (const u of units) if (u.type === 'dht11' || u.type === 'sensor') u.sim.temp = v; updateEnvironmentCards(); renderSignals(); scheduleSave() })
+      v => syncClimatePair(unit, v, unit.sim.humid))
     const r2 = createRangeRow('ความชื้น', 0, 100, 1, unit.sim.humid, v => `${v}%`,
-      v => { unit.sim.humid = v; environmentState.humid = v; for (const u of units) if (u.type === 'dht11' || u.type === 'sensor') u.sim.humid = v; updateEnvironmentCards(); renderSignals(); scheduleSave() })
+      v => syncClimatePair(unit, unit.sim.temp, v))
     unit.envTempInput = r1
     unit.envHumidInput = r2
     box.append(r1.row, r2.row)
@@ -1627,34 +1717,17 @@ function attachSensorControls(unit) {
     waterLab.attach(unit, box, title)
     if (type === 'tank') dot.hidden = true
   } else if (type === 'ir_sensor') {
-    unit.sim.distance = unit.sim.distance ?? environmentState.distance
-    unit.sim.irLevel = unit.sim.irLevel ?? Math.round((30 - unit.sim.distance) / 30 * 100)
+    title.textContent = `IR Sensor #${unit.id}`
+    unit.sim.distance = clampEnvValue(unit.sim.distance, 0, 30, 15)
+    unit.sim.irLevel = Math.round((30 - unit.sim.distance) / 30 * 100)
     unit.sim.threshold = 67
-    const updateBadge = () => {
-      const det = unit.sim.distance <= 10
-      if (unit.irBadge) unit.irBadge.textContent = det ? 'ตรวจพบวัตถุ (0 / LOW)' : 'ไม่พบวัตถุ (1 / HIGH)'
-    }
     const r1 = createRangeRow('ระยะห่างวัตถุ', 0, 30, 1, unit.sim.distance, v => `${v} cm`,
-      v => {
-        unit.sim.distance = v
-        unit.sim.irLevel = Math.round((30 - v) / 30 * 100)
-        unit.sim.threshold = 67
-        environmentState.distance = v
-        for (const u of units) if (u.type === 'ir_sensor') {
-          u.sim.distance = v
-          u.sim.irLevel = unit.sim.irLevel
-          u.sim.threshold = 67
-        }
-        updateBadge()
-        updateEnvironmentCards()
-        renderSignals()
-        scheduleSave()
-      })
+      v => syncIrPair(unit, v))
     const badge = document.createElement('div')
     badge.className = 'pump-status'
     unit.irBadge = badge
-    updateBadge()
     unit.envDistanceInput = r1
+    applyIrUi(unit)
     box.append(r1.row, badge)
   }
 
@@ -2995,7 +3068,8 @@ function signalNetwork() {
   // Evaluate IR Sensor DO output (active-LOW when object/flame >= trimpot threshold!)
   for (const unit of units) {
     if (unit.type === 'ir_object' && unit.irStatusBadge) {
-      unit.irStatusBadge.textContent = environmentState.distance <= 10
+      const d = unit.sim.distance ?? 15
+      unit.irStatusBadge.textContent = d <= 10
         ? 'ตรวจพบวัตถุ (0 / LOW)'
         : 'ไม่พบวัตถุ (1 / HIGH)'
     }
@@ -3278,11 +3352,11 @@ function renderSignals() {
       if (unit.statusEl) unit.statusEl.textContent = active ? '💧 กำลังสูบน้ำ (ON)' : 'หยุดทำงาน (OFF)'
       unit.model.setSimState?.({ active })
     } else if (unit.type === 'light_source') {
-      unit.model.setSimState?.({ light: environmentState.light })
+      unit.model.setSimState?.({ light: unit.sim.light ?? 55 })
     } else if (unit.type === 'climate_chamber') {
-      unit.model.setSimState?.({ temp: environmentState.temp, humid: environmentState.humid })
+      unit.model.setSimState?.({ temp: unit.sim.temp ?? 26, humid: unit.sim.humid ?? 60 })
     } else if (unit.type === 'ir_object') {
-      unit.model.setSimState?.({ distance: environmentState.distance })
+      unit.model.setSimState?.({ distance: unit.sim.distance ?? 15 })
     } else if (unit.type === 'ldr01') {
       const powered = isJstUnitPowered(unit)
       unit.element.classList.toggle('powered', powered)
