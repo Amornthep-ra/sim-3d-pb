@@ -152,13 +152,15 @@ function buildHomeModel() {
       const modelRoot = template.clone(true)
       modelRoot.traverse(node => {
         if (!node.isMesh) return
+        node.geometry = node.geometry.clone()
         if (!node.geometry.attributes.normal) {
-          node.geometry = node.geometry.clone()
           node.geometry.computeVertexNormals()
         }
         const mat = node.material
         if (!mat || (!mat.map && !mat.vertexColors)) {
           node.material = houseMaterial
+        } else {
+          node.material = Array.isArray(mat) ? mat.map(m => m.clone()) : mat.clone()
         }
         node.castShadow = true
         node.receiveShadow = true

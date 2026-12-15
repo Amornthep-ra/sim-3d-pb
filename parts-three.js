@@ -1603,7 +1603,7 @@ function buildLightSource() {
 
 function buildClimateChamber() {
   const group = new THREE.Group()
-  addBox(group, 92, 82, 68, 0, 0, 0, stdMat('#55a7b2', .16, .05, { transparent:true, opacity:.58, transmission:.2 }), 5)
+  addBox(group, 92, 82, 68, 0, 0, 0, stdMat('#55a7b2', .16, .05, { transparent:true, opacity:.58 }), 5)
   addBox(group, 84, 70, 4, 0, 0, 35, stdMat('#bfe7e8', .12, .05, { transparent:true, opacity:.72 }), 4)
   addBox(group, 18, 50, 8, -18, 0, 39, stdMat('#edf4ed'), 3)
   addBox(group, 10, 38, 5, -18, 2, 44, stdMat('#d9695c'), 3)
