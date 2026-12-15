@@ -1,5 +1,6 @@
 import { buildWaterLab } from './water-lab.js'
 import * as THREE from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { buildSoilPot } from './soil-pot.js'
 import { buildBoard } from './nkp-three.js'
 import { nkpSockets } from './nkp-board.js'
@@ -111,7 +112,118 @@ function buildBasicPart(type) {
   return centerPartGroup(root)
 }
 
+const glbLoader = new GLTFLoader()
+const glbCache = new Map()
+
+function loadGlbScene(url) {
+  if (!glbCache.has(url)) {
+    glbCache.set(url, new Promise((resolve, reject) => {
+      glbLoader.load(url, gltf => resolve(gltf.scene), undefined, reject)
+    }))
+  }
+  return glbCache.get(url)
+}
+
+function buildHomeModel() {
+  const group = new THREE.Group()
+  const targetFootprint = 190
+  const size = new THREE.Vector3(targetFootprint, targetFootprint, 120)
+  const readyCallbacks = []
+  let loaded = false
+  let disposed = false
+
+  // Lightweight placeholder box while the GLB streams in
+  const placeholder = new THREE.Mesh(
+    new THREE.BoxGeometry(110, 110, 80),
+    new THREE.MeshStandardMaterial({ color: '#3b5169', transparent: true, opacity: 0.35, wireframe: true }),
+  )
+  placeholder.position.set(0, 0, 40)
+  group.add(placeholder)
+
+  const houseMaterial = new THREE.MeshStandardMaterial({
+    color: '#e8e1d5',
+    roughness: 0.72,
+    metalness: 0.05,
+  })
+
+  loadGlbScene('/models/home.glb')
+    .then(template => {
+      if (disposed) return
+      const modelRoot = template.clone(true)
+      modelRoot.traverse(node => {
+        if (!node.isMesh) return
+        if (!node.geometry.attributes.normal) {
+          node.geometry = node.geometry.clone()
+          node.geometry.computeVertexNormals()
+        }
+        const mat = node.material
+        if (!mat || (!mat.map && !mat.vertexColors)) {
+          node.material = houseMaterial
+        }
+        node.castShadow = true
+        node.receiveShadow = true
+      })
+
+      // Stand +Y-up glTF upright on the Z=0 lab work plane
+      modelRoot.rotation.x = Math.PI / 2
+      modelRoot.updateMatrixWorld(true)
+
+      const rawBox = new THREE.Box3().setFromObject(modelRoot)
+      const rawSize = rawBox.getSize(new THREE.Vector3())
+      const maxSpan = Math.max(rawSize.x, rawSize.y, 1e-4)
+      const scaleFactor = targetFootprint / maxSpan
+      modelRoot.scale.setScalar(scaleFactor)
+      modelRoot.updateMatrixWorld(true)
+
+      const scaledBox = new THREE.Box3().setFromObject(modelRoot)
+      const center = scaledBox.getCenter(new THREE.Vector3())
+      modelRoot.position.set(-center.x, -center.y, -scaledBox.min.z)
+      modelRoot.updateMatrixWorld(true)
+
+      const finalSize = new THREE.Box3().setFromObject(modelRoot).getSize(new THREE.Vector3())
+      size.copy(finalSize)
+
+      group.remove(placeholder)
+      placeholder.geometry.dispose()
+      placeholder.material.dispose()
+      group.add(modelRoot)
+      loaded = true
+      for (const fn of readyCallbacks) fn()
+      readyCallbacks.length = 0
+    })
+    .catch(err => {
+      console.error('Failed to load Home 3D model (/models/home.glb):', err)
+    })
+
+  return {
+    group,
+    size,
+    onReady(fn) {
+      if (loaded) fn()
+      else readyCallbacks.push(fn)
+    },
+    pinPoint: () => new THREE.Vector3(),
+    pinMeta: () => ({ exitDir: [0, 0, 1], rowAxis: [1, 0, 0], sideEntry: false, pinPitch: 0 }),
+    setSimState() {},
+    setServoAngle() {},
+    setOledLines() {},
+    setUsbConnected() {},
+    setBoardCallbacks() {},
+    getHardwareState: () => null,
+    hitControl: () => null,
+    pressControl() {},
+    releaseControl() {},
+    tick: () => false,
+    dispose() {
+      disposed = true
+      readyCallbacks.length = 0
+      disposeScene(group)
+    },
+  }
+}
+
 export function buildLabModel(type) {
+  if (type === 'home') return buildHomeModel()
   if (type === 'tank') return buildWaterLab()
   if (type === 'pot') return buildSoilPot()
   const group = type === 'board' ? new THREE.Group()

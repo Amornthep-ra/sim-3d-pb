@@ -168,6 +168,7 @@ const components = {
   sensor: { label: 'DHT22', pins: ['VCC', 'DATA', 'NC', 'GND'] },
   servo: { label: 'Servo Motor', pins: ['SIG', 'VCC', 'GND'] },
   ic: { label: 'IC 74HC00', pins: ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'] },
+  home: { label: 'Home', shortLabel: 'Home', pins: [], prop: true, hint: 'โมเดลบ้าน 3D' },
 }
 
 const SKETCH_PRESETS = [
@@ -829,6 +830,7 @@ function openLab(restoredState = null) {
       nextUnit = Math.max(...units.map(unit => unit.id)) + 1
       soilLab.restore()
       waterLab.restore()
+      restoreEnvironmentBindings()
       const unitsById = new Map(units.map(unit => [unit.id, unit]))
       connections = restoredState.connections.map(({ a, b, kind, color, points }) => {
         const first = unitsById.get(a.unitId)?.pins[a.name]
@@ -911,13 +913,20 @@ $('wire-toggle').onclick = () => {
 
 // Populate Left Smart Drawer component catalog (PrinceBot sensors & pump + basic parts)
 let addedBasicDivider = false
+let addedPropDivider = false
 const pbHeader = document.createElement('div')
 pbHeader.className = 'part-menu-divider'
 pbHeader.textContent = 'PRINCEBOT 3D PARTS'
 $('part-buttons').append(pbHeader)
 for (const [type, part] of Object.entries(components)) {
   if (type === 'pot' || type === 'tank') continue
-  if (!part.princebot && !addedBasicDivider) {
+  if (part.prop && !addedPropDivider) {
+    addedPropDivider = true
+    const divider = document.createElement('div')
+    divider.className = 'part-menu-divider'
+    divider.textContent = '3D PROPS'
+    $('part-buttons').append(divider)
+  } else if (!part.princebot && !part.prop && !addedBasicDivider) {
     addedBasicDivider = true
     const divider = document.createElement('div')
     divider.className = 'part-menu-divider'
@@ -927,7 +936,7 @@ for (const [type, part] of Object.entries(components)) {
   const button = document.createElement('button')
   button.type = 'button'
   button.className = 'drawer-part-card'
-  const pinHint = part.isJst ? 'JST 2.0 (A0–A8)' : (part.pins ? part.pins.join(' · ') : '3D Part')
+  const pinHint = part.hint || (part.isJst ? 'JST 2.0 (A0–A8)' : (part.pins?.length ? part.pins.join(' · ') : '3D Model'))
   const meta = document.createElement('span')
   meta.className = 'drawer-part-meta'
   const strong = document.createElement('strong')
@@ -1042,10 +1051,12 @@ for (const id of tabs) $('drawer-tab-' + id).onclick = () => setDrawerTab(id)
 const soilLab = createSoilLab({
   all: () => units, range: createRangeRow, changed: renderSignals,
   save: scheduleSave, redraw: drawWires, persistTick: () => saveState(false),
+  syncPanel: () => syncControlsPanel(),
 })
 
 const waterLab = createWaterLab({
   all: () => units, range: createRangeRow, changed: renderSignals, save: scheduleSave,
+  syncPanel: () => syncControlsPanel(),
 })
 
 function clampEnvValue(value, min, max, fallback) {
@@ -1055,7 +1066,17 @@ function clampEnvValue(value, min, max, fallback) {
 
 function redrawEnvironmentBindings() {
   for (const unit of units) {
+    if (unit.type === 'ldr01' && unit.boundLightSource && !units.includes(unit.boundLightSource)) {
+      unit.boundLightSource = null
+    }
+    if ((unit.type === 'dht11' || unit.type === 'sensor') && unit.boundClimateChamber && !units.includes(unit.boundClimateChamber)) {
+      unit.boundClimateChamber = null
+    }
+    if (unit.type === 'ir_sensor' && unit.boundIrTarget && !units.includes(unit.boundIrTarget)) {
+      unit.boundIrTarget = null
+    }
     if (unit.type === 'light_source') {
+      if (unit.boundLdr && !units.includes(unit.boundLdr)) unit.boundLdr = null
       const sensors = units.filter(u => u.type === 'ldr01')
       unit.source.replaceChildren(new Option('กำหนดเอง', ''))
       for (const sensor of sensors) {
@@ -1068,6 +1089,7 @@ function redrawEnvironmentBindings() {
       unit.status.textContent = unit.boundLdr ? `จับคู่ LDR01 #${unit.boundLdr.id} แล้ว` : 'ยังไม่ได้จับคู่ LDR01'
     }
     if (unit.type === 'climate_chamber') {
+      if (unit.boundDht && !units.includes(unit.boundDht)) unit.boundDht = null
       const sensors = units.filter(u => u.type === 'dht11' || u.type === 'sensor')
       unit.source.replaceChildren(new Option('กำหนดเอง', ''))
       for (const sensor of sensors) {
@@ -1080,6 +1102,7 @@ function redrawEnvironmentBindings() {
       unit.status.textContent = unit.boundDht ? `จับคู่เซนเซอร์ #${unit.boundDht.id} แล้ว` : 'ยังไม่ได้จับคู่ DHT11/DHT22'
     }
     if (unit.type === 'ir_object') {
+      if (unit.boundIrSensor && !units.includes(unit.boundIrSensor)) unit.boundIrSensor = null
       const sensors = units.filter(u => u.type === 'ir_sensor')
       unit.source.replaceChildren(new Option('กำหนดเอง', ''))
       for (const sensor of sensors) {
@@ -1090,8 +1113,10 @@ function redrawEnvironmentBindings() {
       }
       unit.source.value = String(unit.boundIrSensor?.id ?? '')
       unit.status.textContent = unit.boundIrSensor ? `จับคู่ IR Sensor #${unit.boundIrSensor.id} แล้ว` : 'ยังไม่ได้จับคู่ IR Sensor'
+      if (unit.irStatusBadge) unit.irStatusBadge.hidden = !unit.boundIrSensor
     }
   }
+  syncControlsPanel()
   renderSignals()
   drawWires()
 }
@@ -1157,6 +1182,11 @@ function syncEnvironmentUnits() {
         unit.envHumidInput.input.value = String(environmentState.humid)
         unit.envHumidInput.valEl.textContent = `${environmentState.humid}%`
       }
+    }
+    if (unit.type === 'ir_object' && unit.irStatusBadge) {
+      unit.irStatusBadge.textContent = environmentState.distance <= 10
+        ? 'ตรวจพบวัตถุ (0 / LOW)'
+        : 'ไม่พบวัตถุ (1 / HIGH)'
     }
     if (unit.type === 'ir_sensor') {
       unit.sim.distance = environmentState.distance
@@ -1359,12 +1389,73 @@ $('toggle-left-drawer')?.addEventListener('click', () => {
   setControlsFolded(!controlsFolded)
 })
 
+const CONTROL_PARENT_TYPES = new Set(['pot', 'tank', 'light_source', 'climate_chamber', 'ir_object'])
+
+function findControlParent(unit) {
+  if (!unit) return null
+  if (unit.type === 'soil01') {
+    return (unit.boundPot && units.includes(unit.boundPot) ? unit.boundPot : null) ?? units.find(u => u.type === 'pot') ?? null
+  }
+  if (unit.type === 'ds18b20') {
+    return (unit.boundTank && units.includes(unit.boundTank) ? unit.boundTank : null) ?? units.find(u => u.type === 'tank') ?? null
+  }
+  if (unit.type === 'ldr01') {
+    return (unit.boundLightSource && units.includes(unit.boundLightSource) ? unit.boundLightSource : null) ?? units.find(u => u.type === 'light_source') ?? null
+  }
+  if (unit.type === 'dht11' || unit.type === 'sensor') {
+    return (unit.boundClimateChamber && units.includes(unit.boundClimateChamber) ? unit.boundClimateChamber : null) ?? units.find(u => u.type === 'climate_chamber') ?? null
+  }
+  if (unit.type === 'ir_sensor') {
+    return (unit.boundIrTarget && units.includes(unit.boundIrTarget) ? unit.boundIrTarget : null) ?? units.find(u => u.type === 'ir_object') ?? null
+  }
+  return null
+}
+
+function setNestedCardCollapsed(card, collapsed) {
+  if (!card) return
+  card.classList.toggle('collapsed', collapsed)
+  const head = card.querySelector('.control-card-head')
+  if (head) head.setAttribute('aria-expanded', String(!collapsed))
+}
+
+function syncControlGroups() {
+  const list = $('controls-list')
+  if (!list) return
+  for (const unit of units) {
+    const card = unit.controlCard
+    if (!card || CONTROL_PARENT_TYPES.has(unit.type)) continue
+    const parent = findControlParent(unit)
+    if (parent?.controlChildrenEl) {
+      const wasNested = card.classList.contains('nested')
+      if (card.parentElement !== parent.controlChildrenEl) {
+        parent.controlChildrenEl.append(card)
+      }
+      card.hidden = false
+      card.classList.add('nested')
+      if (!wasNested) setNestedCardCollapsed(card, true)
+    } else {
+      if (card.parentElement !== list) {
+        list.append(card)
+      }
+      card.hidden = false
+      card.classList.remove('nested')
+      setNestedCardCollapsed(card, false)
+    }
+  }
+  for (const unit of units) {
+    if (unit.controlChildrenEl) {
+      unit.controlChildrenEl.hidden = unit.controlChildrenEl.children.length === 0
+    }
+  }
+}
+
 function syncControlsPanel() {
   const list = $('controls-list')
   const count = $('controls-count')
   const empty = $('controls-empty')
   if (!list) return
-  const cardsCount = list.children.length
+  syncControlGroups()
+  const cardsCount = list.querySelectorAll(':scope > .control-card:not([hidden])').length
   if (count) count.textContent = cardsCount ? String(cardsCount) : ''
   if (empty) empty.hidden = cardsCount > 0
 }
@@ -1376,16 +1467,36 @@ function attachSensorControls(unit) {
 
   const card = document.createElement('div')
   card.className = 'control-card'
+  unit.controlCard = card
 
-  const head = document.createElement('div')
+  const head = document.createElement('button')
+  head.type = 'button'
   head.className = 'control-card-head'
+  head.setAttribute('aria-expanded', 'true')
   const title = document.createElement('strong')
   title.textContent = components[type].label
+  const rightMeta = document.createElement('span')
+  rightMeta.className = 'control-card-right'
   const dot = document.createElement('span')
   dot.className = 'control-dot'
   dot.title = 'สถานะไฟเลี้ยง / การทำงาน'
-  head.append(title, dot)
-  head.onclick = () => selectUnit(unit)
+  const chevron = document.createElement('span')
+  chevron.className = 'control-card-chevron'
+  chevron.setAttribute('aria-hidden', 'true')
+  chevron.textContent = '▾'
+  rightMeta.append(dot, chevron)
+  unit.titleEl = title
+  unit.dotEl = dot
+  head.append(title, rightMeta)
+  head.onclick = () => {
+    if (card.classList.contains('nested')) {
+      const nextCollapsed = !card.classList.contains('collapsed')
+      selectUnit(unit, { expandCard: false })
+      setNestedCardCollapsed(card, nextCollapsed)
+    } else {
+      selectUnit(unit)
+    }
+  }
   card.append(head)
 
   const box = document.createElement('div')
@@ -1475,8 +1586,13 @@ function attachSensorControls(unit) {
     remove.type = 'button'
     remove.textContent = 'นำวัตถุออก'
     remove.onclick = () => { environmentState.distance = 30; distance.input.value = '30'; distance.valEl.textContent = '30 cm'; syncEnvironmentUnits(); updateEnvironmentCards(); scheduleSave() }
+    const irBadge = document.createElement('div')
+    irBadge.className = 'pump-status'
+    irBadge.textContent = environmentState.distance <= 10 ? 'ตรวจพบวัตถุ (0 / LOW)' : 'ไม่พบวัตถุ (1 / HIGH)'
+    irBadge.hidden = !unit.boundIrSensor
+    unit.irStatusBadge = irBadge
     actions.append(near, remove)
-    box.append(unit.status, unit.source, distance.row, actions)
+    box.append(unit.status, unit.source, distance.row, actions, irBadge)
   } else if (type === 'ldr01') {
     unit.sim = { light: unit.sim.light ?? 55 }
     const lightRow = createRangeRow('แสง', 0, 100, 1, unit.sim.light,
@@ -1543,6 +1659,13 @@ function attachSensorControls(unit) {
   }
 
   card.append(box)
+  if (CONTROL_PARENT_TYPES.has(type)) {
+    const childrenEl = document.createElement('div')
+    childrenEl.className = 'control-children'
+    childrenEl.hidden = true
+    card.append(childrenEl)
+    unit.controlChildrenEl = childrenEl
+  }
   unit.controlCard = card
   $('controls-list')?.append(card)
   syncControlsPanel()
@@ -2023,7 +2146,10 @@ function addUnit(type, restoredUnit = null) {
     element.append(unit.servoAngleLabel)
     updateServoDisplay(unit)
   }
-  if (type === 'pot' || type === 'tank') {
+  if (type === 'home') {
+    element.classList.add('home-unit')
+    attachRotateGizmo(unit)
+  } else if (type === 'pot' || type === 'tank') {
     element.classList.add(type + '-unit')
     caption.textContent = (type === 'pot' ? 'กระถาง #' : 'ถังน้ำ #') + unit.id
     attachRotateGizmo(unit)
@@ -2286,11 +2412,14 @@ function selectWireAt(index) {
   drawWires()
 }
 
-function selectUnit(unit) {
+function selectUnit(unit, { expandCard = true } = {}) {
   clearSelection()
   selectedUnit = unit
   unit.element.classList.add('selected')
   unit.controlCard?.classList.add('selected')
+  if (expandCard && unit.controlCard?.classList.contains('nested') && unit.controlCard.classList.contains('collapsed')) {
+    setNestedCardCollapsed(unit.controlCard, false)
+  }
   if (drawerTab === 'controls') unit.controlCard?.scrollIntoView({ block: 'nearest' })
   $('remove').disabled = unit.type === 'board'
   $('inspect-part').disabled = !isPrinceBotPart(unit.type)
@@ -2390,10 +2519,21 @@ $('remove').onclick = () => {
       const probe = soilLab.owner(selectedUnit)
       if (probe) probe.boundPot = null
     }
+    if (selectedUnit.type === 'tank') {
+      const probe = waterLab.owner(selectedUnit)
+      if (probe) probe.boundTank = null
+    }
+    if (selectedUnit.type === 'light_source' && selectedUnit.boundLdr) selectedUnit.boundLdr.boundLightSource = null
+    if (selectedUnit.type === 'ldr01' && selectedUnit.boundLightSource) selectedUnit.boundLightSource.boundLdr = null
+    if (selectedUnit.type === 'climate_chamber' && selectedUnit.boundDht) selectedUnit.boundDht.boundClimateChamber = null
+    if ((selectedUnit.type === 'dht11' || selectedUnit.type === 'sensor') && selectedUnit.boundClimateChamber) selectedUnit.boundClimateChamber.boundDht = null
+    if (selectedUnit.type === 'ir_object' && selectedUnit.boundIrSensor) selectedUnit.boundIrSensor.boundIrTarget = null
+    if (selectedUnit.type === 'ir_sensor' && selectedUnit.boundIrTarget) selectedUnit.boundIrTarget.boundIrSensor = null
     disposeUnit(selectedUnit)
     units = units.filter(unit => unit !== selectedUnit)
     soilLab.refresh()
     waterLab.refresh()
+    redrawEnvironmentBindings()
     syncControlsPanel()
   }
   clearSelection()
@@ -2854,6 +2994,11 @@ function signalNetwork() {
 
   // Evaluate IR Sensor DO output (active-LOW when object/flame >= trimpot threshold!)
   for (const unit of units) {
+    if (unit.type === 'ir_object' && unit.irStatusBadge) {
+      unit.irStatusBadge.textContent = environmentState.distance <= 10
+        ? 'ตรวจพบวัตถุ (0 / LOW)'
+        : 'ไม่พบวัตถุ (1 / HIGH)'
+    }
     if (unit.type === 'ir_sensor') {
       const powered = level(unit.pins.VCC) === 1 && level(unit.pins.GND) === 0
       if (powered) {
@@ -3142,6 +3287,7 @@ function renderSignals() {
       const powered = isJstUnitPowered(unit)
       unit.element.classList.toggle('powered', powered)
       unit.controlCard?.classList.toggle('powered', powered)
+      unit.boundLightSource?.controlCard?.classList.toggle('powered', powered)
       unit.model.setSimState?.({ light: unit.sim.light, powered })
     } else if (unit.type === 'soil01') {
       const powered = isJstUnitPowered(unit)
@@ -3152,11 +3298,13 @@ function renderSignals() {
       const powered = isJstUnitPowered(unit)
       unit.element.classList.toggle('powered', powered)
       unit.controlCard?.classList.toggle('powered', powered)
+      unit.boundClimateChamber?.controlCard?.classList.toggle('powered', powered)
       unit.model.setSimState?.({ temp: unit.sim.temp, humid: unit.sim.humid, powered })
     } else if (unit.type === 'sensor') {
       const powered = level(unit.pins.VCC) === 1 && level(unit.pins.GND) === 0
       unit.element.classList.toggle('powered', powered)
       unit.controlCard?.classList.toggle('powered', powered)
+      unit.boundClimateChamber?.controlCard?.classList.toggle('powered', powered)
       unit.model.setSimState?.({ temp: unit.sim.temp, humid: unit.sim.humid, powered })
     } else if (unit.type === 'ds18b20') {
       const powered = isJstUnitPowered(unit)
@@ -3167,6 +3315,7 @@ function renderSignals() {
       const powered = level(unit.pins.VCC) === 1 && level(unit.pins.GND) === 0
       unit.element.classList.toggle('powered', powered)
       unit.controlCard?.classList.toggle('powered', powered)
+      unit.boundIrTarget?.controlCard?.classList.toggle('powered', powered)
       unit.model.setSimState?.({
         distance: unit.sim.distance,
         irLevel: unit.sim.irLevel,
