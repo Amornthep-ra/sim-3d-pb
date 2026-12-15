@@ -36,11 +36,148 @@ export function createLabScene(world) {
   grid.setAttribute('position', new THREE.Float32BufferAttribute(dots, 3))
   scene.add(new THREE.Points(grid, new THREE.PointsMaterial({color:0x354e67, size:1.6})))
   let frame = 0
+  let pumpStreamPairs = []
+  const streamGroup = new THREE.Group()
+  streamGroup.renderOrder = 25
+  scene.add(streamGroup)
+  const streamRendered = new Map()
+  const streamOuterMat = new THREE.MeshPhysicalMaterial({
+    color: '#38bdf8',
+    transparent: true,
+    opacity: 0.72,
+    roughness: 0.08,
+    clearcoat: 1.0,
+    emissive: new THREE.Color('#0284c7'),
+    emissiveIntensity: 0.45,
+    depthWrite: false,
+  })
+  const streamCoreMat = new THREE.MeshBasicMaterial({
+    color: '#bae6fd',
+    transparent: true,
+    opacity: 0.82,
+    depthWrite: false,
+  })
+  const dropGeo = new THREE.SphereGeometry(2.4, 10, 10)
+  const rippleGeo = new THREE.RingGeometry(4.5, 7.2, 32)
+
+  function clearStream(key) {
+    const entry = streamRendered.get(key)
+    if (!entry) return
+    streamGroup.remove(entry.group)
+    entry.outer.geometry.dispose()
+    entry.core.geometry.dispose()
+    entry.ripples.forEach(r => r.material.dispose())
+    streamRendered.delete(key)
+  }
+
+  function syncPumpStreams() {
+    const activeKeys = new Set()
+    for (const { pump, pot } of pumpStreamPairs) {
+      const pumpModel = models.get(pump)?.model
+      const potModel = models.get(pot)?.model
+      if (!pumpModel || !potModel) continue
+      const key = `${pump.id}:${pot.id}`
+      activeKeys.add(key)
+
+      pumpModel.group.updateMatrixWorld(true)
+      potModel.group.updateMatrixWorld(true)
+      const nozzleWorld = pumpModel.group.localToWorld(pumpModel.pinPoint('__nozzle'))
+      const nozzleDir = new THREE.Vector3(0, 1, 0).transformDirection(pumpModel.group.matrixWorld).normalize()
+      const soilWorld = potModel.group.localToWorld(new THREE.Vector3(0, 0, SOIL_TARGET.z + 2))
+      const potUp = new THREE.Vector3(0, 0, 1).transformDirection(potModel.group.matrixWorld).normalize()
+      const dist = nozzleWorld.distanceTo(soilWorld)
+
+      const sig = [
+        ...nozzleWorld.toArray(), ...nozzleDir.toArray(), ...soilWorld.toArray(),
+      ].map(v => Math.round(v * 10)).join('|')
+
+      let entry = streamRendered.get(key)
+      if (!entry || entry.sig !== sig) {
+        clearStream(key)
+        const exitPt = nozzleWorld.clone().addScaledVector(nozzleDir, Math.min(34, dist * 0.28))
+        const entryPt = soilWorld.clone().addScaledVector(potUp, Math.min(34, dist * 0.24))
+        const midPt = exitPt.clone().lerp(entryPt, 0.5)
+        midPt.z = Math.max(midPt.z, Math.max(nozzleWorld.z, soilWorld.z) + Math.min(32, dist * 0.14))
+        const curve = new THREE.CatmullRomCurve3([nozzleWorld, exitPt, midPt, entryPt, soilWorld])
+
+        const g = new THREE.Group()
+        const outer = new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 3.1, 10, false), streamOuterMat)
+        const core = new THREE.Mesh(new THREE.TubeGeometry(curve, 36, 1.45, 8, false), streamCoreMat)
+        g.add(outer, core)
+
+        const drops = []
+        for (let i = 0; i < 10; i++) {
+          const drop = new THREE.Mesh(dropGeo, streamCoreMat)
+          g.add(drop)
+          drops.push(drop)
+        }
+
+        const ripples = []
+        for (let i = 0; i < 2; i++) {
+          const mat = new THREE.MeshBasicMaterial({
+            color: '#7dd3fc',
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.7,
+            depthWrite: false,
+          })
+          const ripple = new THREE.Mesh(rippleGeo, mat)
+          ripple.position.copy(soilWorld)
+          ripple.quaternion.copy(potModel.group.quaternion)
+          g.add(ripple)
+          ripples.push(ripple)
+        }
+
+        streamGroup.add(g)
+        entry = { group: g, outer, core, curve, drops, ripples, soilWorld, potQuat: potModel.group.quaternion.clone(), sig }
+        streamRendered.set(key, entry)
+      }
+    }
+    for (const key of [...streamRendered.keys()]) {
+      if (!activeKeys.has(key)) clearStream(key)
+    }
+  }
+
+  function tickPumpStreams(now) {
+    if (!streamRendered.size) return false
+    const t = now * 0.0018
+    for (const entry of streamRendered.values()) {
+      const pulse = 0.88 + Math.sin(t * 14) * 0.12
+      entry.outer.material.opacity = 0.62 + Math.sin(t * 10) * 0.12
+      entry.drops.forEach((drop, i) => {
+        const u = (t * 1.35 + i / entry.drops.length) % 1
+        const p = entry.curve.getPoint(u)
+        drop.position.set(
+          p.x + Math.sin(t * 8 + i * 2.1) * 1.4,
+          p.y + Math.cos(t * 7 + i * 1.7) * 1.4,
+          p.z,
+        )
+        const s = (0.55 + Math.sin(u * Math.PI) * 0.65) * pulse
+        drop.scale.setScalar(s)
+      })
+      entry.ripples.forEach((ripple, i) => {
+        const u = (t * 1.15 + i * 0.5) % 1
+        ripple.scale.setScalar(0.55 + u * 2.6)
+        ripple.material.opacity = (1 - u) * 0.72
+      })
+    }
+    return true
+  }
+
+  function setPumpStreams(pairs) {
+    pumpStreamPairs = pairs ?? []
+    syncPumpStreams()
+    invalidate()
+  }
+
   function invalidate() {
     if (frame) return
     frame = requestAnimationFrame(now => {
       frame = 0
-      for (const { model } of models.values()) if (model.tick(now)) invalidate()
+      let more = false
+      for (const { model } of models.values()) if (model.tick(now)) more = true
+      if (tickPumpStreams(now)) more = true
+      if (more) invalidate()
       renderer.render(scene, camera)
     })
   }
@@ -297,6 +434,7 @@ export function createLabScene(world) {
       setRotation(pitch, yaw, roll = 0) {
         freeRotation.setFromEuler(new THREE.Euler(...[pitch, yaw, -roll].map(THREE.MathUtils.degToRad)))
         if (origin) layout()
+        if (pumpStreamPairs.length) syncPumpStreams()
         invalidate()
       },
       setOnUpdate(fn) {
@@ -331,6 +469,7 @@ export function createLabScene(world) {
         models.delete(unit)
         scene.remove(group)
         model.dispose()
+        syncPumpStreams()
         invalidate()
       },
     }
@@ -357,10 +496,11 @@ export function createLabScene(world) {
     for (const [unit, entry] of models) if (isEnvironment(unit)) entry.layout()
     for (const [unit, entry] of models) if (!isEnvironment(unit)) entry.layout()
     wires.update(connections, selected, pinSocket, preview && {...preview, b:waypoint(preview.b)}, shorts)
+    syncPumpStreams()
     invalidate()
   }
   const waypoint = p => new THREE.Vector3(p.x,-p.y,12)
-  return { createUnit, pick, targetAt, highlightTarget, probePosition, sync, unproject, projectPlane: (x,y) => project(new THREE.Vector3(x,-y,0)),
+  return { createUnit, pick, targetAt, highlightTarget, probePosition, setPumpStreams, sync, unproject, projectPlane: (x,y) => project(new THREE.Vector3(x,-y,0)),
     pinOnPlane(pin) {
       const p = pinPosition(pin)
       return { x:p.x, y:-p.y }

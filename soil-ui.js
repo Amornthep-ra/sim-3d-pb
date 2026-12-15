@@ -114,5 +114,14 @@ export function createSoilLab({ all, range, changed, save, redraw, persistTick, 
     }
     refresh()
   }
-  return { attach, bind, refresh, restore, clock, owner }
+  function addMoisture(pot, delta = 3) {
+    if (!pot || !pots().includes(pot)) return false
+    const next = Math.min(100, Math.max(0, Math.round(pot.sim.moisture + delta)))
+    if (next === pot.sim.moisture) return false
+    pot.sim.moisture = next
+    update(pot)
+    persistTick()
+    return true
+  }
+  return { attach, bind, refresh, restore, clock, owner, addMoisture }
 }

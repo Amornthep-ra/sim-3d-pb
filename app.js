@@ -926,6 +926,9 @@ $('confirm-back-cancel')?.addEventListener('click', () => {
 $('confirm-back-ok')?.addEventListener('click', () => {
   $('confirm-back-dialog')?.close()
   stop()
+  activePumpStreams = []
+  labScene?.setPumpStreams([])
+  updatePumpWaterTimer()
   cancelPin()
   saveState(false)
   $('lab').hidden = true
@@ -1537,12 +1540,80 @@ function attachProbeMenu(unit, box, lab) {
   box.prepend(menu)
 }
 
+function refreshPumpTargets() {
+  const pots = units.filter(u => u.type === 'pot')
+  for (const unit of units) {
+    if (unit.type !== 'water_pump' || !unit.targetPotSelect) continue
+    if (unit.targetPotMode && unit.targetPotMode !== 'auto' && unit.targetPotMode !== 'none') {
+      if (!pots.some(p => String(p.id) === String(unit.targetPotMode))) {
+        unit.targetPotMode = 'auto'
+      }
+    }
+    const sel = unit.targetPotSelect
+    sel.replaceChildren(
+      new Option('รดน้ำอัตโนมัติ (กระถางใกล้สุด)', 'auto'),
+      ...pots.map(p => new Option(`รดน้ำ กระถาง #${p.id}`, String(p.id))),
+      new Option('ไม่รดลงกระถาง', 'none'),
+    )
+    sel.value = String(unit.targetPotMode ?? 'auto')
+    sel.hidden = pots.length === 0
+  }
+}
+
+function resolvePumpTargetPot(pump) {
+  const pots = units.filter(u => u.type === 'pot')
+  if (!pots.length) return null
+  const mode = pump.targetPotMode ?? 'auto'
+  if (mode === 'none') return null
+  if (mode !== 'auto') {
+    return pots.find(p => String(p.id) === String(mode)) ?? null
+  }
+  const px = pump.element.offsetLeft + pump.element.offsetWidth / 2
+  const py = pump.element.offsetTop + pump.element.offsetHeight / 2
+  let nearest = null
+  let bestDist = Infinity
+  for (const pot of pots) {
+    const cx = pot.element.offsetLeft + pot.element.offsetWidth / 2
+    const cy = pot.element.offsetTop + pot.element.offsetHeight / 2
+    const d = Math.hypot(px - cx, py - cy)
+    if (d < bestDist) {
+      bestDist = d
+      nearest = pot
+    }
+  }
+  const maxRange = pots.length === 1 ? 520 : 380
+  return bestDist <= maxRange ? nearest : null
+}
+
+let pumpWaterTimer = null
+let activePumpStreams = []
+
+function updatePumpWaterTimer() {
+  if (activePumpStreams.length > 0 && !pumpWaterTimer) {
+    pumpWaterTimer = setInterval(() => {
+      let watered = false
+      for (const { pump, pot } of activePumpStreams) {
+        if (!units.includes(pump) || !units.includes(pot)) continue
+        if (soilLab.addMoisture(pot, 3)) watered = true
+      }
+      if (!watered && activePumpStreams.length === 0) {
+        clearInterval(pumpWaterTimer)
+        pumpWaterTimer = null
+      }
+    }, 350)
+  } else if (activePumpStreams.length === 0 && pumpWaterTimer) {
+    clearInterval(pumpWaterTimer)
+    pumpWaterTimer = null
+  }
+}
+
 function syncControlsPanel() {
   const list = $('controls-list')
   const count = $('controls-count')
   const empty = $('controls-empty')
   if (!list) return
   syncControlGroups()
+  refreshPumpTargets()
   const cardsCount = list.querySelectorAll(':scope > .control-card:not([hidden])').length
   if (count) count.textContent = cardsCount ? String(cardsCount) : ''
   if (empty) empty.hidden = cardsCount > 0
@@ -1594,11 +1665,22 @@ function attachSensorControls(unit) {
   }
 
   if (type === 'water_pump') {
+    unit.targetPotMode = unit.sim.targetPotMode ?? 'auto'
+    const targetSel = document.createElement('select')
+    targetSel.className = 'lab-source'
+    targetSel.setAttribute('aria-label', 'เลือกกระถางที่ปั๊มน้ำรด')
+    targetSel.onchange = () => {
+      unit.targetPotMode = targetSel.value
+      unit.sim.targetPotMode = targetSel.value
+      renderSignals()
+      scheduleSave()
+    }
+    unit.targetPotSelect = targetSel
     const status = document.createElement('div')
     status.className = 'pump-status'
     status.textContent = 'หยุดทำงาน (OFF)'
     unit.statusEl = status
-    box.append(status)
+    box.append(targetSel, status)
   } else if (type === 'switch') {
     const toggle = document.createElement('button')
     toggle.className = 'switch-control'
@@ -2368,7 +2450,8 @@ function startMove(e) {
       labScene.highlightTarget(target && !lab.owner(target) ? target : null)
     }
     trash.classList.toggle('drop-target', overTrash(move))
-    drawWires()
+    if (unit.type === 'water_pump' || unit.type === 'pot') renderSignals()
+    else drawWires()
     scheduleSave()
   }
   function finish(event) {
@@ -2636,6 +2719,9 @@ $('remove').onclick = () => {
 }
 $('clear-circuit').onclick = () => {
   stop()
+  activePumpStreams = []
+  labScene?.setPumpStreams([])
+  updatePumpWaterTimer()
   cancelPin()
   const board = units.find(unit => unit.type === 'board')
   for (const unit of units) {
@@ -3369,9 +3455,15 @@ function updateProbePorts() {
 }
 
 function renderSignals() {
-  if (!units.length) return
+  if (!units.length) {
+    activePumpStreams = []
+    labScene?.setPumpStreams([])
+    updatePumpWaterTimer()
+    return
+  }
   updateProbePorts()
   const level = usbConnected ? signalNetwork() : () => undefined
+  const nextPumpStreams = []
   for (const unit of units) {
     if (unit.type === 'led') {
       unit.visual.classList.toggle('lit', running && level(unit.pins.A) === 1 && level(unit.pins.K) === 0 &&
@@ -3384,10 +3476,16 @@ function renderSignals() {
       }
     } else if (unit.type === 'water_pump') {
       const active = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
+      const targetPot = active ? resolvePumpTargetPot(unit) : null
       unit.element.classList.toggle('pump-active', active)
       unit.controlCard?.classList.toggle('pump-active', active)
-      if (unit.statusEl) unit.statusEl.textContent = active ? '💧 กำลังสูบน้ำ (ON)' : 'หยุดทำงาน (OFF)'
-      unit.model.setSimState?.({ active })
+      if (unit.statusEl) {
+        unit.statusEl.textContent = active
+          ? (targetPot ? `💧 กำลังรดน้ำ กระถาง #${targetPot.id} (${targetPot.sim.moisture}%)` : '💧 กำลังสูบน้ำ (ON)')
+          : 'หยุดทำงาน (OFF)'
+      }
+      unit.model.setSimState?.({ active, pouringToPot: Boolean(targetPot) })
+      if (active && targetPot) nextPumpStreams.push({ pump: unit, pot: targetPot })
     } else if (unit.type === 'light_source') {
       unit.model.setSimState?.({ light: unit.sim.light ?? 55 })
     } else if (unit.type === 'climate_chamber') {
@@ -3437,6 +3535,9 @@ function renderSignals() {
       })
     }
   }
+  activePumpStreams = nextPumpStreams
+  labScene?.setPumpStreams(activePumpStreams)
+  updatePumpWaterTimer()
   diagnoseCircuit(level)
   drawWires()
 }
