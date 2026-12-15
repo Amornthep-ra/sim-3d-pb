@@ -30,6 +30,11 @@ function clay(group) {
   }
   pot.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
   mesh(group, pot, { color:'#bb5932', vertexColors:true })
+  // Fine wheel-thrown ridges follow the taper without widening the lip.
+  const bands = [9, 12, 71, 74, 77].map(z =>
+    new THREE.TorusGeometry(72 + (z - 4) * 17 / 79, 0.7, 6, 96).translate(0, 0, z))
+  mesh(group, mergeGeometries(bands), { color:'#a84929' })
+  bands.forEach(g => g.dispose())
   for (const height of [91, 95]) {
     const ridge = new THREE.TorusGeometry(99.85, 0.65, 6, 96)
     mesh(group, ridge.translate(0, 0, height), { color:'#eca369' })
@@ -59,20 +64,43 @@ function topsoil(group) {
   const tints = []
   for (const grain of grains) {
     const value = grain === grains[0] ? 0.76 : 0.3 + rand() * 1.07
-    for (let j = 0; j < grain.attributes.position.count; j++) tints.push(value, value, value)
+    const pos = grain.attributes.position
+    for (let j = 0; j < pos.count; j++) {
+      const x = pos.getX(j), y = pos.getY(j)
+      const edge = THREE.MathUtils.smoothstep(Math.hypot(x, y), 67, 85)
+      const shade = Math.exp(-((x + 30) ** 2 + (y - 15) ** 2) / 980)
+      const tone = value * (1 - 0.34 * edge) * (1 - 0.55 * shade)
+      tints.push(tone, tone, tone)
+    }
     grain.dispose()
   }
   earth.setAttribute('color', new THREE.Float32BufferAttribute(tints, 3))
   const soil = mesh(group, earth, { vertexColors:true, flatShading:true })
   mesh(group, mergeGeometries(stones), { color:'#d2b896', flatShading:true })
   stones.forEach(g => g.dispose())
+  // Small glints on saturated soil, away from the probe landing area.
+  const beads = []
+  for (let i = 0; i < 26; i++) {
+    const angle = rand() * Math.PI * 2
+    const r = 36 + 40 * rand()
+    const x = r * Math.cos(angle), y = r * Math.sin(angle)
+    if (Math.hypot(x - SOIL_TARGET.x, y - SOIL_TARGET.y) < 24) continue
+    const bead = new THREE.SphereGeometry(1.5 + rand() * 2.5, 10, 6)
+    beads.push(bead.scale(1, .78, .42).rotateZ(angle).translate(x, y, SOIL_TARGET.z + .35))
+  }
+  const sheen = mesh(group, mergeGeometries(beads), {
+    color:'#b7e1ee', roughness:.08, transparent:true, depthWrite:false,
+  })
+  beads.forEach(g => g.dispose())
   const dry = color('#aa7145')
   const wet = color('#301910')
   return ({moisture} = {}) => {
     if (!Number.isFinite(moisture)) return
     const t = THREE.MathUtils.clamp(moisture / 100, 0, 1)
     soil.color.lerpColors(dry, wet, 1 - (1 - t) ** 2)
-    soil.roughness = 1 - 0.55 * t
+    soil.roughness = 1 - 0.66 * t
+    sheen.opacity = .68 * THREE.MathUtils.smoothstep(t, .73, 1)
+    sheen.visible = sheen.opacity > 0
   }
 }
 
@@ -80,6 +108,9 @@ function plant(group) {
   const stems = []
   const leaves = []
   const veins = []
+  const dryLeaves = [], dryVeins = []
+  // Dry leaves bend from the petiole. Apply the same curve to the vein mesh
+  // and the blade so that their contact remains intact at any moisture level.
   const trunk = new THREE.CatmullRomCurve3([
     new V(-30, 15, 98), new V(-31, 13, 125), new V(-21, 11, 158), new V(-27, 13, 185),
   ])
@@ -96,6 +127,16 @@ function plant(group) {
     stems.push(new THREE.TubeGeometry(new THREE.LineCurve3(origin, base), 1, 1.1, 5))
     const length = (i < 5 ? 57 : 68 - i * 3.65) * (forward.x > 0.65 ? 0.82 : 1)
     const width = length * 0.315
+    const firstVein = veins.length
+    function recordDryShape(geometry, output) {
+      const pos = geometry.attributes.position
+      for (let j = 0; j < pos.count; j++) {
+        const x = pos.getX(j), y = pos.getY(j), z = pos.getZ(j)
+        const progress = THREE.MathUtils.clamp(((x - base.x) * forward.x + (y - base.y) * forward.y) / length, 0, 1)
+        const bend = Math.min(length * .51, base.z - 112) * progress ** 1.7
+        output.push(x, y, z - bend)
+      }
+    }
     function point(t, side) {
       const edge = Math.sin(t * Math.PI) ** 0.78
       const v = base.clone().addScaledVector(forward, length * t)
@@ -126,18 +167,39 @@ function plant(group) {
       const curve = [point(t,0),point(t+0.08,side*0.43),point(t+0.18,side*0.86)]
       veins.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curve), 5, 0.24, 3))
     }
+    recordDryShape(leaf, dryLeaves)
+    for (let v = firstVein; v < veins.length; v++) recordDryShape(veins[v], dryVeins)
   }
   mesh(group, mergeGeometries(stems), {color:'#588032'})
-  mesh(group, mergeGeometries(leaves), {vertexColors:true, side:THREE.DoubleSide})
-  mesh(group, mergeGeometries(veins), {color:'#acd267'})
+  function foliage(parts, dryShape, options) {
+    const geometry = mergeGeometries(parts)
+    geometry.morphAttributes.position = [new THREE.Float32BufferAttribute(dryShape, 3)]
+    const object = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({roughness:.78, ...options}))
+    group.add(object)
+    return object
+  }
+  const blades = foliage(leaves, dryLeaves, {vertexColors:true, side:THREE.DoubleSide})
+  const ribs = foliage(veins, dryVeins, {color:'#acd267'})
   for (const geo of [...stems, ...leaves, ...veins]) geo.dispose()
+  const healthy = color('#ffffff')
+  const wilting = color('#ffd297')
+  return moisture => {
+    const wilt = 1 - THREE.MathUtils.smoothstep(moisture, 0, 45)
+    blades.morphTargetInfluences[0] = ribs.morphTargetInfluences[0] = wilt
+    blades.material.color.lerpColors(healthy, wilting, wilt)
+  }
 }
 
 export function buildSoilPot() {
   const group = new THREE.Group()
   clay(group)
-  const setSimState = topsoil(group)
-  plant(group)
+  const updateSoil = topsoil(group)
+  const updatePlant = plant(group)
+  function setSimState(state) {
+    if (!Number.isFinite(state?.moisture)) return
+    updateSoil(state)
+    updatePlant(state.moisture)
+  }
   setSimState({moisture:30})
   return {
     group,

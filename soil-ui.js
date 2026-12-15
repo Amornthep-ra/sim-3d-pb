@@ -1,5 +1,6 @@
 import { createSoilClock, soilAdc } from './soil-simulation.js'
 
+const formatSoil = wet => wet + '% (ADC ' + soilAdc(wet) + ')'
 export const soilReading = probe => (probe.boundPot ?? probe).sim.moisture
 export const soilSketch = {
   name: 'กระถางต้นไม้ • Soil01 (A0)',
@@ -40,7 +41,7 @@ export function createSoilLab({ all, range, changed, save, redraw, persistTick, 
     const wet = pot.sim.moisture
     pot.model.setSimState({ moisture: wet })
     pot.slider.input.value = wet
-    pot.slider.valEl.textContent = wet + '%'
+    pot.slider.valEl.textContent = formatSoil(wet)
     pot.water.disabled = wet >= 100
     const probe = owner(pot)
     if (probe) showReading(probe)
@@ -49,30 +50,10 @@ export function createSoilLab({ all, range, changed, save, redraw, persistTick, 
   function showReading(probe) {
     const wet = soilReading(probe)
     probe.slider.input.value = wet
-    probe.slider.input.disabled = false
-    probe.slider.valEl.textContent = wet + '% (ADC ' + soilAdc(wet) + ')'
+    probe.slider.valEl.textContent = formatSoil(wet)
   }
   function refresh() {
-    const list = pots()
-    for (const pot of list) {
-      const probe = owner(pot)
-      pot.status.textContent = probe ? 'เสียบ Soil01 #' + probe.id + ' แล้ว' : 'ยังไม่ได้เสียบหัววัด'
-      if (pot.controlCard) pot.controlCard.hidden = false
-    }
     for (const probe of probes()) {
-      const menu = probe.source
-      menu.replaceChildren(new Option('กำหนดเอง', ''))
-      for (const pot of list) {
-        const busy = owner(pot)
-        const option = new Option(name(pot), String(pot.id))
-        option.disabled = !!busy && busy !== probe
-        menu.add(option)
-      }
-      menu.value = String(probe.boundPot?.id ?? '')
-      if (probe.titleEl) {
-        probe.titleEl.textContent = `Soil01 #${probe.id} · ความชื้นดิน`
-      }
-      probe.detach.hidden = !probe.boundPot
       probe.element.classList.toggle('in-soil', !!probe.boundPot)
       showReading(probe)
     }
@@ -100,13 +81,11 @@ export function createSoilLab({ all, range, changed, save, redraw, persistTick, 
     unit.titleEl = title
     const initial = unit.sim.moisture
     unit.sim.moisture = Number.isFinite(initial) ? Math.min(100, Math.max(0, Math.round(initial))) : 30
-    const slider = range('ความชื้นดิน', 0, 100, 1, unit.sim.moisture, v => v + '%', v => {
+    const slider = range('ความชื้นดิน', 0, 100, 1, unit.sim.moisture, formatSoil, v => {
+      if (unit.boundPot) return
       if (pot) {
         unit.sim.moisture = v
         update(unit)
-      } else if (unit.boundPot) {
-        unit.boundPot.sim.moisture = v
-        update(unit.boundPot)
       } else {
         unit.sim.moisture = v
         showReading(unit)
@@ -118,7 +97,6 @@ export function createSoilLab({ all, range, changed, save, redraw, persistTick, 
     box.classList.add('soil-controls')
     if (pot) {
       title.textContent = name(unit)
-      unit.status = document.createElement('small')
       unit.water = button('รดน้ำ +15%', () => { clock.water(unit); save() })
       const actions = document.createElement('div')
       actions.className = 'soil-actions'
@@ -127,16 +105,12 @@ export function createSoilLab({ all, range, changed, save, redraw, persistTick, 
         update(unit)
         save()
       }))
-      box.append(unit.status, slider.row, actions)
+      box.append(slider.row, actions)
       unit.model.setSimState({moisture:unit.sim.moisture})
       unit.water.disabled = unit.sim.moisture >= 100
     } else {
       title.textContent = 'Soil01 #' + unit.id + ' · ความชื้นดิน'
-      unit.source = document.createElement('select')
-      unit.source.setAttribute('aria-label', 'แหล่งความชื้น Soil01 #' + unit.id)
-      unit.source.onchange = () => bind(unit, pots().find(p => String(p.id) === unit.source.value) ?? null)
-      unit.detach = button('ถอดหัววัด', () => bind(unit, null))
-      box.append(unit.source, slider.row, unit.detach)
+      box.append(unit.slider.row)
     }
     refresh()
   }

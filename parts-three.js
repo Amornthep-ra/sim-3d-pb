@@ -1,13 +1,14 @@
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 export const PRINCEBOT_PARTS = {
   light_source: {
-    label: 'แหล่งกำเนิดแสง',
-    shortLabel: 'Light Source',
+    label: 'ไฟฉาย',
+    shortLabel: 'Flashlight',
     category: 'Environment 3D',
     pins: [],
-    description: 'โมเดลแหล่งกำเนิดแสงสำหรับจับคู่กับเซนเซอร์ LDR01 และปรับความสว่างจำลอง',
+    description: 'โมเดลไฟฉายสำหรับจับคู่กับเซนเซอร์ LDR01 และปรับความสว่างจำลอง',
   },
   climate_chamber: {
     label: 'ห้องจำลองสภาพอากาศ',
@@ -1595,72 +1596,84 @@ function buildUsbCCable() {
   return group
 }
 
+function solid(group, geometry, color, metalness = 0, roughness = 0.65) {
+  const material = new THREE.MeshStandardMaterial({ color, metalness, roughness })
+  group.add(new THREE.Mesh(geometry, material))
+  return material
+}
+
+function join(pieces) {
+  const geometry = mergeGeometries(pieces)
+  for (const piece of pieces) piece.dispose()
+  return geometry
+}
+
+// Lamp axis runs parallel to the bench. Local X=65 is the lens face.
 function buildLightSource() {
   const group = new THREE.Group()
-  const dark = stdMat('#263846', .28, .72)
-  const blue = stdMat('#405a70', .24, .68)
-  const gold = stdMat('#ffd166', .12, .08, { emissive:'#d69d31', emissiveIntensity:.85 })
-
-  addCyl(group, 34, 34, 8, 0, -43, 0, dark, 'y', 32)
-  addCyl(group, 28, 28, 3, 0, -38, 0, stdMat('#527083', .24, .62), 'y', 32)
-
-  const armCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, -34, 0),
-    new THREE.Vector3(3, -12, 0),
-    new THREE.Vector3(20, 10, 0),
-    new THREE.Vector3(20, 29, 0),
+  const profile = points => new THREE.LatheGeometry(
+    points.map(([x, r]) => new THREE.Vector2(r, x)), 64
+  ).rotateZ(-Math.PI / 2).translate(0, 0, 27)
+  const ring = (x, radius, depth) => new THREE.TorusGeometry(radius, depth, 8, 48)
+    .rotateY(Math.PI / 2).translate(x, 0, 27)
+  const band = (x, radius, len) => profile([
+    [x, radius - 2], [x, radius], [x + len, radius], [x + len, radius - 2],
   ])
-  const arm = new THREE.Mesh(new THREE.TubeGeometry(armCurve, 28, 4.2, 10, false), blue)
-  arm.castShadow = true
-  group.add(arm)
+  solid(group, profile([
+    [-65,0],[-65,15],[-63,18],[-57,18],[-54,16],[14,16],[18,19],
+    [27,19],[37,25],[42,26],[58,26],[63,27],[65,25],[65,21],[62,20],
+  ]), '#334860', 0.52, 0.37)
+  const grip = [band(-53,17,54), band(34,25,4)]
+  for (let i = 0; i < 12; i++) grip.push(ring(-51 + i * 4.4,17,1.2))
+  for (let i = 0; i < 4; i++) grip.push(ring(41 + i * 4,26,1))
+  solid(group, join(grip), '#162436', 0.14)
+  solid(group, join([band(-61,18.4,4), band(1,17.6,6), band(56,26.6,5)]), '#ed8722', 0.25)
+  solid(group, profile([[61,5],[48,6],[50,11],[54,16],[62,20],[65,21],[65,22]]), '#cedde2', 0.62, 0.22)
+  solid(group, new THREE.CylinderGeometry(8,9,4,32).rotateX(Math.PI/2).translate(16,0,45), '#152335')
+  solid(group, new THREE.CylinderGeometry(6.5,7,2,32).rotateX(Math.PI/2).translate(16,0,48), '#ff952d')
+  solid(group, new THREE.TorusGeometry(3.3,0.65,6,32,5.1).rotateZ(0.59).translate(16,0,49.1), '#34251a')
+  solid(group, new THREE.BoxGeometry(4,1.22,0.7).translate(18.8,0,49.3), '#34251a')
+  const lens = solid(group, profile([[62,21],[63,14],[64,0]]), '#758991', 0.15, 0.18)
+  lens.emissive.set('#ffe59d')
 
-  const shade = new THREE.Mesh(
-    new THREE.CylinderGeometry(22, 7, 25, 32, 1, false),
-    stdMat('#2f4c63', .24, .72),
-  )
-  shade.position.set(20, 30, 0)
-  shade.rotation.z = -0.58
-  shade.castShadow = true
-  group.add(shade)
-
-  const rim = new THREE.Mesh(
-    new THREE.TorusGeometry(21, 2.2, 10, 32),
-    stdMat('#607f95', .18, .68),
-  )
-  rim.position.set(13.5, 20.5, 0)
-  rim.rotation.y = Math.PI / 2
-  rim.rotation.z = -0.58
-  group.add(rim)
-
-  const bulb = new THREE.Mesh(
-    new THREE.SphereGeometry(10, 24, 16),
-    gold,
-  )
-  bulb.position.set(14, 18, 0)
-  group.add(bulb)
-
+  // Fade to the beam edge in view space so orbiting does not reveal a flat plane.
   const beam = new THREE.Mesh(
-    new THREE.ConeGeometry(32, 58, 32, 1, true),
-    stdMat('#ffd166', .05, .05, { transparent:true, opacity:.18, depthWrite:false, side:THREE.DoubleSide }),
+    new THREE.CylinderGeometry(43,21,130,64,1,true).rotateZ(-Math.PI/2).translate(130,0,27),
+    new THREE.ShaderMaterial({
+      transparent:true, depthWrite:false, blending:THREE.AdditiveBlending,
+      uniforms: { intensity:{ value:1 } },
+      vertexShader: `
+        varying float distanceRatio;
+        varying float facing;
+        void main() {
+          distanceRatio = uv.y;
+          facing = abs((normalMatrix * normal).z);
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        varying float distanceRatio;
+        varying float facing;
+        uniform float intensity;
+        void main() {
+          float fade = pow(1.0 - clamp(distanceRatio, 0.0, 1.0), 1.6);
+          float core = 0.16 + 0.68 * smoothstep(0.0, 1.0, facing);
+          gl_FragColor = vec4(1.0, 0.83, 0.43, intensity * fade * core);
+        }
+      `,
+    })
   )
-  beam.position.set(13, -18, 0)
-  beam.rotation.z = -0.58
-  beam.visible = false
+  beam.raycast = () => {}
   group.add(beam)
-
-  const deskSensor = addBox(group, 18, 8, 18, -38, -22, 20, stdMat('#202a31'), 2)
-  deskSensor.visible = false
-
-  group.userData.updateSim = ({ light = 55 }) => {
-    const level = Math.max(0, Math.min(1, light / 100))
-    bulb.material.color.set(level > .12 ? '#fff3b1' : '#7d7664')
-    bulb.material.emissive.set(level > .12 ? '#ffd166' : '#000000')
-    bulb.material.emissiveIntensity = .15 + level * 1.25
-    beam.visible = level > .01
-    beam.material.opacity = .04 + level * .22
-    beam.scale.set(.35 + level * .65, .55 + level * .45, .35 + level * .65)
+  function setSimState({light = 100}) {
+    const brightness = THREE.MathUtils.clamp(light / 100, 0, 1)
+    beam.visible = brightness > 0
+    beam.material.uniforms.intensity.value = brightness
+    lens.emissiveIntensity = 2.2 * brightness
   }
-  return centerPartGroup(group)
+  setSimState({})
+  group.userData.updateSim = setSimState
+  return group
 }
 
 function buildClimateChamber() {
@@ -1671,6 +1684,16 @@ function buildClimateChamber() {
     transparent: true, opacity: .28, depthWrite: false,
   })
 
+  // Frame hardware and ventilation slots on the face visible from above.
+  for (const x of [-54,54]) {
+    for (const y of [-45,36]) {
+      addCyl(group, 2.3, 2.3, 1.2, x, y, 38.5, metalEdge, 'z', 16)
+      addBox(group, 2.8, .6, .4, x, y, 39.2, metalDark)
+    }
+  }
+  for (let i = 0; i < 5; i++) {
+    addBox(group, 8, 1.2, 1, -47, -52 - i*2.7, 41, stdMat('#152435'), .4)
+  }
   // Heavy rounded base and visible side vents.
   addBox(group, 112, 16, 82, 0, -58, 0, metalDark, 5)
   addBox(group, 104, 4, 74, 0, -48.5, 0, metalEdge, 2)
@@ -1752,7 +1775,11 @@ function buildClimateChamber() {
     'z', 16,
   )
 
+  let previousTemp, previousHumidity
   group.userData.updateSim = ({ temp = 26, humid = 60 } = {}) => {
+    if (temp === previousTemp && humid === previousHumidity) return
+    previousTemp = temp
+    previousHumidity = humid
     const ratio = Math.max(0, Math.min(1, temp / 50))
     const mercuryLength = 8 + ratio * 40
     mercury.scale.y = mercuryLength / 18
@@ -1786,7 +1813,9 @@ function buildClimateChamber() {
     ctx.fillText(icon, 160, 68)
     displayTexture.needsUpdate = true
 
-    for (const drop of droplets) drop.visible = humid > 70
+    droplets.forEach((drop, i) => {
+      drop.visible = humid >= 60 + (i / droplets.length) * 38
+    })
   }
   group.userData.updateSim({ temp:26, humid:60 })
   return centerPartGroup(group)
@@ -1795,18 +1824,19 @@ function buildClimateChamber() {
 function buildIrTarget() {
   const group = new THREE.Group()
   const railMat = stdMat('#596873', .32, .68)
-  addBox(group, 96, 7, 30, 0, -43, 0, railMat, 3)
-  addBox(group, 88, 2, 22, 0, -38, 0, stdMat('#26343d'), 1)
+  addBox(group, 164, 9, 30, 0, -43, 0, railMat, 3)
+  addBox(group, 156, 2, 22, 0, -38, 0, stdMat('#26343d'), 1)
   for (let i = -5; i <= 5; i++) {
-    addBox(group, 1.2, 4, 2, i * 8, -34, 12, stdMat('#d7e2e5'), .3)
+    addBox(group, 1.2, i % 5 ? 4 : 8, 2, i * 8 - 25, -43, 16, stdMat('#d7e2e5'), .3)
   }
-  const arrowA = addBox(group, 14, 3, 3, -28, -34, 14, stdMat('#57dfbd'), .5)
-  arrowA.rotation.z = .12
-  const arrowB = addBox(group, 14, 3, 3, 28, -34, 14, stdMat('#57dfbd'), .5)
-  arrowB.rotation.z = -.12
+  // The IR diodes point toward -X. The box slides away to the left.
+  const indicator = stdMat('#57dfbd', .22, .3)
+  addBox(group, 30, 3, 2, 57, -43, 16, indicator, 1)
+  addBox(group, 48, 26, 4, 57, -4, -7, railMat, 2)
+  addBox(group, 6, 32, 4, 57, -26, -7, railMat, 1)
 
   const parcel = new THREE.Group()
-  parcel.position.set(12, -2, 4)
+  parcel.position.set(-25, -2, 4)
   const carton = stdMat('#b8793e', .48, .08)
   addBox(parcel, 58, 52, 58, 0, 0, 0, carton, 4)
   addBox(parcel, 60, 8, 60, 0, 27, 0, stdMat('#d09a58', .42, .06), 2)
@@ -1824,7 +1854,8 @@ function buildIrTarget() {
 
   group.userData.updateSim = ({ distance = 15 }) => {
     const ratio = Math.max(0, Math.min(1, distance / 30))
-    parcel.position.x = 32 - ratio * 64
+    parcel.position.x = -2 - ratio * 48
+    indicator.color.set(distance <= 10 ? 0x57dfbd : 0x697989)
     parcel.position.y = -2
     parcel.position.z = 4
     parcel.rotation.z = 0

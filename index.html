@@ -173,25 +173,24 @@
               <div class="soil-art light-source-art">
                 <svg viewBox="0 0 200 145" aria-hidden="true">
                   <defs>
-                    <radialGradient id="ldrGlow"><stop stop-color="#fff1a8"/><stop offset=".45" stop-color="#ffd166" stop-opacity=".55"/><stop offset="1" stop-color="#ffd166" stop-opacity="0"/></radialGradient>
+                    <linearGradient id="torchBeam"><stop stop-color="#ffdf87" stop-opacity=".9"/><stop offset="1" stop-color="#ffd166" stop-opacity="0"/></linearGradient>
+                    <linearGradient id="torchGrip" x2="0" y2="1"><stop stop-color="#7899ac"/><stop offset=".5" stop-color="#344d65"/><stop offset="1" stop-color="#162437"/></linearGradient>
                   </defs>
-                  <ellipse cx="100" cy="132" rx="70" ry="9" fill="#07121d" opacity=".55"/>
-                  <circle cx="100" cy="45" r="60" fill="url(#ldrGlow)" opacity=".78"/>
-                  <circle cx="100" cy="42" r="18" fill="#ffd166" stroke="#fff3bd" stroke-width="3"/>
-                  <g stroke="#ffd166" stroke-width="3" stroke-linecap="round">
-                    <path d="M100 12V2M100 82V72M70 42H58M142 42H130M79 21L72 14M121 21L128 14M79 63L72 70M121 63L128 70"/>
+                  <ellipse cx="95" cy="122" rx="78" ry="9" fill="#07121d" opacity=".55"/>
+                  <g transform="rotate(-22 100 72)">
+                    <path d="M115 51L206 29V115L115 93Z" fill="url(#torchBeam)"/>
+                    <rect x="15" y="57" width="84" height="30" rx="8" fill="url(#torchGrip)" stroke="#89a0ac"/>
+                    <path d="M75 57L99 49H119V95H99L75 87Z" fill="url(#torchGrip)" stroke="#89a0ac"/>
+                    <path d="M23 58V86M71 57V87M111 49V95" stroke="#fb923c" stroke-width="5"/>
+                    <path d="M33 58V86M40 58V86M47 58V86M54 58V86M61 58V86" stroke="#122133" stroke-width="4"/>
+                    <ellipse cx="119" cy="72" rx="6" ry="21" fill="#fff1ba" stroke="#819baa" stroke-width="3"/>
                   </g>
-                  <path d="M88 73L76 126H124L112 73Z" fill="#b9d7d5" stroke="#dcebea" stroke-width="2"/>
-                  <rect x="87" y="89" width="26" height="31" rx="6" fill="#3d666a"/>
-                  <circle cx="100" cy="104" r="7" fill="#9ec0bc"/>
-                  <rect x="93" y="100" width="14" height="8" rx="2" fill="#dce8df"/>
-                  <path d="M100 120V132" stroke="#78999a" stroke-width="5"/>
                 </svg>
-                <strong>แหล่งกำเนิดแสง</strong><small>ทดลองวัดความเข้มแสงด้วย LDR01</small>
+                <strong>ไฟฉาย</strong><small>ทดลองวัดความเข้มแสงด้วย LDR01</small>
               </div>
-              <button class="soil-action" id="kit-ldr01" type="button">＋ แหล่งกำเนิดแสงพร้อม LDR01 ที่ A0</button>
-              <button class="soil-action" id="add-light-source" type="button">＋ เฉพาะแหล่งกำเนิดแสง</button>
-              <p id="ldr-help" role="status">มี LDR01 อยู่แล้ว? เพิ่มเฉพาะแหล่งกำเนิดแสง แล้วเลือกในแท็บปรับค่า สามารถปรับความสว่าง 0–100% เพื่อดูค่าแสงขณะ Run</p>
+              <button class="soil-action" id="kit-ldr01" type="button">＋ ไฟฉายพร้อม LDR01</button>
+              <button class="soil-action" id="add-light-source" type="button">＋ เฉพาะไฟฉาย</button>
+              <p id="ldr-help" role="status">มี LDR01 อยู่แล้ว? เพิ่มเฉพาะไฟฉาย แล้วเลือกในแท็บปรับค่า สามารถปรับความสว่าง 0–100% เพื่อดูค่าแสงขณะ Run</p>
 
               <div class="soil-art climate-art">
                 <svg viewBox="0 0 200 145" aria-hidden="true">
@@ -211,7 +210,7 @@
                 </svg>
                 <strong>ห้องจำลองสภาพอากาศ</strong><small>ทดลองวัดอุณหภูมิและความชื้นด้วย DHT11 / DHT22</small>
               </div>
-              <button class="soil-action" id="kit-dht11" type="button">＋ ห้องจำลองพร้อม DHT11 ที่ A0</button>
+              <button class="soil-action" id="kit-dht11" type="button">＋ ห้องจำลองพร้อม DHT11</button>
               <button class="soil-action" id="add-climate-chamber" type="button">＋ เฉพาะห้องจำลองสภาพอากาศ</button>
               <p id="dht-help" role="status">มี DHT11/DHT22 อยู่แล้ว? เพิ่มเฉพาะห้องจำลอง แล้วเลือกในแท็บปรับค่า เพื่อปรับอุณหภูมิ (°C) และความชื้น (%RH) ขณะ Run</p>
 
@@ -258,9 +257,9 @@
                 </svg>
                 <strong>กระถางต้นไม้</strong><small>ทดลองวัดความชื้นในดินด้วย Soil01</small>
               </div>
-              <button class="soil-action" id="add-soil-kit" type="button">＋ กระถางพร้อม Soil01 ที่ A0</button>
+              <button class="soil-action" id="add-soil-kit" type="button">＋ กระถางพร้อม Soil01</button>
               <button class="soil-action" id="add-pot" type="button">＋ เฉพาะกระถาง</button>
-              <p id="soil-help" role="status">มี Soil01 อยู่แล้ว? เพิ่มเฉพาะกระถาง แล้วเลือกกระถางในแท็บปรับค่า</p>
+              <p id="soil-help" role="status">มี Soil01 อยู่แล้ว? เพิ่มเฉพาะกระถาง แล้วเลือก Soil01 ในการ์ดกระถาง</p>
               <p>ขณะ Run ความชื้นลด 1 จุดทุก 5 วินาที รดน้ำเพื่อเพิ่ม 15 จุด</p>
               <div class="soil-art water-art">
                 <svg viewBox="0 0 200 110" aria-hidden="true">
@@ -274,9 +273,9 @@
                 </svg>
                 <strong>ถังน้ำ</strong><small>ทดลองวัดอุณหภูมิน้ำด้วย DS18B20</small>
               </div>
-              <button class="soil-action" id="kit-ds18b20" type="button">＋ ถังน้ำพร้อม DS18B20 ที่ A1</button>
+              <button class="soil-action" id="kit-ds18b20" type="button">＋ ถังน้ำพร้อม DS18B20</button>
               <button class="soil-action" id="add-tank" type="button">＋ เฉพาะถังน้ำ</button>
-              <p id="water-help" role="status">มี DS18B20 แล้ว? เลือกถังน้ำในแท็บปรับค่า</p>
+              <p id="water-help" role="status">มี DS18B20 แล้ว? เลือก DS18B20 ในการ์ดถังน้ำ</p>
             </div>
             <div id="drawer-pane-parts" class="drawer-pane" role="tabpanel" aria-labelledby="drawer-tab-parts">
               <div id="part-buttons" class="drawer-part-list"></div>
@@ -416,6 +415,6 @@
     <button id="confirm-back-ok" class="primary" type="button">ตกลง</button>
   </div>
 </dialog>
-<dialog id="help"><h2>วิธีใช้งาน</h2><ol><li>เลือกบอร์ด NKP_ONE แล้วกดเริ่มทดลอง (สาย USB Type-C จะเสียบเข้าพอร์ตบอร์ดให้อัตโนมัติ สามารถกดปุ่ม USB Type-C เพื่อเสียบ/ถอดได้)</li><li>โหมดมือ ลากอุปกรณ์เพื่อย้าย ลากพื้นเพื่อเลื่อน คลิกขวาลากเพื่อหมุนฉาก เลื่อนล้อหรือบีบแทร็กแพดเพื่อซูม ใช้ปุ่ม ↺ ↻ เพื่อหมุนอุปกรณ์</li><li>กด "+ เพิ่มอุปกรณ์" เพื่อวางเซนเซอร์ (LDR01, Soil01, DHT11, DS18B20, IR Sensor) หรือปั๊มน้ำ 3–6V</li><li>สำหรับเซนเซอร์หัวต่อ JST 2.0 กด "สาย JST 2.0" (หรือคลิกปุ่ม JST 2.0 บนตัวเซนเซอร์) แล้วคลิกพอร์ต A0–A8 ของบอร์ดเพื่อเสียบสาย 3 เส้น (แดง/ขาว/ดำ) ได้ทันที</li><li>สำหรับ IR Sensor, ปั๊มน้ำ หรือ LED ใช้สายจัมเปอร์คลิกต่อทีละขา (เช่น ปั๊มน้ำ + เข้า M1 และ - เข้า GND)</li><li>เลื่อนแถบปรับค่าจำลองบนตัวเซนเซอร์ (แสง, ความชื้นดิน, อุณหภูมิ, ระยะ IR + หมุน Trimpot) แล้วเลือกตัวอย่างโค้ดหรือเขียนโค้ดเอง จากนั้นกด Run</li></ol><p>รองรับ pinMode, digitalWrite, digitalRead, analogRead, dhtReadTemp, dhtReadHumid, ds18b20Read, SW1()/buttonRead(), knobRead()/analogRead(36), OLED.print()/println()/clear(), ตัวแปร, เงื่อนไข if/else, delay และ Serial</p><form method="dialog"><button class="primary">เข้าใจแล้ว</button></form></dialog>
+<dialog id="help"><h2>วิธีใช้งาน</h2><ol><li>เลือกบอร์ด NKP_ONE แล้วกดเริ่มทดลอง (สาย USB Type-C จะเสียบเข้าพอร์ตบอร์ดให้อัตโนมัติ สามารถกดปุ่ม USB Type-C เพื่อเสียบ/ถอดได้)</li><li>โหมดมือ ลากอุปกรณ์เพื่อย้าย ลากพื้นเพื่อเลื่อน คลิกขวาลากเพื่อหมุนฉาก เลื่อนล้อหรือบีบแทร็กแพดเพื่อซูม ใช้ปุ่ม ↺ ↻ เพื่อหมุนอุปกรณ์</li><li>กด "+ เพิ่มอุปกรณ์" เพื่อวางเซนเซอร์ (LDR01, Soil01, DHT11, DS18B20, IR Sensor) หรือปั๊มน้ำ 3–6V</li><li>สำหรับเซนเซอร์หัวต่อ JST 2.0 กด "สาย JST 2.0" (หรือคลิกปุ่ม JST 2.0 บนตัวเซนเซอร์) แล้วคลิกพอร์ต A0–A8 ของบอร์ดเพื่อเสียบสาย 3 เส้น (แดง/ขาว/ดำ) ได้ทันที</li><li>สำหรับ IR Sensor, ปั๊มน้ำ หรือ LED ใช้สายจัมเปอร์คลิกต่อทีละขา (เช่น ปั๊มน้ำ + เข้า M1 และ - เข้า GND)</li><li>เปิดแท็บปรับค่า คลิกชื่อการ์ดเพื่อเปิดหรือพับ แล้วปรับค่าเซนเซอร์ (แสง, ความชื้นดิน, อุณหภูมิ, ระยะ IR + หมุน Trimpot) แล้วเลือกตัวอย่างโค้ดหรือเขียนโค้ดเอง จากนั้นกด Run</li></ol><p>รองรับ pinMode, digitalWrite, digitalRead, analogRead, dhtReadTemp, dhtReadHumid, ds18b20Read, SW1()/buttonRead(), knobRead()/analogRead(36), OLED.print()/println()/clear(), ตัวแปร, เงื่อนไข if/else, delay และ Serial</p><form method="dialog"><button class="primary">เข้าใจแล้ว</button></form></dialog>
 </body>
 </html>

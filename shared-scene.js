@@ -137,6 +137,7 @@ export function createLabScene(world) {
   const soilRadius = 85
   const waterPlane = new THREE.Plane(new THREE.Vector3(0,0,1), -WATER_LEVEL)
   const waterRotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.96, 0))
+  const isEnvironment = unit => ['tank','pot','light_source','climate_chamber','ir_object'].includes(unit.type)
   const isContainer = unit => unit?.type === 'tank' || unit?.type === 'pot'
   const insertAt = new THREE.Vector3().copy(SOIL_TARGET)
   // Soil01 has the two tines in +X and the JST connector in -X.
@@ -261,16 +262,18 @@ export function createLabScene(world) {
         group.translateX(-6 * scale)
       } else if (lightHolder) {
         group.quaternion.copy(lightHolder.quaternion)
-        group.position.set(-38, 0, 42).applyMatrix4(lightHolder.matrixWorld)
+        group.scale.setScalar(lightHolder.scale.x * 2)
+        group.position.set(59, 23, 0).applyMatrix4(lightHolder.matrixWorld)
       } else if (climateHolder) {
         group.quaternion.copy(climateHolder.quaternion)
         // Keep DHT11/DHT22 inside the transparent chamber dock, above the
         // base and clear of the JST connector and the built-in name area.
-        group.scale.setScalar(Math.min(scale, 0.68))
-        group.position.set(18, -8, 49).applyMatrix4(climateHolder.matrixWorld)
+        group.scale.setScalar(Math.min(scale, climateHolder.scale.x * (unit.type === 'sensor' ? .56 : 1.05)))
+        group.position.set(16, 8, 25).applyMatrix4(climateHolder.matrixWorld)
       } else if (irHolder) {
         group.quaternion.copy(irHolder.quaternion)
-        group.position.set(-80, -24, 34).applyMatrix4(irHolder.matrixWorld)
+        group.scale.setScalar(irHolder.scale.x * 1.16)
+        group.position.set(57, 4, 0).applyMatrix4(irHolder.matrixWorld)
       } else {
         group.quaternion.copy(freeRotation)
         group.position.set(x, -y, 0)
@@ -351,8 +354,8 @@ export function createLabScene(world) {
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     // A saved sensor may precede its pot in insertion order.
-    for (const [unit, entry] of models) if (isContainer(unit)) entry.layout()
-    for (const [unit, entry] of models) if (!isContainer(unit)) entry.layout()
+    for (const [unit, entry] of models) if (isEnvironment(unit)) entry.layout()
+    for (const [unit, entry] of models) if (!isEnvironment(unit)) entry.layout()
     wires.update(connections, selected, pinSocket, preview && {...preview, b:waypoint(preview.b)}, shorts)
     invalidate()
   }
