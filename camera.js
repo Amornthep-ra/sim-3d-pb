@@ -98,16 +98,42 @@ function updateView() {
 }
 
 function centerView() {
-  scale = 1
   panX = 0
   panY = 0
   updateView()
 
   const viewBounds = surface.getBoundingClientRect()
-  const worldBounds = world.getBoundingClientRect()
-  panX = viewBounds.left + viewBounds.width / 2 - (worldBounds.left + worldBounds.width / 2)
-  panY = viewBounds.top + viewBounds.height / 2 - (worldBounds.top + worldBounds.height / 2)
+  const board = world.querySelector('.board-unit')
+  const boardWidth = board?.offsetWidth || 250
+  const boardHeight = board?.offsetHeight || 180
+  const bottomReserve = 72
+  const horizontalPadding = 56
+  const verticalPadding = 56
+  const availableWidth = Math.max(200, viewBounds.width - horizontalPadding)
+  const availableHeight = Math.max(180, viewBounds.height - bottomReserve - verticalPadding)
+  const fitScale = Math.min(
+    availableWidth / boardWidth,
+    availableHeight / boardHeight,
+    maxScale,
+  )
+  scale = Math.max(minScale, fitScale * 0.72)
   updateView()
+
+  const boardRect = board?.getBoundingClientRect()
+  if (boardRect) {
+    panX += viewBounds.left + viewBounds.width / 2 - (boardRect.left + boardRect.width / 2)
+    panY += viewBounds.top + viewBounds.height / 2 - (boardRect.top + boardRect.height / 2)
+  } else {
+    const worldRect = world.getBoundingClientRect()
+    panX += viewBounds.left + viewBounds.width / 2 - (worldRect.left + worldRect.width / 2)
+    panY += viewBounds.top + viewBounds.height / 2 - (worldRect.top + worldRect.height / 2)
+  }
+  updateView()
+}
+
+export function fitView() {
+  centerView()
+  onViewChange()
 }
 
 export function resetCamera() {
@@ -172,12 +198,17 @@ export function initCamera(onChange, startMove, initialState = null, onCameraCha
   const initialViewObserver = new ResizeObserver(() => {
     const bounds = surface.getBoundingClientRect()
     if (!bounds.width || !bounds.height) return
-    if (restoreInitialState) applyCameraState(initialState)
-    else centerView()
+    centerView()
     initialViewObserver.disconnect()
     onViewChange()
   })
   initialViewObserver.observe(surface)
+
+  let resizeFitTimer = null
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeFitTimer)
+    resizeFitTimer = setTimeout(() => centerView(), 180)
+  })
 
   surface.addEventListener('wheel', event => {
     if (!handActive() || !(event.deltaX || event.deltaY)) return

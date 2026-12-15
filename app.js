@@ -4,7 +4,7 @@ import { soilAdc } from './soil-simulation.js'
 import { createLabScene } from './shared-scene.js'
 import {
   initCamera, setTopView, cameraScale, visibleWorldBounds, getCameraState, isValidCameraState,
-  resetCamera, zoomOutCamera, selectMode, handActive,
+  resetCamera, fitView, zoomOutCamera, selectMode, handActive,
 } from './camera.js'
 import {initFold} from './fold.js'
 import { nkpBoard, nkpSockets, portAliases } from './nkp-board.js'
@@ -601,6 +601,7 @@ function readSavedState() {
     return validateSavedState(JSON.parse(raw))
   } catch (error) {
     reportPersistenceError(error)
+    try { localStorage.removeItem(STORAGE_KEY) } catch {}
     return null
   }
 }
@@ -683,7 +684,6 @@ function applyHistorySnapshot(rawSnapshot) {
     nextUnit = Math.max(...units.map(unit => unit.id)) + 1
     soilLab.restore()
     waterLab.restore()
-    restoreEnvironmentBindings()
     restoreEnvironmentBindings()
     const unitsById = new Map(units.map(unit => [unit.id, unit]))
     connections = parsed.connections.map(({ a, b, kind, color, points }) => {
@@ -802,6 +802,11 @@ function disposeUnit(unit) {
 
 function openLab(restoredState = null) {
   const board = boards[activeBoard]
+  $('lab').inert = false
+  const controlsPanel = $('controls-panel')
+  if (controlsPanel) {
+    controlsPanel.inert = false
+  }
   const isNewLab = openedBoard !== activeBoard
   if (isNewLab) {
     units.forEach(disposeUnit)
@@ -815,6 +820,7 @@ function openLab(restoredState = null) {
   $('lab-board').textContent = board.title
   $('picker').hidden = true
   $('lab').hidden = false
+  setControlsFolded(true)
   if (!labScene) {
     labScene = createLabScene(world)
     new ResizeObserver(drawWires).observe(world.parentElement)
@@ -824,22 +830,39 @@ function openLab(restoredState = null) {
   if (isNewLab) {
     if (!restoredState) resetCamera()
     if (restoredState) {
-      applyEnvironmentState(restoredState.environment)
-      for (const savedUnit of restoredState.units) addUnit(savedUnit.type, savedUnit)
-      nextUnit = Math.max(...units.map(unit => unit.id)) + 1
-      soilLab.restore()
-      waterLab.restore()
-      const unitsById = new Map(units.map(unit => [unit.id, unit]))
-      connections = restoredState.connections.map(({ a, b, kind, color, points }) => {
-        const first = unitsById.get(a.unitId)?.pins[a.name]
-        const second = unitsById.get(b.unitId)?.pins[b.name]
-        if (!first || !second) throw new Error('Unable to restore a wire to its saved pins.')
-        return { a: first, b: second, kind, ...(color ? { color } : {}), points: points ?? [] }
-      })
-      usbConnected = restoredState.usbConnected
-      updateUsbUi()
-      $('code').value = restoredState.code
-      syncEnvironmentUnits()
+      try {
+        applyEnvironmentState(restoredState.environment)
+        for (const savedUnit of restoredState.units) addUnit(savedUnit.type, savedUnit)
+        nextUnit = Math.max(...units.map(unit => unit.id)) + 1
+        soilLab.restore()
+        waterLab.restore()
+        restoreEnvironmentBindings()
+        const unitsById = new Map(units.map(unit => [unit.id, unit]))
+        connections = restoredState.connections.map(({ a, b, kind, color, points }) => {
+          const first = unitsById.get(a.unitId)?.pins[a.name]
+          const second = unitsById.get(b.unitId)?.pins[b.name]
+          if (!first || !second) throw new Error('Unable to restore a wire to its saved pins.')
+          return { a: first, b: second, kind, ...(color ? { color } : {}), points: points ?? [] }
+        })
+        usbConnected = restoredState.usbConnected
+        updateUsbUi()
+        $('code').value = restoredState.code
+        syncEnvironmentUnits()
+      } catch (error) {
+        console.error('Unable to restore the saved Lab state. Starting with a fresh board.', error)
+        try { localStorage.removeItem(STORAGE_KEY) } catch {}
+        for (const unit of units) disposeUnit(unit)
+        units = []
+        connections = []
+        syncControlsPanel()
+        clearSelection()
+        nextUnit = 0
+        addUnit('board')
+        usbConnected = true
+        updateUsbUi()
+        $('code').value = SKETCH_PRESETS[0].code
+        if (presetSelect) presetSelect.value = '0'
+      }
     } else {
       addUnit('board')
       usbConnected = true
@@ -854,6 +877,7 @@ function openLab(restoredState = null) {
   syncControlsPanel()
   updateOledPopup()
   window.scrollTo(0, 0)
+  requestAnimationFrame(() => fitView())
   drawWires()
   $('run').focus()
   if (!restoringState) {
@@ -864,14 +888,25 @@ function openLab(restoredState = null) {
 }
 
 $('back').onclick = () => {
+  const dialog = $('confirm-back-dialog')
+  if (dialog && !dialog.open) dialog.showModal()
+}
+
+$('confirm-back-cancel')?.addEventListener('click', () => {
+  $('confirm-back-dialog')?.close()
+})
+
+$('confirm-back-ok')?.addEventListener('click', () => {
+  $('confirm-back-dialog')?.close()
   stop()
   cancelPin()
+  saveState(false)
   $('lab').hidden = true
   $('picker').hidden = false
   clearSavedState()
   openedBoard = -1
-  cards[activeBoard].focus()
-}
+  cards[activeBoard]?.focus()
+})
 
 function updateViewToggle() {
   const tilted = !getCameraState().topView
@@ -1026,7 +1061,7 @@ function createRangeRow(labelText, min, max, step, value, formatValue, onInput) 
   return { row, valEl, input }
 }
 
-let controlsFolded = false
+let controlsFolded = true
 let drawerTab = 'parts'
 
 const tabs = ['parts', 'controls', 'environment']
@@ -1055,6 +1090,10 @@ function clampEnvValue(value, min, max, fallback) {
 
 function redrawEnvironmentBindings() {
   for (const unit of units) {
+    if (unit.type === 'climate_chamber') unit.element?.classList.add('climate-chamber-unit')
+    if (unit.type === 'dht11' || unit.type === 'sensor') {
+      unit.element?.classList.toggle('dht-in-chamber', !!unit.boundClimateChamber)
+    }
     if (unit.type === 'light_source') {
       const sensors = units.filter(u => u.type === 'ldr01')
       unit.source.replaceChildren(new Option('กำหนดเอง', ''))
@@ -1349,7 +1388,14 @@ function setControlsFolded(folded) {
     topToggle.textContent = folded ? '◧ เปิดอุปกรณ์' : '◧ อุปกรณ์'
   }
   requestAnimationFrame(drawWires)
-  setTimeout(drawWires, 260)
+  let finishTimer = null
+  const finish = () => {
+    if (finishTimer) clearTimeout(finishTimer)
+    drawWires()
+    stage?.removeEventListener('transitionend', finish)
+  }
+  stage?.addEventListener('transitionend', finish)
+  finishTimer = setTimeout(finish, 320)
 }
 
 $('toggle-controls')?.addEventListener('click', () => {
@@ -2026,6 +2072,15 @@ function addUnit(type, restoredUnit = null) {
   if (type === 'pot' || type === 'tank') {
     element.classList.add(type + '-unit')
     caption.textContent = (type === 'pot' ? 'กระถาง #' : 'ถังน้ำ #') + unit.id
+    attachRotateGizmo(unit)
+    attachSensorControls(unit)
+  } else if (type === 'climate_chamber') {
+    element.classList.add('climate-chamber-unit', 'webgl-part-unit')
+    caption.textContent = 'ห้องจำลองสภาพอากาศ #' + unit.id
+    attachRotateGizmo(unit)
+    attachSensorControls(unit)
+  } else if (type === 'dht11' || type === 'sensor') {
+    element.classList.add('dht-sensor-unit')
     attachRotateGizmo(unit)
     attachSensorControls(unit)
   } else if (isBoard) {
@@ -4099,7 +4154,9 @@ function createModel(item, unit) {
 }
 
 const savedState = readSavedState()
-editorExpanded = savedState?.editorExpanded ?? true
+editorExpanded = window.matchMedia('(max-width:1280px)').matches
+  ? false
+  : (savedState?.editorExpanded ?? true)
 $('code').addEventListener('input', scheduleSave)
 
 initCamera(() => {
@@ -4112,11 +4169,29 @@ initFold(drawWires, editorExpanded, expanded => {
   scheduleSave()
 })
 
+window.addEventListener('lab-panels-transitionend', () => {
+  drawWires()
+})
+
 if (savedState) {
   activeBoard = savedState.openedBoard
   cards.forEach((card, index) => card.setAttribute('aria-pressed', index === activeBoard))
   restoringState = true
-  openLab(savedState)
+  try {
+    openLab(savedState)
+  } catch (error) {
+    console.error('Unable to open saved Lab. Starting a fresh Lab.', error)
+    try { localStorage.removeItem(STORAGE_KEY) } catch {}
+    restoringState = false
+    openedBoard = -1
+    for (const unit of units) disposeUnit(unit)
+    units = []
+    connections = []
+    activeBoard = 0
+    try { openLab(null) } catch (freshError) {
+      console.error('Unable to open fresh Lab.', freshError)
+    }
+  }
   restoringState = false
   saveState()
 }

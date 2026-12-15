@@ -264,7 +264,10 @@ export function createLabScene(world) {
         group.position.set(-38, 0, 42).applyMatrix4(lightHolder.matrixWorld)
       } else if (climateHolder) {
         group.quaternion.copy(climateHolder.quaternion)
-        group.position.set(18, 12, 42).applyMatrix4(climateHolder.matrixWorld)
+        // Keep DHT11/DHT22 inside the transparent chamber dock, above the
+        // base and clear of the JST connector and the built-in name area.
+        group.scale.setScalar(Math.min(scale, 0.68))
+        group.position.set(18, -8, 49).applyMatrix4(climateHolder.matrixWorld)
       } else if (irHolder) {
         group.quaternion.copy(irHolder.quaternion)
         group.position.set(-80, -24, 34).applyMatrix4(irHolder.matrixWorld)

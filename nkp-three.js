@@ -525,7 +525,12 @@ export function createNkp3d(element, overlay) {
   element.classList.add('webgl-model')
   overlay.classList.add('model-object')
 
-  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: 'high-performance' })
+  const renderer = new THREE.WebGLRenderer({
+    alpha: true,
+    antialias: true,
+    preserveDrawingBuffer: true,
+    powerPreference: 'high-performance',
+  })
   renderer.setClearColor(0x000000, 0)
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75))
   renderer.outputColorSpace = THREE.SRGBColorSpace
@@ -601,9 +606,11 @@ export function createNkp3d(element, overlay) {
 
   function resize() {
     if (disposed) return
-    width = element.clientWidth
-    height = element.clientHeight
-    if (width === 0 || height === 0) return
+    const nextWidth = element.clientWidth
+    const nextHeight = element.clientHeight
+    if (nextWidth <= 0 || nextHeight <= 0) return
+    width = nextWidth
+    height = nextHeight
 
     renderer.setSize(width, height, false)
     camera.aspect = width / height
