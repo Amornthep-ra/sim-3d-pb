@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { SOIL_TARGET } from './soil-pot.js'
 import { buildLabModel } from './lab-models.js'
 import { createLabWires } from './lab-wires.js'
 import { getOrbit, cameraScale } from './camera.js'
@@ -130,6 +131,67 @@ export function createLabScene(world) {
       scale,
     }
   }
+  // Local pot coordinates stay stable under both model and camera rotations.
+  const soilPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -SOIL_TARGET.z)
+  const soilRadius = 85
+  const insertAt = new THREE.Vector3().copy(SOIL_TARGET)
+  // Soil01 has the two tines in +X and the JST connector in -X.
+  const insertRotation = new THREE.Quaternion().setFromEuler(
+    new THREE.Euler(0, Math.PI * 0.28, Math.PI * 0.86, 'ZYX')
+  )
+  const ring = new THREE.Mesh(
+    new THREE.RingGeometry(soilRadius - 4, soilRadius, 80),
+    new THREE.MeshBasicMaterial({
+      color: 0x34d399, side: THREE.DoubleSide, toneMapped: false,
+      transparent: true, depthTest: false, depthWrite: false,
+    })
+  )
+  ring.visible = false
+  ring.renderOrder = 50
+  scene.add(ring)
+  let highlightedPot = null
+  function highlightPot(unit) {
+    if (unit === highlightedPot) return
+    highlightedPot = unit?.type === 'pot' && models.has(unit) ? unit : null
+    ring.visible = !!highlightedPot
+    if (highlightedPot) positionRing(models.get(highlightedPot).model.group)
+    invalidate()
+  }
+  function positionRing(group) {
+    ring.position.set(0, 0, SOIL_TARGET.z + 1).applyMatrix4(group.matrixWorld)
+    ring.quaternion.copy(group.quaternion)
+    ring.scale.copy(group.scale)
+  }
+  function potAt(clientX, clientY) {
+    const { ray } = controlRay({ clientX, clientY })
+    let result = null
+    let nearest = Infinity
+    for (const [unit, {model}] of models) {
+      if (unit.type !== 'pot') continue
+      const matrix = model.group.matrixWorld
+      const localRay = ray.clone().applyMatrix4(matrix.clone().invert())
+      // Only the exposed side of the soil can accept the probe.
+      if (localRay.direction.z >= 0) continue
+      const point = localRay.intersectPlane(soilPlane, new THREE.Vector3())
+      if (!point || Math.hypot(point.x, point.y) > soilRadius) continue
+      const distance = point.applyMatrix4(matrix).distanceToSquared(ray.origin)
+      if (distance < nearest) {
+        result = unit
+        nearest = distance
+      }
+    }
+    return result
+  }
+  // Rebase the elevated probe onto the work plane when it is dragged out.
+  function probePosition(unit) {
+    const screen = project(models.get(unit).model.group.position)
+    const p = unproject(screen.x, screen.y, 0)
+    const visual = unit.visual
+    return {
+      left: p.x - visual.offsetLeft - visual.clientWidth / 2,
+      top: p.y - visual.offsetTop - visual.clientHeight / 2,
+    }
+  }
   // Pick the nearest visible mesh, even beyond its unrotated HTML bounds.
   function pick(event) {
     const bounds = canvas.getBoundingClientRect()
@@ -160,6 +222,8 @@ export function createLabScene(world) {
     const { group } = model
     scene.add(group)
     const board = unit.type === 'board'
+    const pot = unit.type === 'pot'
+    const freeRotation = group.quaternion.clone()
     // Keep the same scale for the PrinceBot module family, limited by the card bounds.
     const moduleScale = 2.85
     const size = board ? new THREE.Vector3(250, 180, 24) : new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3())
@@ -170,10 +234,21 @@ export function createLabScene(world) {
       height = element.clientHeight
       const x = el.offsetLeft + (board ? 0 : element.offsetLeft + width / 2)
       const y = el.offsetTop + (board ? 0 : element.offsetTop + height / 2)
-      group.position.set(x, -y, 0)
       const fit = Math.min(width / size.x, height / size.y) * (board ? .88 : .93)
-      group.scale.setScalar(el.classList.contains('webgl-part-unit') ? Math.min(moduleScale, fit) : fit)
+      const holder = unit.type === 'soil01' && models.get(unit.boundPot)?.model.group
+      const scale = el.classList.contains('webgl-part-unit') ? Math.min(moduleScale, fit) : fit
+      group.scale.setScalar(pot ? 1.3 : scale)
+      if (holder) {
+        group.quaternion.copy(holder.quaternion).multiply(insertRotation)
+        group.position.copy(insertAt).applyMatrix4(holder.matrixWorld)
+        // Six units along the tines sit at the surface. The head stays exposed.
+        group.translateX(-6 * scale)
+      } else {
+        group.quaternion.copy(freeRotation)
+        group.position.set(x, -y, 0)
+      }
       group.updateMatrixWorld(true)
+      if (unit === highlightedPot) positionRing(group)
       origin = project(group.position)
       el.style.translate = (origin.x - x) + 'px ' + (origin.y - y) + 'px'
       update?.()
@@ -185,8 +260,7 @@ export function createLabScene(world) {
     }
     return {
       setRotation(pitch, yaw, roll = 0) {
-        group.rotation.order = 'XYZ'
-        group.rotation.set(...[pitch, yaw, -roll].map(THREE.MathUtils.degToRad))
+        freeRotation.setFromEuler(new THREE.Euler(...[pitch, yaw, -roll].map(THREE.MathUtils.degToRad)))
         if (origin) layout()
         invalidate()
       },
@@ -218,6 +292,7 @@ export function createLabScene(world) {
       pressControl(name, ray) { model.pressControl(name, ray); invalidate() },
       releaseControl(name) { model.releaseControl(name); invalidate() },
       dispose() {
+        if (highlightedPot === unit) highlightPot(null)
         models.delete(unit)
         scene.remove(group)
         model.dispose()
@@ -243,12 +318,14 @@ export function createLabScene(world) {
     camera.bottom = camera.top - view.height / scale
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
-    for (const entry of models.values()) entry.layout()
+    // A saved sensor may precede its pot in insertion order.
+    for (const [unit, entry] of models) if (unit.type === 'pot') entry.layout()
+    for (const [unit, entry] of models) if (unit.type !== 'pot') entry.layout()
     wires.update(connections, selected, pinSocket, preview && {...preview, b:waypoint(preview.b)}, shorts)
     invalidate()
   }
   const waypoint = p => new THREE.Vector3(p.x,-p.y,12)
-  return { createUnit, pick, sync, unproject, projectPlane: (x,y) => project(new THREE.Vector3(x,-y,0)),
+  return { createUnit, pick, potAt, highlightPot, probePosition, sync, unproject, projectPlane: (x,y) => project(new THREE.Vector3(x,-y,0)),
     pinOnPlane(pin) {
       const p = pinPosition(pin)
       return { x:p.x, y:-p.y }

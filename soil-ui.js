@@ -1,0 +1,130 @@
+import { createSoilClock, soilAdc } from './soil-simulation.js'
+
+export const soilReading = probe => (probe.boundPot ?? probe).sim.moisture
+export const soilSketch = {
+  name: 'กระถางต้นไม้ • Soil01 (A0)',
+  code: `// Soil01 → JST A0
+void setup() {
+  Serial.begin(115200);
+}
+
+void loop() {
+  int soil = analogRead(A0);
+  Serial.println("Soil ADC: " + soil);
+  delay(500);
+}`,
+}
+
+function button(text, action) {
+  const node = document.createElement('button')
+  node.type = 'button'
+  node.className = 'soil-action'
+  node.textContent = text
+  node.onclick = action
+  return node
+}
+
+export function createSoilLab({ all, range, changed, save, redraw, persistTick }) {
+  const pots = () => all().filter(u => u.type === 'pot')
+  const probes = () => all().filter(u => u.type === 'soil01')
+  const owner = pot => probes().find(u => u.boundPot === pot)
+  const name = pot => 'กระถาง #' + pot.id
+  const clock = createSoilClock({
+    getPots: pots,
+    onChange(pot) {
+      update(pot)
+      persistTick()
+    },
+  })
+  function update(pot) {
+    const wet = pot.sim.moisture
+    pot.model.setSimState({ moisture: wet })
+    pot.slider.input.value = wet
+    pot.slider.valEl.textContent = wet + '%'
+    pot.water.disabled = wet >= 100
+    const probe = owner(pot)
+    if (probe) showReading(probe)
+    changed()
+  }
+  function showReading(probe) {
+    const wet = soilReading(probe)
+    probe.slider.input.value = wet
+    probe.slider.input.disabled = !!probe.boundPot
+    probe.slider.valEl.textContent = wet + '% (ADC ' + soilAdc(wet) + ')'
+  }
+  function refresh() {
+    const list = pots()
+    for (const pot of list) {
+      const probe = owner(pot)
+      pot.status.textContent = probe ? 'เสียบ Soil01 #' + probe.id + ' แล้ว' : 'ยังไม่ได้เสียบหัววัด'
+    }
+    for (const probe of probes()) {
+      const menu = probe.source
+      menu.replaceChildren(new Option('กำหนดเอง', ''))
+      for (const pot of list) {
+        const busy = owner(pot)
+        const option = new Option(name(pot), String(pot.id))
+        option.disabled = !!busy && busy !== probe
+        menu.add(option)
+      }
+      menu.value = String(probe.boundPot?.id ?? '')
+      probe.detach.hidden = !probe.boundPot
+      probe.element.classList.toggle('in-soil', !!probe.boundPot)
+      showReading(probe)
+    }
+  }
+  function bind(probe, pot) {
+    if (pot && owner(pot) && owner(pot) !== probe) return false
+    probe.boundPot = pot
+    refresh()
+    redraw()
+    changed()
+    save()
+    return true
+  }
+  function restore() {
+    for (const probe of probes()) {
+      const pot = pots().find(p => p.id === probe.sim.potId)
+      probe.boundPot = pot && !owner(pot) ? pot : null
+      delete probe.sim.potId
+    }
+    refresh()
+  }
+  function attach(unit, box, title) {
+    const pot = unit.type === 'pot'
+    const initial = unit.sim.moisture
+    unit.sim.moisture = Number.isFinite(initial) ? Math.min(100, Math.max(0, Math.round(initial))) : 30
+    const slider = range('ความชื้นดิน', 0, 100, 1, unit.sim.moisture, v => v + '%', v => {
+      unit.sim.moisture = v
+      if (pot) update(unit)
+      else { showReading(unit); changed() }
+      save()
+    })
+    unit.slider = slider
+    box.classList.add('soil-controls')
+    if (pot) {
+      title.textContent = name(unit)
+      unit.status = document.createElement('small')
+      unit.water = button('รดน้ำ +15%', () => { clock.water(unit); save() })
+      const actions = document.createElement('div')
+      actions.className = 'soil-actions'
+      actions.append(unit.water, button('รีเซ็ต', () => {
+        unit.sim.moisture = 30
+        update(unit)
+        save()
+      }))
+      box.append(unit.status, slider.row, actions)
+      unit.model.setSimState({moisture:unit.sim.moisture})
+      unit.water.disabled = unit.sim.moisture >= 100
+    } else {
+      title.textContent = 'Soil01 #' + unit.id + ' · ความชื้นดิน'
+      unit.source = document.createElement('select')
+      unit.source.setAttribute('aria-label', 'แหล่งความชื้น Soil01 #' + unit.id)
+      unit.source.onchange = () => bind(unit, pots().find(p => String(p.id) === unit.source.value) ?? null)
+      unit.detach = button('ถอดหัววัด', () => bind(unit, null))
+      box.append(unit.source, slider.row, unit.detach)
+    }
+    refresh()
+  }
+  return { attach, bind, refresh, restore, clock, owner }
+}
