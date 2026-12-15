@@ -166,3 +166,11 @@
     transition: none;
   }
 }
+
+.lab-columns > .editor,
+.controls-panel {
+  background: var(--panel);
+  color: var(--text);
+  border-color: var(--line);
+  box-shadow: 0 12px 30px var(--shadow);
+}

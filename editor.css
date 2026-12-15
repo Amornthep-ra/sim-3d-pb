@@ -81,3 +81,16 @@
   .sketch-editor #sketch-colors { visibility: hidden; }
   .sketch-editor.highlighted #code { color: CanvasText; caret-color: CanvasText; }
 }
+
+.sketch-editor {
+  background: var(--surface);
+  border-color: var(--line);
+  color: var(--text);
+}
+#sketch-lines {
+  background: var(--panel);
+  border-right-color: var(--line);
+  color: var(--muted);
+}
+.sketch-editor #sketch-colors { color: var(--text); }
+.sketch-editor.highlighted #code { caret-color: var(--text); }

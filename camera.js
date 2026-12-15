@@ -95,6 +95,9 @@ export function selectMode() {
 function updateView() {
   resetSurfaceScroll()
   world.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`
+  const gridStep = Math.max(10, 16 * scale)
+  surface.style.backgroundSize = `${gridStep}px ${gridStep}px`
+  surface.style.backgroundPosition = `${panX}px ${panY}px`
 }
 
 function centerView() {
