@@ -379,8 +379,14 @@ function refreshSketches(ports) {
       options.push(new Option(format(preset.name), key))
     }
   })
+  if (presetSelect.options.length && !availableSketches.has(previous)) {
+    const prompt = new Option(presetSelect.getAttribute('aria-label'), '')
+    prompt.disabled = true
+    prompt.selected = true
+    options.unshift(prompt)
+  }
   presetSelect.replaceChildren(...options)
-  if (previous) presetSelect.value = previous
+  if (availableSketches.has(previous)) presetSelect.value = previous
 }
 refreshSketches({soil01:[], ds18b20:[]})
 if (presetSelect) {
