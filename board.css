@@ -450,12 +450,59 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
   cursor: pointer;
 }
 .control-card-head strong {
   font-size: 12px;
   color: var(--text);
   line-height: 1.25;
+}
+.control-card-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.control-card-chevron {
+  display: none;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--sky);
+  transition: transform 0.16s ease;
+}
+.control-children {
+  display: grid;
+  gap: 6px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid #263c57;
+}
+.control-card.nested {
+  background: #0d1728;
+  border-color: #253953;
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+.control-card.nested .control-card-chevron {
+  display: inline-block;
+}
+.control-card.nested .control-card-head:hover strong {
+  color: var(--sky);
+}
+.control-card.nested.collapsed {
+  gap: 0;
+}
+.control-card.nested.collapsed > .sensor-controls {
+  display: none;
+}
+.control-card.nested.collapsed .control-card-chevron {
+  transform: rotate(-90deg);
 }
 .control-dot {
   width: 8px;
@@ -1023,6 +1070,9 @@
 #world .webgl-model { overflow:visible; }
 #world .basic-unit { width:144px; }
 #world .basic-unit .model-control { height:100px; }
+#world .home-unit { width:196px; }
+#world .home-unit .model-control { height:150px; }
+#world .home-unit .unit-caption { margin-top:6px; }
 #world .basic-unit .part-pin { width:11px; height:11px; }
 #world .basic-unit .unit-caption { margin-top:6px; }
 .world-wrap:not(.hand-mode) #world .unit:not(.board-unit) :is(.model-control,.unit-caption) { cursor:grab; }

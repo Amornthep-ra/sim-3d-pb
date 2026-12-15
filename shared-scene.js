@@ -233,7 +233,7 @@ export function createLabScene(world) {
     const freeRotation = group.quaternion.clone()
     // Keep the same scale for the PrinceBot module family, limited by the card bounds.
     const moduleScale = 2.85
-    const size = board ? new THREE.Vector3(250, 180, 24) : new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3())
+    const size = board ? new THREE.Vector3(250, 180, 24) : (model.size ?? new THREE.Box3().setFromObject(group).getSize(new THREE.Vector3()))
     let update, origin, width, height
     function layout() {
       const el = unit.element
@@ -248,7 +248,7 @@ export function createLabScene(world) {
       const lightHolder = unit.type === 'ldr01' ? models.get(unit.boundLightSource)?.model.group : null
       const climateHolder = (unit.type === 'dht11' || unit.type === 'sensor') ? models.get(unit.boundClimateChamber)?.model.group : null
       const irHolder = unit.type === 'ir_sensor' ? models.get(unit.boundIrTarget)?.model.group : null
-      group.scale.setScalar(pot ? 1.3 : unit.type === 'tank' ? 1 : scale)
+      group.scale.setScalar(pot ? 1.3 : (unit.type === 'tank' || unit.type === 'home') ? 1 : scale)
       if (tank) {
         // Anchor the stainless tip under water and leave the JST plug above the rim.
         group.quaternion.copy(tank.quaternion).multiply(waterRotation)
@@ -282,6 +282,10 @@ export function createLabScene(world) {
       update?.()
     }
     models.set(unit, { model, layout })
+    model.onReady?.(() => {
+      if (origin) layout()
+      invalidate()
+    })
     function local(point) {
       const p = project(point)
       return { x:p.x - origin.x + width / 2, y:p.y - origin.y + height / 2 }
