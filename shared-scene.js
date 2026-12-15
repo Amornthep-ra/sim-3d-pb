@@ -356,6 +356,7 @@ export function createLabScene(world) {
       exitDir,
       rowAxis,
       sideEntry: Boolean(meta.sideEntry),
+      isServoHeader: Boolean(meta.isServoHeader),
       pinPitch: (meta.pinPitch ?? 2.0) * scale,
       scale,
     }

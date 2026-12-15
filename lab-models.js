@@ -102,9 +102,22 @@ function buildBasicPart(type) {
     addCyl(rotor, 6, 6, 8, 0, 0, 0, stdMat('#f3cb4d'))
     addCyl(rotor, 2, 2, 1, 0, 0, 4, steel)
     for (const x of [16, 23, 30, 37, 44]) addCyl(rotor, 1.4, 1.4, 0.5, x, 0, 2, black)
-    lead('SIG', -14, -16, -30)
-    lead('VCC', 0, -16, -30)
-    lead('GND', 14, -16, -30)
+    // Realistic 3-wire Servo ribbon stub (Yellow SIG, Red 5V, Black GND) + black 3-pin housing
+    const wireColors = ['#eab308', '#dc2626', '#1e293b']
+    wireColors.forEach((col, i) => {
+      const wx = (i - 1) * 4.2
+      addBox(root, 2.8, 12, 2.8, wx, -21, 0, stdMat(col, 0.45, 0.04), 0.5)
+    })
+    addBox(root, 15.6, 8.2, 5.2, 0, -29.5, 0, black, 0.8)
+    for (const i of [-1, 0, 1]) {
+      addBox(root, 2.0, 3.2, 0.6, i * 4.2, -29.8, 2.7, steel, 0.1)
+    }
+    addPinAnchor(root, 'SERVO', 0, -33.6, 0, {
+      exitDir: [0, -1, 0],
+      rowAxis: [1, 0, 0],
+      sideEntry: true,
+      pinPitch: 4.2,
+    })
     root.userData.updateSim = ({ angle = 90 }) => { rotor.rotation.z = -THREE.MathUtils.degToRad(angle) }
   } else {
     throw new Error('Unknown lab component: ' + type)
@@ -234,11 +247,13 @@ export function buildLabModel(type) {
   const pins = new Map()
   const pinMetas = new Map()
   if (board) {
-    for (const { name, port, isJst, x, y, z } of nkpSockets()) {
+    for (const { name, port, isJst, isServo, x, y, z } of nkpSockets()) {
       const point = board.point(x, y, z)
       const meta = isJst
         ? { exitDir: [0, 0, 1], rowAxis: [0, 1, 0], sideEntry: false, pinPitch: 3.6 }
-        : { exitDir: [0, 0, 1], rowAxis: [1, 0, 0], sideEntry: false, pinPitch: 0 }
+        : isServo
+          ? { exitDir: [0, 0, 1], rowAxis: [1, 0, 0], sideEntry: false, pinPitch: 7.0, isServoHeader: true }
+          : { exitDir: [0, 0, 1], rowAxis: [1, 0, 0], sideEntry: false, pinPitch: 0 }
       pins.set(name, point)
       pinMetas.set(name, meta)
       if (port) {

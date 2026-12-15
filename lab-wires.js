@@ -4,6 +4,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 const colors = ['#38bdf8', '#34d399', '#f8a960', '#bc9cfc']
 const strands = ['#ef4444', '#f1f5f9', '#1e293b']
 const selectedStrands = ['#fca5a5', '#ffffff', '#cbd5e1']
+const servoStrands = ['#eab308', '#ef4444', '#1e293b']
+const selectedServoStrands = ['#fef08a', '#fca5a5', '#cbd5e1']
 
 function makeSocketBasis(rowAxis, exitDir) {
   const y = exitDir.clone().normalize()
@@ -137,6 +139,49 @@ export function createLabWires(scene) {
     }
   }
 
+  function addServoPlug(group, socket, selected) {
+    const { x, y, z } = makeSocketBasis(socket.rowAxis, socket.exitDir)
+    const pinPitch = Math.max(2.6, socket.pinPitch || 4.2)
+    // On NKP_ONE SERVO 1-4 headers, socket.pos sits on the Yellow (SIG) pin (x=228),
+    // Red (5V) is +1*pinPitch (x=235), and Black (GND) is +2*pinPitch (x=242).
+    const centerPos = socket.isServoHeader
+      ? socket.pos.clone().addScaledVector(x, pinPitch)
+      : socket.pos.clone()
+
+    const plugRow = socket.isServoHeader ? pinPitch * 2.95 : pinPitch * 3.1
+    const plugLen = socket.isServoHeader ? 9.5 : 5.2
+    const plugThick = socket.isServoHeader ? 5.8 : 4.6
+    const seatOffset = socket.isServoHeader ? plugLen * 0.25 : plugLen * 0.2
+
+    const capGroup = new THREE.Group()
+    capGroup.position.copy(centerPos).addScaledVector(y, seatOffset)
+    capGroup.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z))
+
+    const body = new THREE.Mesh(unitPlug, material(selected ? '#57dfbd' : '#1b222c'))
+    body.scale.set(plugRow, plugLen, plugThick)
+    body.userData.shared = true
+    capGroup.add(body)
+
+    const contactW = Math.max(1.4, pinPitch * 0.28)
+    const contactL = plugLen * 0.42
+    for (const i of [-1, 0, 1]) {
+      const win = new THREE.Mesh(unitContact, material('#cbd5e1'))
+      win.scale.set(contactW, contactL, 0.5)
+      win.position.set(i * pinPitch, plugLen * 0.06, plugThick * 0.5 + 0.12)
+      win.userData.shared = true
+      capGroup.add(win)
+    }
+
+    group.add(capGroup)
+    const exitCenter = centerPos.clone().addScaledVector(y, seatOffset + plugLen * 0.45)
+    return {
+      exitCenter,
+      rowAxis: x,
+      exitDir: y,
+      pinPitch,
+    }
+  }
+
   function addJumperBoot(group, socket, selected) {
     const { x, y, z } = makeSocketBasis(socket.rowAxis, socket.exitDir)
     const bootLen = 7.2
@@ -193,10 +238,11 @@ export function createLabWires(scene) {
       const selected = !pending && key === selectedWire
       const shorted = !pending && shortedWireIndices?.has(key)
       const jst = wire.kind === 'jst'
+      const servo = wire.kind === 'servo'
       const sigParts = [
-        wire.color, selected, shorted, jst,
-        ...sockA.pos.toArray(), ...sockA.exitDir.toArray(), ...sockA.rowAxis.toArray(), sockA.pinPitch,
-        ...sockB.pos.toArray(), ...sockB.exitDir.toArray(), ...sockB.rowAxis.toArray(), sockB.pinPitch,
+        wire.color, selected, shorted, jst, servo,
+        ...sockA.pos.toArray(), ...sockA.exitDir.toArray(), ...sockA.rowAxis.toArray(), sockA.pinPitch, sockA.isServoHeader,
+        ...sockB.pos.toArray(), ...sockB.exitDir.toArray(), ...sockB.rowAxis.toArray(), sockB.pinPitch, sockB.isServoHeader,
         ...waypointVecs.flatMap(p => p.toArray()),
       ].map(v => typeof v === 'number' ? Math.round(v * 100) / 100 : v)
       const signature = sigParts.join('|')
@@ -212,8 +258,38 @@ export function createLabWires(scene) {
         const { curve, mids } = cablePath(anchors)
         centerCurve = curve
         centerMids = mids
-        const geo = cableGeometry(curve, jst ? 2 : 1.5, true)
-        group.add(new THREE.Mesh(geo, material(jst ? '#57dfbd' : wire.color ?? colors[0])))
+        const geo = cableGeometry(curve, (jst || servo) ? 2 : 1.5, true)
+        const pendingCol = servo ? '#facc15' : jst ? '#57dfbd' : (wire.color ?? colors[0])
+        group.add(new THREE.Mesh(geo, material(pendingCol)))
+      } else if (servo) {
+        const plugA = addServoPlug(group, sockA, selected)
+        const plugB = addServoPlug(group, sockB, selected)
+        const startCenter = plugA.exitCenter
+        const endCenter = plugB.exitCenter
+        const centerAnchors = [startCenter, ...cleanWaypoints, endCenter]
+        const { curve, mids } = cablePath(centerAnchors)
+        centerCurve = curve
+        centerMids = mids
+
+        const chord = endCenter.clone().sub(startCenter)
+        const ribbonPerp = new THREE.Vector3(-chord.y, chord.x, 0)
+        if (ribbonPerp.lengthSq() < 1e-4) ribbonPerp.set(0, 1, 0)
+        else ribbonPerp.normalize()
+        const midSign = plugA.rowAxis.dot(ribbonPerp) >= 0 ? 1 : -1
+
+        // Keep exact Yellow (SIG) -> Red (5V) -> Black (GND) polarity on both ends!
+        const palette = selected ? selectedServoStrands : servoStrands
+        const wireRadius = selected ? 1.55 : 1.15
+        palette.forEach((color, idx) => {
+          const offsetIdx = idx - 1
+          const strandStart = startCenter.clone().addScaledVector(plugA.rowAxis, offsetIdx * plugA.pinPitch)
+          const strandEnd = endCenter.clone().addScaledVector(plugB.rowAxis, offsetIdx * plugB.pinPitch)
+          const strandWaypoints = cleanWaypoints.map(wp => wp.clone().addScaledVector(ribbonPerp, offsetIdx * midSign * 2.6))
+          const strandAnchors = [strandStart, ...strandWaypoints, strandEnd]
+          const strandPath = cablePath(strandAnchors).curve
+          const geo = cableGeometry(strandPath, wireRadius, false)
+          group.add(new THREE.Mesh(geo, material(shorted ? '#ff3b5c' : color)))
+        })
       } else if (jst) {
         const plugA = addJstPlug(group, sockA, selected)
         const plugB = addJstPlug(group, sockB, selected)

@@ -559,6 +559,19 @@
   background: #233c44;
   border-color: #7ee8ce;
 }
+.world.servo-mode .pin.servo-socket,
+.world.servo-mode .board-pin.servo-socket {
+  box-shadow: 0 0 0 2px #facc15, 0 0 10px #facc1599;
+  border-color: #ffffff;
+}
+.board-pin.servo-socket {
+  background: #3d3317;
+  border-color: #facc15;
+}
+.part-pin.servo-socket {
+  background: #1e293b;
+  border-color: #facc15;
+}
 .sensor-controls {
   display: grid;
   gap: 6px;
@@ -1057,6 +1070,7 @@
 #world .pin.connected,
 #world .part-pin.connected,
 #world .part-pin.jst-socket.connected,
+#world .part-pin.servo-socket.connected,
 #world .part-pin.pin-pos.connected,
 #world .part-pin.pin-neg.connected,
 #world .board-pin.connected {
@@ -1066,18 +1080,20 @@
   border-color: transparent;
   box-shadow: none;
 }
-#world .part-pin.jst-socket.connected {
+#world .part-pin.jst-socket.connected,
+#world .part-pin.servo-socket.connected {
   width: 24px;
   height: 22px;
   border-radius: 6px;
 }
-#world .board-pin.jst-socket.connected {
+#world .board-pin.jst-socket.connected,
+#world .board-pin.servo-socket.connected {
   width: 22px;
   height: 26px;
   border-radius: 6px;
 }
-#world .board-pin:not(.jst-socket).connected,
-#world .part-pin:not(.jst-socket).connected {
+#world .board-pin:not(.jst-socket):not(.servo-socket).connected,
+#world .part-pin:not(.jst-socket):not(.servo-socket).connected {
   width: 14px;
   height: 14px;
   border-radius: 50%;

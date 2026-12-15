@@ -166,7 +166,7 @@ const components = {
   resistor: { label: 'ตัวต้านทาน 220 Ω', pins: ['1', '2'] },
   switch: { label: 'สวิตช์', pins: ['1', '2'] },
   sensor: { label: 'DHT22', pins: ['VCC', 'DATA', 'NC', 'GND'] },
-  servo: { label: 'Servo Motor', pins: ['SIG', 'VCC', 'GND'] },
+  servo: { label: 'Servo Motor', shortLabel: 'Servo', pins: ['SERVO'], connector: 'servo', hint: 'สาย Servo 3-pin (SERVO 1–4)' },
   ic: { label: 'IC 74HC00', pins: ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'] },
   home: { label: 'Home', shortLabel: 'Home', pins: [], prop: true, hint: 'โมเดลบ้าน 3D' },
 }
@@ -221,8 +221,9 @@ void loop() {
 }`,
   },
   {
-    name: 'ตัวอย่างโค้ด: หมุน Servo 0°–180° (GPIO23)',
-    code: `#include <Servo.h>
+    name: 'ตัวอย่างโค้ด: หมุน Servo 0°–180° (SERVO1 / GPIO23)',
+    code: `// เสียบสาย Servo 3-pin (เหลือง–แดง–ดำ) จาก Servo Motor เข้าช่อง SERVO1 (GPIO23)
+#include <Servo.h>
 Servo myServo;
 
 void setup() {
@@ -236,6 +237,24 @@ void loop() {
   delay(500);
   myServo.write(180);
   delay(500);
+}`,
+  },
+  {
+    name: 'ตัวอย่างโค้ด: ควบคุม Relay RM01 (A2) ตัดต่ออุปกรณ์',
+    code: `// ต่อสาย JST 2.0: Relay RM01 ↔ พอร์ต A2 (GPIO32)
+// ต่อสายจัมเปอร์: 5V ↔ C, NO ↔ ขั้วบวก (+) ปั๊มน้ำ/LED, ขั้วลบ (-) ↔ GND
+void setup() {
+  Serial.begin(115200);
+  pinMode(A2, OUTPUT);
+}
+
+void loop() {
+  digitalWrite(A2, HIGH);
+  Serial.println("Relay ON (C <-> NO)");
+  delay(1500);
+  digitalWrite(A2, LOW);
+  Serial.println("Relay OFF (C <-> NC)");
+  delay(1500);
 }`,
   },
   {
@@ -407,6 +426,7 @@ let movingWire = null
 let pendingWaypoints = []
 let pendingCursor = null
 let jstMode = false
+let servoMode = false
 let usbConnected = true
 let selectedUnit = null
 let selectedWire = -1
@@ -616,7 +636,7 @@ function validateSavedState(state) {
   }
   const savedConnections = state.connections.map(connection => {
     const rawPair = Array.isArray(connection) ? connection : [connection?.a, connection?.b]
-    const kind = !Array.isArray(connection) && connection?.kind === 'jst' ? 'jst' : 'wire'
+    const kind = !Array.isArray(connection) && ['jst', 'servo'].includes(connection?.kind) ? connection.kind : 'wire'
     if (rawPair.length !== 2) {
       throw new Error('Saved circuit lab contains an invalid wire.')
     }
@@ -855,6 +875,7 @@ function setJstMode(active) {
   world.classList.toggle('jst-mode', active)
   $('jst-toggle').setAttribute('aria-pressed', String(active))
   if (active) {
+    setServoMode(false)
     $('wire-toggle').setAttribute('aria-pressed', 'false')
     $('circuit-tip').textContent = 'โหมดสาย JST 2.0 3-pin: คลิกพอร์ต A0–A8 ของบอร์ด และคลิกช่อง JST 2.0 ของเซนเซอร์เพื่อเสียบสาย 3 เส้น'
   }
@@ -869,6 +890,31 @@ $('jst-toggle').onclick = () => {
     setJstMode(true)
   }
 }
+
+function setServoMode(active) {
+  servoMode = active
+  world.classList.toggle('servo-mode', active)
+  $('servo-cable-toggle')?.setAttribute('aria-pressed', String(active))
+  if (active) {
+    if (jstMode) {
+      jstMode = false
+      world.classList.remove('jst-mode')
+      $('jst-toggle').setAttribute('aria-pressed', 'false')
+    }
+    $('wire-toggle').setAttribute('aria-pressed', 'false')
+    $('circuit-tip').textContent = 'โหมดสาย Servo 3-pin (เหลือง–แดง–ดำ): คลิกช่อง SERVO 1–4 บนบอร์ด และคลิกหัวต่อ SERVO ของ Servo Motor'
+  }
+}
+
+$('servo-cable-toggle')?.addEventListener('click', () => {
+  selectMode()
+  if (servoMode) {
+    cancelPin()
+  } else {
+    cancelPin()
+    setServoMode(true)
+  }
+})
 
 function disposeUnit(unit) {
   unit.model.dispose()
@@ -1095,9 +1141,12 @@ if (partCardsEl) {
 
 function attachBoardPins(unit, board) {
   const overlay = unit.visual.querySelector('.model-object')
-  for (const { name, port, isJst = false, x, y, z = 8 } of nkpSockets()) {
+  for (const { name, port, isJst = false, isServo = false, x, y, z = 8 } of nkpSockets()) {
     const pin = document.createElement('button')
-    pin.className = isJst ? 'pin board-pin jst-socket' : 'pin board-pin'
+    const classes = ['pin', 'board-pin']
+    if (isJst) classes.push('jst-socket')
+    if (isServo) classes.push('servo-socket')
+    pin.className = classes.join(' ')
     const displayLabel = port ? `${port} (${name})` : name
     pin.dataset.name = displayLabel
     pin.type = 'button'
@@ -1105,7 +1154,7 @@ function attachBoardPins(unit, board) {
     pin.setAttribute('aria-label', board.title + ' ' + displayLabel)
     pin.title = displayLabel + ' · ' + board.pins[name]
     pin.style.transform = 'translate(-50%,-50%)'
-    const socket = { unit, name, port, isJst, element: pin, x, y, z }
+    const socket = { unit, name, port, isJst, isServo, element: pin, x, y, z }
     unit.pins[name] ??= socket
     if (port) unit.pins[port] = socket
     unit.sockets.push(socket)
@@ -1749,7 +1798,7 @@ function syncControlsPanel() {
 
 function attachSensorControls(unit) {
   const type = unit.type
-  const hasControls = ['tank', 'pot', 'light_source', 'climate_chamber', 'ir_object', 'ldr01', 'soil01', 'dht11', 'sensor', 'ds18b20', 'ir_sensor', 'water_pump', 'switch'].includes(type)
+  const hasControls = ['tank', 'pot', 'light_source', 'climate_chamber', 'ir_object', 'ldr01', 'soil01', 'dht11', 'sensor', 'ds18b20', 'ir_sensor', 'water_pump', 'relay01', 'switch'].includes(type)
   if (!hasControls) return
 
   const card = document.createElement('div')
@@ -1776,7 +1825,7 @@ function attachSensorControls(unit) {
   card.append(head)
   const box = document.createElement('div')
   box.className = 'sensor-controls'
-  const foldable = type !== 'water_pump' && type !== 'switch'
+  const foldable = type !== 'water_pump' && type !== 'relay01' && type !== 'switch'
   if (foldable) {
     box.id = 'sensor-settings-' + unit.id
     box.hidden = true
@@ -1854,6 +1903,25 @@ function attachSensorControls(unit) {
     status.textContent = 'หยุดทำงาน (OFF)'
     unit.statusEl = status
     box.append(dockSel, targetSel, undockBtn, status)
+  } else if (type === 'relay01') {
+    const toggle = document.createElement('button')
+    toggle.className = 'switch-control'
+    toggle.type = 'button'
+    toggle.textContent = unit.sim.manualOn ? 'ทดสอบรีเลย์: ON' : 'ทดสอบรีเลย์: OFF'
+    toggle.setAttribute('aria-pressed', String(Boolean(unit.sim.manualOn)))
+    toggle.onclick = () => {
+      unit.sim.manualOn = !unit.sim.manualOn
+      toggle.textContent = unit.sim.manualOn ? 'ทดสอบรีเลย์: ON' : 'ทดสอบรีเลย์: OFF'
+      toggle.setAttribute('aria-pressed', String(Boolean(unit.sim.manualOn)))
+      renderSignals()
+      scheduleSave()
+    }
+    unit.relayToggleBtn = toggle
+    const status = document.createElement('div')
+    status.className = 'pump-status'
+    status.textContent = 'ปิด (OFF · C↔NC)'
+    unit.statusEl = status
+    box.append(toggle, status)
   } else if (type === 'switch') {
     const toggle = document.createElement('button')
     toggle.className = 'switch-control'
@@ -2023,9 +2091,9 @@ function placeUnitInView(unit, zoomOutAttempts = 0) {
   // The drawers overlay the world. Keep new models in the unobscured area.
   const view = world.closest('.world-wrap').getBoundingClientRect()
   const surface = world.getBoundingClientRect()
-  const left = view.left + (controlsFolded ? 0 : $('controls-panel').offsetWidth)
-  const right = view.right - (editorExpanded ? $('code-panel').offsetWidth : 0)
-  if (right - left >= 320) {
+  const left = view.left + (controlsFolded ? 0 : ($('controls-panel')?.offsetWidth ?? 0))
+  const right = view.right - (editorExpanded ? ($('code-panel')?.offsetWidth ?? 0) : 0)
+  if (right - left >= 120) {
     bounds.left = Math.max(bounds.left, (left - surface.left) / zoom)
     bounds.right = Math.min(bounds.right, (right - surface.left) / zoom)
   }
@@ -2130,24 +2198,30 @@ function placeUnitInView(unit, zoomOutAttempts = 0) {
 
 function attachPartPins(unit, type, captionText) {
   const overlay = unit.visual.querySelector('.model-object')
-  const isJstPart = components[type].connector === 'jst'
   unit.sockets = []
   for (const name of components[type].pins) {
+    const isJstPin = name === 'JST 2.0'
+    const isServoPin = name === 'SERVO'
     const pin = document.createElement('button')
     const classes = ['pin', 'part-pin']
-    if (isJstPart) classes.push('jst-socket')
+    if (isJstPin) classes.push('jst-socket')
+    if (isServoPin) classes.push('servo-socket')
     if (name === '+') classes.push('pin-pos')
     if (name === '-') classes.push('pin-neg')
     pin.className = classes.join(' ')
     pin.type = 'button'
-    pin.dataset.name = isJstPart ? 'JST 2.0 (VCC·S·GND)' : name
+    pin.dataset.name = isJstPin ? 'JST 2.0 (VCC·S·GND)'
+      : isServoPin ? 'SERVO (SIG·5V·GND)'
+      : name
     pin.textContent = name
-    pin.title = isJstPart
+    pin.title = isJstPin
       ? `${captionText} · คลิกเพื่อเสียบสาย JST 2.0 3-pin เข้าพอร์ต A0–A8`
-      : `${captionText} · ขั้ว ${name}`
+      : isServoPin
+        ? `${captionText} · คลิกเพื่อเสียบสาย Servo 3-pin (เหลือง–แดง–ดำ) เข้าช่อง SERVO 1–4`
+        : `${captionText} · ขั้ว ${name}`
     pin.setAttribute('aria-label', `${captionText} ${name}`)
     pin.style.transform = 'translate(-50%,-50%)'
-    const socket = { unit, name, isJst: isJstPart, element: pin }
+    const socket = { unit, name, isJst: isJstPin, isServo: isServoPin, element: pin }
     unit.pins[name] = socket
     unit.sockets.push(socket)
     pin.onclick = () => connect(socket)
@@ -2729,7 +2803,7 @@ if (wireSwatchesEl) {
     swatch.setAttribute('aria-pressed', String(hex === activeWireColor))
     swatch.onclick = () => {
       activeWireColor = hex
-      if (pendingPin && !jstMode) {
+      if (pendingPin && !jstMode && !servoMode) {
         pendingWireColor = hex
         drawWires()
       }
@@ -2761,6 +2835,7 @@ for (const end of ['a', 'b']) {
     clearSelection()
     const anchor = wire[end === 'a' ? 'b' : 'a']
     if (wire.kind === 'jst') setJstMode(true)
+    if (wire.kind === 'servo') setServoMode(true)
     connect(anchor)
     movingWire = {wire, end}
     pendingWaypoints = [...(wire.points ?? [])]
@@ -2948,6 +3023,7 @@ function cancelPin() {
   pendingWaypoints = []
   pendingCursor = null
   setJstMode(false)
+  setServoMode(false)
   $('wire-toggle').setAttribute('aria-pressed', 'false')
   $('circuit-tip').textContent = handActive()
     ? 'โหมดมือ: ลากบนตัวโมเดลเพื่อหมุน 3D 360° · Shift+ลากหรือลากชื่อเพื่อย้าย · ลากพื้นเพื่อเลื่อน · ล้อเมาส์เพื่อซูม'
@@ -2994,24 +3070,35 @@ function snapOrthogonalPoint(point, reference) {
 
 function connect(pin) {
   const clickedSensorJst = pin.isJst && pin.unit.type !== 'board'
+  const clickedServoPart = pin.isServo && pin.unit.type !== 'board'
   const wantJst = jstMode || clickedSensorJst || (pendingPin?.isJst && pendingPin.unit.type !== 'board')
+  const wantServo = !wantJst && (servoMode || clickedServoPart || (pendingPin?.isServo && pendingPin.unit.type !== 'board'))
 
   if (!pendingPin) {
     if (selectedWire !== -1) clearSelection()
     if (jstMode && !pin.isJst) {
-      $('circuit-tip').textContent = 'สาย JST 2.0 ใช้ต่อเฉพาะพอร์ต A0–A8 บนบอร์ดกับช่อง JST 2.0 ของเซนเซอร์'
+      $('circuit-tip').textContent = 'สาย JST 2.0 ใช้ต่อเฉพาะพอร์ต A0–A8 บนบอร์ดกับช่อง JST 2.0 ของเซนเซอร์/รีเลย์'
+      return
+    }
+    if (servoMode && !pin.isServo) {
+      $('circuit-tip').textContent = 'สาย Servo 3-pin ใช้ต่อเฉพาะช่อง SERVO 1–4 บนบอร์ดกับหัวต่อ SERVO ของ Servo Motor'
       return
     }
     pendingPin = pin
-    pendingWireColor = jstMode ? '#57dfbd' : smartWireColor(pin)
+    pendingWireColor = wantServo ? '#eab308' : jstMode ? '#57dfbd' : smartWireColor(pin)
     pendingWaypoints = []
     pendingCursor = null
     pin.element.classList.add('active')
     if (wantJst) {
       setJstMode(true)
       $('circuit-tip').textContent = pin.unit.type === 'board'
-        ? `เลือกช่อง JST 2.0 ของเซนเซอร์เพื่อเสียบเข้ากับ ${pin.port} (${pin.name}) · คลิกพื้นที่ว่างเพื่อวางจุดหักมุม`
+        ? `เลือกช่อง JST 2.0 ของเซนเซอร์/รีเลย์เพื่อเสียบเข้ากับ ${pin.port} (${pin.name}) · คลิกพื้นที่ว่างเพื่อวางจุดหักมุม`
         : `เลือกพอร์ต JST 2.0 (A0–A8) บนบอร์ด NKP_ONE เพื่อเสียบสายจาก ${components[pin.unit.type].shortLabel} · คลิกพื้นที่ว่างเพื่อวางจุดหักมุม`
+    } else if (wantServo) {
+      setServoMode(true)
+      $('circuit-tip').textContent = pin.unit.type === 'board'
+        ? `เลือกหัวต่อ SERVO ของ Servo Motor เพื่อเสียบเข้ากับ ${pin.port} (${pin.name}) · คลิกพื้นที่ว่างเพื่อวางจุดหักมุม`
+        : `เลือกช่อง SERVO 1–4 (เหลือง–แดง–ดำ) บนบอร์ด NKP_ONE เพื่อเสียบสายจาก Servo Motor · คลิกพื้นที่ว่างเพื่อวางจุดหักมุม`
     } else {
       $('wire-toggle').setAttribute('aria-pressed', 'true')
       $('circuit-tip').textContent = `เลือกพินปลายทางสำหรับ ${pin.name} · คลิกพื้นที่ว่างเพื่อวางจุดหักมุม (Esc ยกเลิก)`
@@ -3033,7 +3120,13 @@ function connect(pin) {
         $('circuit-tip').textContent = 'เลือกพอร์ต JST ที่ว่างและตรงกับชนิดปลายสายเดิม หรือกด Esc เพื่อยกเลิก'
         return
       }
-    } else if ((pin.isJst && pin.unit.type !== 'board') || connections.some(c =>
+    } else if (wire.kind === 'servo') {
+      if (!pin.isServo || (pin.unit.type === 'board') === (pendingPin.unit.type === 'board') ||
+          connections.some(c => c !== wire && c.kind === 'servo' && (c.a === pin || c.b === pin))) {
+        $('circuit-tip').textContent = 'เลือกช่อง SERVO 1–4 ที่ว่างและตรงกับชนิดปลายสายเดิม หรือกด Esc เพื่อยกเลิก'
+        return
+      }
+    } else if ((pin.isJst && pin.unit.type !== 'board') || (pin.isServo && pin.unit.type !== 'board') || connections.some(c =>
         c !== wire && [c.a,c.b].includes(pin) && [c.a,c.b].includes(pendingPin))) {
       $('circuit-tip').textContent = 'เลือกพินจัมเปอร์ที่ไม่ซ้ำกับสายเดิม หรือกด Esc เพื่อยกเลิก'
       return
@@ -3045,15 +3138,30 @@ function connect(pin) {
       ((pendingPin.unit.type === 'board' && pin.unit.type !== 'board') ||
        (pendingPin.unit.type !== 'board' && pin.unit.type === 'board'))
     if (!validJstPair) {
-      $('circuit-tip').textContent = 'สาย JST 2.0 ต้องเสียบคู่ระหว่างพอร์ต A0–A8 บนบอร์ด กับช่อง JST 2.0 บนเซนเซอร์'
+      $('circuit-tip').textContent = 'สาย JST 2.0 ต้องเสียบคู่ระหว่างพอร์ต A0–A8 บนบอร์ด กับช่อง JST 2.0 บนเซนเซอร์/รีเลย์'
       return
     }
     // Replace any existing JST cable already plugged into either socket (just like a physical JST plug!)
     connections = connections.filter(c => !(c.kind === 'jst' && (c.a === pendingPin || c.b === pendingPin || c.a === pin || c.b === pin)))
     connections.push({ a: pendingPin, b: pin, kind: 'jst', points: [...pendingWaypoints] })
+  } else if (wantServo) {
+    const validServoPair = pendingPin.isServo && pin.isServo &&
+      ((pendingPin.unit.type === 'board' && pin.unit.type !== 'board') ||
+       (pendingPin.unit.type !== 'board' && pin.unit.type === 'board'))
+    if (!validServoPair) {
+      $('circuit-tip').textContent = 'สาย Servo 3-pin ต้องเสียบคู่ระหว่างช่อง SERVO 1–4 บนบอร์ด กับหัวต่อ SERVO ของ Servo Motor'
+      return
+    }
+    // Replace any existing Servo cable already plugged into either socket
+    connections = connections.filter(c => !(c.kind === 'servo' && (c.a === pendingPin || c.b === pendingPin || c.a === pin || c.b === pin)))
+    connections.push({ a: pendingPin, b: pin, kind: 'servo', points: [...pendingWaypoints] })
   } else {
     if (pin.isJst && pin.unit.type !== 'board') {
-      $('circuit-tip').textContent = 'เซนเซอร์นี้ใช้หัวต่อ JST 2.0 3-pin กรุณาต่อเข้าพอร์ต A0–A8 ด้วยสาย JST 2.0'
+      $('circuit-tip').textContent = 'ช่องนี้ใช้หัวต่อ JST 2.0 3-pin กรุณาต่อเข้าพอร์ต A0–A8 ด้วยสาย JST 2.0'
+      return
+    }
+    if (pin.isServo && pin.unit.type !== 'board') {
+      $('circuit-tip').textContent = 'Servo Motor ใช้สาย Servo 3-pin กรุณาเสียบเข้าช่อง SERVO 1–4 บนบอร์ด'
       return
     }
     const exists = connections.some(c =>
@@ -3192,7 +3300,8 @@ function drawWires() {
   if (!labScene || $('lab').hidden) return
   const preview = pendingPin && pendingCursor ? {
     a:pendingPin, b:pendingCursor, waypoints:pendingWaypoints,
-    kind:jstMode ? 'jst' : 'wire', color:movingWire?.wire.color ?? pendingWireColor,
+    kind: servoMode ? 'servo' : jstMode ? 'jst' : 'wire',
+    color:movingWire?.wire.color ?? pendingWireColor,
   } : null
   labScene.sync(connections, selectedWire, preview, shortedWireIndices)
   // Project signal indicators and editing controls onto the same 3D cable path.
@@ -3244,7 +3353,7 @@ function drawWires() {
     if (!shortedWireIndices.has(index) && (level(conn.a) > 0 || level(conn.b) > 0)) {
       svg.append(svgEl('path', {
         d:dMain, class:'wire-flow', fill:'none', stroke:'#fff7b2',
-        'stroke-width':conn.kind === 'jst' ? 3 : 2.4, 'stroke-linecap':'round',
+        'stroke-width': (conn.kind === 'jst' || conn.kind === 'servo') ? 3 : 2.4, 'stroke-linecap':'round',
         'stroke-dasharray':'5 10', 'pointer-events':'none',
       }))
     }
@@ -3333,11 +3442,38 @@ function isJstUnitPowered(unit) {
   return connections.some(c => c.kind === 'jst' && (c.a.unit === unit || c.b.unit === unit))
 }
 
+function getRelayBoardPin(unit) {
+  const board = units[0]
+  if (!board || !unit) return null
+  for (const c of connections) {
+    if (c.kind !== 'jst') continue
+    if (c.a.unit === unit && c.b.unit === board) return c.b
+    if (c.b.unit === unit && c.a.unit === board) return c.a
+  }
+  return null
+}
+
+function isRelayEnergized(unit) {
+  if (!usbConnected || !unit || unit.type !== 'relay01') return false
+  const boardPin = getRelayBoardPin(unit)
+  if (!boardPin) return false
+  if (running && modes[boardPin.name] === 'OUTPUT') {
+    return outputs[boardPin.name] === 1
+  }
+  return Boolean(unit.sim.manualOn)
+}
+
 function signalNetwork() {
   const board = units[0]
   const direct = connections.filter(c => c.kind === 'wire').map(c => [c.a, c.b])
   for (const pin of board.sockets) {
     if (pin !== board.pins[pin.name]) direct.push([pin, board.pins[pin.name]])
+  }
+  for (const unit of units) {
+    if (unit.type === 'relay01') {
+      const contact = isRelayEnergized(unit) ? unit.pins.NO : unit.pins.NC
+      if (unit.pins.C && contact) direct.push([unit.pins.C, contact])
+    }
   }
   const edges = [...direct]
   for (const unit of units) {
@@ -3489,6 +3625,9 @@ function diagnoseCircuit(level) {
     for (const unit of units) {
       if (unit.type === 'switch' && unit.closed) {
         directEdges.push({ a: unit.pins['1'], b: unit.pins['2'], idx: -1 })
+      } else if (unit.type === 'relay01') {
+        const contact = isRelayEnergized(unit) ? unit.pins.NO : unit.pins.NC
+        if (unit.pins.C && contact) directEdges.push({ a: unit.pins.C, b: contact, idx: -1 })
       }
     }
 
@@ -3565,18 +3704,29 @@ function diagnoseCircuit(level) {
           unit,
         })
       }
-    } else if (['ldr01', 'soil01', 'dht11', 'ds18b20'].includes(unit.type)) {
+    } else if (['ldr01', 'soil01', 'dht11', 'ds18b20', 'relay01'].includes(unit.type)) {
       const hasJst = connections.some(c => c.kind === 'jst' && (c.a.unit === unit || c.b.unit === unit))
       if (!hasJst) {
         unit.element.classList.add('diag-warn-unit')
         issues.push({
           severity: 'warn',
           title: `🔌 ${components[unit.type].shortLabel} ยังไม่ได้เสียบสาย JST 2.0`,
-          detail: 'คลิกช่อง JST 2.0 บนตัวเซนเซอร์ แล้วคลิกพอร์ต A0–A8 บนบอร์ด NKP_ONE',
+          detail: 'คลิกช่อง JST 2.0 บนตัวอุปกรณ์ แล้วคลิกพอร์ต A0–A8 บนบอร์ด NKP_ONE',
           unit,
         })
       }
-    } else if (['ir_sensor', 'servo', 'sensor', 'ic'].includes(unit.type)) {
+    } else if (unit.type === 'servo') {
+      const hasServoCable = connections.some(c => c.kind === 'servo' && (c.a.unit === unit || c.b.unit === unit))
+      if (!hasServoCable) {
+        unit.element.classList.add('diag-warn-unit')
+        issues.push({
+          severity: 'warn',
+          title: '🔌 Servo Motor ยังไม่ได้เสียบสาย Servo 3-pin',
+          detail: 'คลิกหัวต่อ SERVO บน Servo Motor แล้วคลิกช่อง SERVO 1–4 บนบอร์ด NKP_ONE',
+          unit,
+        })
+      }
+    } else if (['ir_sensor', 'sensor', 'ic'].includes(unit.type)) {
       const anyConnected = Object.values(unit.pins).some(hasWireOnPin)
       const vccOk = level(unit.pins.VCC) === 1
       const gndOk = level(unit.pins.GND) === 0
@@ -3706,6 +3856,21 @@ function renderSignals() {
         nextPumpVisuals.push({ pump: unit, pot: targetPot, active, fromTank })
       }
       if (active && targetPot) nextPumpStreams.push({ pump: unit, pot: targetPot })
+    } else if (unit.type === 'relay01') {
+      const powered = isJstUnitPowered(unit)
+      const active = isRelayEnergized(unit)
+      unit.element.classList.toggle('powered', powered)
+      unit.element.classList.toggle('pump-active', active)
+      unit.controlCard?.classList.toggle('powered', powered)
+      unit.controlCard?.classList.toggle('pump-active', active)
+      if (unit.statusEl) {
+        unit.statusEl.textContent = !powered
+          ? 'ยังไม่เสียบสาย JST 2.0 (OFF · C↔NC)'
+          : active
+            ? '⚡ ทำงาน (ON · C↔NO)'
+            : 'พร้อมใช้งาน (OFF · C↔NC)'
+      }
+      unit.model.setSimState?.({ active, powered })
     } else if (unit.type === 'light_source') {
       unit.model.setSimState?.({ light: unit.sim.light ?? 55 })
     } else if (unit.type === 'climate_chamber') {
@@ -4355,12 +4520,15 @@ function start() {
           warnServoOnce(stmt.name, `เรียก ${stmt.name}.attach(pin) ก่อน write()`)
         } else {
           const boardPin = units[0]?.pins[pinName]
-          const servo = units.find(unit => unit.type === 'servo' &&
-            directlyConnected(boardPin, unit.pins.SIG))
+          const servo = units.find(unit => unit.type === 'servo' && (
+            connections.some(c => c.kind === 'servo' &&
+              ((c.a === boardPin && c.b.unit === unit) || (c.b === boardPin && c.a.unit === unit))) ||
+            directlyConnected(boardPin, unit.pins.SIG)
+          ))
           if (servo) {
             setServoAngle(servo, Math.round(Math.max(0, Math.min(180, Number(evalExpr(stmt.expr)) || 0))))
           } else {
-            warnServoOnce(stmt.name, `เชื่อม ${pinName} เข้ากับขา SIG ของ Servo Motor ก่อน`)
+            warnServoOnce(stmt.name, `เสียบสาย Servo จาก ${pinName} (SERVO 1–4) เข้ากับ Servo Motor ก่อน`)
           }
         }
       } else if (stmt.kind === 'print') {

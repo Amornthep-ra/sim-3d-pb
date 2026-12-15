@@ -14,6 +14,10 @@ const servoGpios = [23, 19, 18, 5]
 
 export const portAliases = {
   ...Object.fromEntries(sensorPorts.map(({ port, gpio }) => [port, 'GPIO' + gpio])),
+  SERVO1: 'GPIO23',
+  SERVO2: 'GPIO19',
+  SERVO3: 'GPIO18',
+  SERVO4: 'GPIO5',
   M1: 'M1',
   M2: 'M2',
 }
@@ -53,7 +57,14 @@ export function nkpSockets() {
       y,
       z: 7.4,
     })),
-    ...servoGpios.map((gpio, i) => ({ name: 'GPIO' + gpio, x: 228, y: 29 + 7 * i, z: 9.6 })),
+    ...servoGpios.map((gpio, i) => ({
+      name: 'GPIO' + gpio,
+      port: 'SERVO' + (i + 1),
+      isServo: true,
+      x: 228,
+      y: 29 + 7 * i,
+      z: 9.6,
+    })),
     { name: 'M1', x: 143, y: 158, z: 12.6 },
     { name: 'M2', x: 156, y: 158, z: 12.6 },
     { name: 'GND', x: 169, y: 158, z: 12.6 },
