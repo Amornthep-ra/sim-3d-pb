@@ -170,6 +170,78 @@
               <button id="drawer-tab-environment" class="drawer-tab" type="button" role="tab" aria-selected="false" aria-controls="drawer-pane-environment">สภาพแวดล้อม</button>
             </div>
             <div id="drawer-pane-environment" class="drawer-pane" role="tabpanel" aria-labelledby="drawer-tab-environment" hidden>
+              <div class="soil-art light-source-art">
+                <svg viewBox="0 0 200 145" aria-hidden="true">
+                  <defs>
+                    <radialGradient id="ldrGlow"><stop stop-color="#fff1a8"/><stop offset=".45" stop-color="#ffd166" stop-opacity=".55"/><stop offset="1" stop-color="#ffd166" stop-opacity="0"/></radialGradient>
+                  </defs>
+                  <ellipse cx="100" cy="132" rx="70" ry="9" fill="#07121d" opacity=".55"/>
+                  <circle cx="100" cy="45" r="60" fill="url(#ldrGlow)" opacity=".78"/>
+                  <circle cx="100" cy="42" r="18" fill="#ffd166" stroke="#fff3bd" stroke-width="3"/>
+                  <g stroke="#ffd166" stroke-width="3" stroke-linecap="round">
+                    <path d="M100 12V2M100 82V72M70 42H58M142 42H130M79 21L72 14M121 21L128 14M79 63L72 70M121 63L128 70"/>
+                  </g>
+                  <path d="M88 73L76 126H124L112 73Z" fill="#b9d7d5" stroke="#dcebea" stroke-width="2"/>
+                  <rect x="87" y="89" width="26" height="31" rx="6" fill="#3d666a"/>
+                  <circle cx="100" cy="104" r="7" fill="#9ec0bc"/>
+                  <rect x="93" y="100" width="14" height="8" rx="2" fill="#dce8df"/>
+                  <path d="M100 120V132" stroke="#78999a" stroke-width="5"/>
+                </svg>
+                <strong>แหล่งกำเนิดแสง</strong><small>ทดลองวัดความเข้มแสงด้วย LDR01</small>
+              </div>
+              <button class="soil-action" id="kit-ldr01" type="button">＋ แหล่งกำเนิดแสงพร้อม LDR01 ที่ A0</button>
+              <button class="soil-action" id="add-light-source" type="button">＋ เฉพาะแหล่งกำเนิดแสง</button>
+              <p id="ldr-help" role="status">มี LDR01 อยู่แล้ว? เพิ่มเฉพาะแหล่งกำเนิดแสง แล้วเลือกในแท็บปรับค่า สามารถปรับความสว่าง 0–100% เพื่อดูค่าแสงขณะ Run</p>
+
+              <div class="soil-art climate-art">
+                <svg viewBox="0 0 200 145" aria-hidden="true">
+                  <defs><linearGradient id="climateGlass" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#c9f1f0" stop-opacity=".9"/><stop offset="1" stop-color="#6fb3bf" stop-opacity=".28"/></linearGradient></defs>
+                  <ellipse cx="100" cy="132" rx="68" ry="8" fill="#07121d" opacity=".55"/>
+                  <rect x="38" y="18" width="124" height="112" rx="12" fill="#1b4d5a" stroke="#87bcc1" stroke-width="3"/>
+                  <rect x="48" y="28" width="104" height="92" rx="8" fill="url(#climateGlass)" stroke="#d5eeee" stroke-width="2"/>
+                  <rect x="58" y="39" width="34" height="68" rx="17" fill="#f4fbf7" stroke="#88aab0" stroke-width="2"/>
+                  <rect x="69" y="55" width="12" height="45" rx="6" fill="#9e4f43"/>
+                  <circle cx="75" cy="98" r="9" fill="#df6d62"/>
+                  <path d="M75 55V91" stroke="#f1b0a4" stroke-width="3"/>
+                  <path d="M123 47C123 47 111 63 111 72C111 80 116 85 123 85C130 85 135 80 135 72C135 63 123 47 123 47Z" fill="#57b7df" stroke="#b7e6f5" stroke-width="2"/>
+                  <circle cx="123" cy="69" r="4" fill="#d8f4ff"/>
+                  <rect x="115" y="96" width="16" height="15" rx="3" fill="#edf4ed" stroke="#72979a" stroke-width="2"/>
+                  <text x="123" y="107" text-anchor="middle" fill="#31565a" font-size="7" font-family="sans-serif">DHT</text>
+                  <circle cx="149" cy="39" r="5" fill="#57dfbd"/>
+                </svg>
+                <strong>ห้องจำลองสภาพอากาศ</strong><small>ทดลองวัดอุณหภูมิและความชื้นด้วย DHT11 / DHT22</small>
+              </div>
+              <button class="soil-action" id="kit-dht11" type="button">＋ ห้องจำลองพร้อม DHT11 ที่ A0</button>
+              <button class="soil-action" id="add-climate-chamber" type="button">＋ เฉพาะห้องจำลองสภาพอากาศ</button>
+              <p id="dht-help" role="status">มี DHT11/DHT22 อยู่แล้ว? เพิ่มเฉพาะห้องจำลอง แล้วเลือกในแท็บปรับค่า เพื่อปรับอุณหภูมิ (°C) และความชื้น (%RH) ขณะ Run</p>
+
+              <div class="soil-art ir-art">
+                <svg viewBox="0 0 200 145" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="irPcb" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1a5b5d"/><stop offset="1" stop-color="#123a45"/></linearGradient>
+                  </defs>
+                  <ellipse cx="100" cy="132" rx="68" ry="8" fill="#07121d" opacity=".55"/>
+                  <rect x="18" y="55" width="78" height="52" rx="7" fill="url(#irPcb)" stroke="#73aeb1" stroke-width="2"/>
+                  <circle cx="34" cy="70" r="12" fill="#75b0c8" stroke="#bfe2ea" stroke-width="2"/>
+                  <circle cx="34" cy="70" r="4" fill="#d8f1f4"/>
+                  <ellipse cx="78" cy="70" rx="7" ry="10" fill="#d7f5df" stroke="#f3fff6" stroke-width="2"/>
+                  <circle cx="78" cy="70" r="3" fill="#fafffb"/>
+                  <circle cx="78" cy="94" r="7" fill="#17232a" stroke="#71828a" stroke-width="2"/>
+                  <circle cx="78" cy="94" r="3" fill="#33434a"/>
+                  <circle cx="60" cy="94" r="5" fill="#5f826f" stroke="#99cfb4" stroke-width="2"/>
+                  <path d="M96 76H135" stroke="#ff7a86" stroke-width="2" stroke-dasharray="5 5" opacity=".8"/>
+                  <path d="M96 84H135" stroke="#ff7a86" stroke-width="2" stroke-dasharray="5 5" opacity=".42"/>
+                  <path d="M112 69L118 76L112 83" fill="none" stroke="#ff9aa3" stroke-width="2"/>
+                  <path d="M135 58L155 58L155 116L135 116Z" fill="#a96f38" stroke="#dfad67" stroke-width="2"/>
+                  <path d="M155 58L168 66V124L155 116Z" fill="#76502f" stroke="#dfad67" stroke-width="2"/>
+                  <path d="M135 58L148 66L168 66L155 58Z" fill="#e4ad58" stroke="#efc77f" stroke-width="2"/>
+                  <rect x="143" y="82" width="9" height="12" rx="1" fill="#e8c66d"/>
+                </svg>
+                <strong>วัตถุจำลองการตรวจจับ</strong><small>ทดลองตรวจจับสิ่งกีดขวางด้วย IR Sensor</small>
+              </div>
+              <button class="soil-action" id="kit-ir-object" type="button">＋ วัตถุจำลองพร้อม IR Sensor</button>
+              <button class="soil-action" id="add-ir-object" type="button">＋ เฉพาะวัตถุจำลอง</button>
+              <p id="ir-help" role="status">มี IR Sensor อยู่แล้ว? เพิ่มเฉพาะวัตถุจำลอง แล้วเลือกในแท็บปรับค่า เพื่อเลื่อนระยะเข้า-ออกหรือวาง/นำวัตถุออกขณะ Run</p>
               <div class="soil-art">
                 <svg viewBox="0 0 200 145" aria-hidden="true">
                   <defs><linearGradient id="clay"><stop stop-color="#a95138"/><stop offset=".37" stop-color="#ed9860"/><stop offset="1" stop-color="#963c29"/></linearGradient></defs>

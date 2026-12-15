@@ -245,6 +245,9 @@ export function createLabScene(world) {
       const holder = unit.type === 'soil01' && models.get(unit.boundPot)?.model.group
       const scale = el.classList.contains('webgl-part-unit') ? Math.min(moduleScale, fit) : fit
       const tank = models.get(unit.boundTank)?.model.group
+      const lightHolder = unit.type === 'ldr01' ? models.get(unit.boundLightSource)?.model.group : null
+      const climateHolder = (unit.type === 'dht11' || unit.type === 'sensor') ? models.get(unit.boundClimateChamber)?.model.group : null
+      const irHolder = unit.type === 'ir_sensor' ? models.get(unit.boundIrTarget)?.model.group : null
       group.scale.setScalar(pot ? 1.3 : unit.type === 'tank' ? 1 : scale)
       if (tank) {
         // Anchor the stainless tip under water and leave the JST plug above the rim.
@@ -256,6 +259,15 @@ export function createLabScene(world) {
         group.position.copy(insertAt).applyMatrix4(holder.matrixWorld)
         // Six units along the tines sit at the surface. The head stays exposed.
         group.translateX(-6 * scale)
+      } else if (lightHolder) {
+        group.quaternion.copy(lightHolder.quaternion)
+        group.position.set(-38, 0, 42).applyMatrix4(lightHolder.matrixWorld)
+      } else if (climateHolder) {
+        group.quaternion.copy(climateHolder.quaternion)
+        group.position.set(18, 12, 42).applyMatrix4(climateHolder.matrixWorld)
+      } else if (irHolder) {
+        group.quaternion.copy(irHolder.quaternion)
+        group.position.set(-80, -24, 34).applyMatrix4(irHolder.matrixWorld)
       } else {
         group.quaternion.copy(freeRotation)
         group.position.set(x, -y, 0)

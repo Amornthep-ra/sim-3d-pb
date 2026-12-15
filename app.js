@@ -150,6 +150,9 @@ let labScene
 const components = {
   tank: { label: 'ถังน้ำ', pins: [] },
   pot: { label: 'กระถางต้นไม้', pins: [] },
+  light_source: { label: 'แหล่งกำเนิดแสง', pins: [] },
+  climate_chamber: { label: 'ห้องจำลองสภาพอากาศ', pins: [] },
+  ir_object: { label: 'วัตถุจำลองการตรวจจับ', pins: [] },
   ...Object.fromEntries(
     Object.entries(PRINCEBOT_PARTS).map(([key, part]) => [key, {
       label: part.label,
@@ -370,6 +373,7 @@ if (presetSelect) {
 
 let units = []
 let connections = [] // Array of { a, b, kind: 'wire' | 'jst', color?: string, points?: Array<{x:number,y:number}> }
+const environmentState = { light:55, temp:26, humid:60, distance:15 }
 let nextUnit = 0
 let pendingPin = null
 let movingWire = null
@@ -579,6 +583,7 @@ function validateSavedState(state) {
     code: state.code,
     editorExpanded: state.editorExpanded,
     usbConnected: typeof state.usbConnected === 'boolean' ? state.usbConnected : true,
+    environment: state.environment && typeof state.environment === 'object' ? state.environment : null,
     camera,
   }
 }
@@ -610,7 +615,15 @@ function serializeState() {
       left: unit.element.offsetLeft,
       top: unit.element.offsetTop,
       closed: unit.closed,
-      sim: unit.boundTank ? { ...unit.sim, tankId: unit.boundTank.id } : unit.boundPot ? { ...unit.sim, potId: unit.boundPot.id } : unit.sim ?? {},
+      sim: unit.boundTank ? { ...unit.sim, tankId: unit.boundTank.id }
+        : unit.boundPot ? { ...unit.sim, potId: unit.boundPot.id }
+        : unit.boundLightSource ? { ...unit.sim, lightSourceId: unit.boundLightSource.id }
+        : unit.boundClimateChamber ? { ...unit.sim, climateChamberId: unit.boundClimateChamber.id }
+        : unit.boundIrTarget ? { ...unit.sim, irTargetId: unit.boundIrTarget.id }
+        : unit.boundLdr ? { ...unit.sim, ldrId: unit.boundLdr.id }
+        : unit.boundDht ? { ...unit.sim, dhtId: unit.boundDht.id }
+        : unit.boundIrSensor ? { ...unit.sim, irSensorId: unit.boundIrSensor.id }
+        : unit.sim ?? {},
       rotation: unit.model.getAngles?.(),
       ...(unit.type === 'servo' ? {servoAngle: unit.servoAngle} : {}),
     })),
@@ -624,6 +637,7 @@ function serializeState() {
     code: $('code').value,
     editorExpanded,
     usbConnected,
+    environment: { ...environmentState },
     camera: getCameraState(),
   }
 }
@@ -658,6 +672,7 @@ function applyHistorySnapshot(rawSnapshot) {
   cancelPin()
   restoringState = true
   try {
+    applyEnvironmentState(parsed.environment)
     for (const unit of units) disposeUnit(unit)
     units = []
     connections = []
@@ -668,6 +683,8 @@ function applyHistorySnapshot(rawSnapshot) {
     nextUnit = Math.max(...units.map(unit => unit.id)) + 1
     soilLab.restore()
     waterLab.restore()
+    restoreEnvironmentBindings()
+    restoreEnvironmentBindings()
     const unitsById = new Map(units.map(unit => [unit.id, unit]))
     connections = parsed.connections.map(({ a, b, kind, color, points }) => {
       const first = unitsById.get(a.unitId)?.pins[a.name]
@@ -680,6 +697,7 @@ function applyHistorySnapshot(rawSnapshot) {
     $('code').value = parsed.code
     $('code').dispatchEvent(new Event('input'))
     drawWires()
+    syncEnvironmentUnits()
     renderSignals()
   } finally {
     restoringState = false
@@ -806,6 +824,7 @@ function openLab(restoredState = null) {
   if (isNewLab) {
     if (!restoredState) resetCamera()
     if (restoredState) {
+      applyEnvironmentState(restoredState.environment)
       for (const savedUnit of restoredState.units) addUnit(savedUnit.type, savedUnit)
       nextUnit = Math.max(...units.map(unit => unit.id)) + 1
       soilLab.restore()
@@ -820,6 +839,7 @@ function openLab(restoredState = null) {
       usbConnected = restoredState.usbConnected
       updateUsbUi()
       $('code').value = restoredState.code
+      syncEnvironmentUnits()
     } else {
       addUnit('board')
       usbConnected = true
@@ -1027,6 +1047,142 @@ const soilLab = createSoilLab({
 const waterLab = createWaterLab({
   all: () => units, range: createRangeRow, changed: renderSignals, save: scheduleSave,
 })
+
+function clampEnvValue(value, min, max, fallback) {
+  const num = Number(value)
+  return Number.isFinite(num) ? Math.min(max, Math.max(min, Math.round(num))) : fallback
+}
+
+function redrawEnvironmentBindings() {
+  for (const unit of units) {
+    if (unit.type === 'light_source') {
+      const sensors = units.filter(u => u.type === 'ldr01')
+      unit.source.replaceChildren(new Option('กำหนดเอง', ''))
+      for (const sensor of sensors) {
+        const busy = units.find(u => u.type === 'light_source' && u.boundLdr === sensor)
+        const option = new Option(`LDR01 #${sensor.id}`, String(sensor.id))
+        option.disabled = !!busy && busy !== unit
+        unit.source.add(option)
+      }
+      unit.source.value = String(unit.boundLdr?.id ?? '')
+      unit.status.textContent = unit.boundLdr ? `จับคู่ LDR01 #${unit.boundLdr.id} แล้ว` : 'ยังไม่ได้จับคู่ LDR01'
+    }
+    if (unit.type === 'climate_chamber') {
+      const sensors = units.filter(u => u.type === 'dht11' || u.type === 'sensor')
+      unit.source.replaceChildren(new Option('กำหนดเอง', ''))
+      for (const sensor of sensors) {
+        const busy = units.find(u => u.type === 'climate_chamber' && u.boundDht === sensor)
+        const option = new Option(`${sensor.type === 'sensor' ? 'DHT22' : 'DHT11'} #${sensor.id}`, String(sensor.id))
+        option.disabled = !!busy && busy !== unit
+        unit.source.add(option)
+      }
+      unit.source.value = String(unit.boundDht?.id ?? '')
+      unit.status.textContent = unit.boundDht ? `จับคู่เซนเซอร์ #${unit.boundDht.id} แล้ว` : 'ยังไม่ได้จับคู่ DHT11/DHT22'
+    }
+    if (unit.type === 'ir_object') {
+      const sensors = units.filter(u => u.type === 'ir_sensor')
+      unit.source.replaceChildren(new Option('กำหนดเอง', ''))
+      for (const sensor of sensors) {
+        const busy = units.find(u => u.type === 'ir_object' && u.boundIrSensor === sensor)
+        const option = new Option(`IR Sensor #${sensor.id}`, String(sensor.id))
+        option.disabled = !!busy && busy !== unit
+        unit.source.add(option)
+      }
+      unit.source.value = String(unit.boundIrSensor?.id ?? '')
+      unit.status.textContent = unit.boundIrSensor ? `จับคู่ IR Sensor #${unit.boundIrSensor.id} แล้ว` : 'ยังไม่ได้จับคู่ IR Sensor'
+    }
+  }
+  renderSignals()
+  drawWires()
+}
+
+function restoreEnvironmentBindings() {
+  for (const unit of units) {
+    if (unit.type === 'ldr01' && unit.sim.lightSourceId != null) {
+      const source = units.find(u => u.type === 'light_source' && u.id === unit.sim.lightSourceId)
+      if (source) { unit.boundLightSource = source; source.boundLdr = unit }
+    }
+    if ((unit.type === 'dht11' || unit.type === 'sensor') && unit.sim.climateChamberId != null) {
+      const chamber = units.find(u => u.type === 'climate_chamber' && u.id === unit.sim.climateChamberId)
+      if (chamber) { unit.boundClimateChamber = chamber; chamber.boundDht = unit }
+    }
+    if (unit.type === 'ir_sensor' && unit.sim.irTargetId != null) {
+      const target = units.find(u => u.type === 'ir_object' && u.id === unit.sim.irTargetId)
+      if (target) { unit.boundIrTarget = target; target.boundIrSensor = unit }
+    }
+  }
+  for (const unit of units) {
+    if (unit.type === 'light_source' && unit.sim.ldrId != null) {
+      const sensor = units.find(u => u.type === 'ldr01' && u.id === unit.sim.ldrId)
+      if (sensor) { unit.boundLdr = sensor; sensor.boundLightSource = unit }
+    }
+    if (unit.type === 'climate_chamber' && unit.sim.dhtId != null) {
+      const sensor = units.find(u => (u.type === 'dht11' || u.type === 'sensor') && u.id === unit.sim.dhtId)
+      if (sensor) { unit.boundDht = sensor; sensor.boundClimateChamber = unit }
+    }
+    if (unit.type === 'ir_object' && unit.sim.irSensorId != null) {
+      const sensor = units.find(u => u.type === 'ir_sensor' && u.id === unit.sim.irSensorId)
+      if (sensor) { unit.boundIrSensor = sensor; sensor.boundIrTarget = unit }
+    }
+  }
+  redrawEnvironmentBindings()
+}
+
+function applyEnvironmentState(saved) {
+  if (!saved) return
+  environmentState.light = clampEnvValue(saved.light, 0, 100, 55)
+  environmentState.temp = clampEnvValue(saved.temp, 0, 50, 26)
+  environmentState.humid = clampEnvValue(saved.humid, 0, 100, 60)
+  environmentState.distance = clampEnvValue(saved.distance, 0, 30, 15)
+  updateEnvironmentCards()
+}
+
+function syncEnvironmentUnits() {
+  for (const unit of units) {
+    if (unit.type === 'ldr01') {
+      unit.sim.light = environmentState.light
+      if (unit.envLightInput) {
+        unit.envLightInput.input.value = String(environmentState.light)
+        unit.envLightInput.valEl.textContent = `${environmentState.light}% (ADC ${Math.round(environmentState.light / 100 * 4095)})`
+      }
+    }
+    if (unit.type === 'dht11' || unit.type === 'sensor') {
+      unit.sim.temp = environmentState.temp
+      unit.sim.humid = environmentState.humid
+      if (unit.envTempInput) {
+        unit.envTempInput.input.value = String(environmentState.temp)
+        unit.envTempInput.valEl.textContent = `${environmentState.temp}°C`
+      }
+      if (unit.envHumidInput) {
+        unit.envHumidInput.input.value = String(environmentState.humid)
+        unit.envHumidInput.valEl.textContent = `${environmentState.humid}%`
+      }
+    }
+    if (unit.type === 'ir_sensor') {
+      unit.sim.distance = environmentState.distance
+      unit.sim.irLevel = Math.round((30 - environmentState.distance) / 30 * 100)
+      unit.sim.threshold = 67
+      if (unit.envDistanceInput) {
+        unit.envDistanceInput.input.value = String(environmentState.distance)
+        unit.envDistanceInput.valEl.textContent = `${environmentState.distance} cm`
+      }
+      if (unit.irBadge) unit.irBadge.textContent = environmentState.distance <= 10
+        ? 'ตรวจพบวัตถุ (0 / LOW)'
+        : 'ไม่พบวัตถุ (1 / HIGH)'
+    }
+  }
+  renderSignals()
+  scheduleSave()
+}
+
+function updateEnvironmentCards() {
+  const ldrCount = units.filter(unit => unit.type === 'ldr01').length
+  const dhtCount = units.filter(unit => unit.type === 'dht11' || unit.type === 'sensor').length
+  const irCount = units.filter(unit => unit.type === 'ir_sensor').length
+}
+
+updateEnvironmentCards()
+
 function addTank(withProbe) {
   const port = units[0].pins.A1
   if (withProbe && (!port || connections.some(c => c.a === port || c.b === port))) {
@@ -1081,6 +1237,97 @@ function addPot(withProbe) {
 $('add-pot').onclick = () => addPot(false)
 $('add-soil-kit').onclick = () => addPot(true)
 
+function findAvailableAnalogPort() {
+  for (let index = 0; index <= 8; index++) {
+    const portName = 'A' + index
+    const port = units[0]?.pins[portName]
+    if (port && !connections.some(connection => connection.a === port || connection.b === port)) return port
+  }
+  return null
+}
+
+function addLightSource(withSensor) {
+  selectMode()
+  cancelPin()
+  const source = addUnit('light_source')
+  if (withSensor) {
+    const port = findAvailableAnalogPort()
+    if (!port) {
+      $('ldr-help').textContent = 'ทุกพอร์ต A0–A8 ถูกใช้งานอยู่ เพิ่มเฉพาะแหล่งกำเนิดแสง แล้วต่อ LDR01 ที่พอร์ตว่าง'
+      setDrawerTab('controls')
+      source.controlCard?.scrollIntoView({block:'nearest'})
+      return
+    }
+    const sensor = addUnit('ldr01')
+    sensor.boundLightSource = source
+    source.boundLdr = sensor
+    connections.push({a:sensor.sockets[0], b:port, kind:'jst', points:[]})
+  }
+  setDrawerTab('controls')
+  clearSelection()
+  source.controlCard?.scrollIntoView({block:'nearest'})
+  renderSignals()
+  saveState()
+  $('circuit-tip').textContent = withSensor
+    ? 'ต่อ LDR01 พร้อมแหล่งกำเนิดแสงแล้ว เลื่อนความสว่างในแท็บปรับค่า'
+    : 'เพิ่มเฉพาะแหล่งกำเนิดแสงแล้ว ใช้แท็บปรับค่าเพื่อเปลี่ยนความสว่าง'
+}
+$('add-light-source').onclick = () => addLightSource(false)
+$('kit-ldr01').onclick = () => addLightSource(true)
+
+function addClimateChamber(withSensor) {
+  selectMode()
+  cancelPin()
+  const chamber = addUnit('climate_chamber')
+  if (withSensor) {
+    const port = findAvailableAnalogPort()
+    if (!port) {
+      $('dht-help').textContent = 'ทุกพอร์ต A0–A8 ถูกใช้งานอยู่ เพิ่มเฉพาะห้องจำลอง แล้วต่อ DHT11/DHT22 ที่พอร์ตว่าง'
+      setDrawerTab('controls')
+      chamber.controlCard?.scrollIntoView({block:'nearest'})
+      return
+    }
+    const sensor = addUnit('dht11')
+    sensor.boundClimateChamber = chamber
+    chamber.boundDht = sensor
+    connections.push({a:sensor.sockets[0], b:port, kind:'jst', points:[]})
+  }
+  setDrawerTab('controls')
+  clearSelection()
+  chamber.controlCard?.scrollIntoView({block:'nearest'})
+  renderSignals()
+  saveState()
+  $('circuit-tip').textContent = 'ปรับอุณหภูมิและความชื้นในแท็บปรับค่าอุปกรณ์'
+}
+$('add-climate-chamber').onclick = () => addClimateChamber(false)
+$('kit-dht11').onclick = () => addClimateChamber(true)
+
+function addIrObject(withSensor) {
+  selectMode()
+  cancelPin()
+  const objectUnit = addUnit('ir_object')
+  if (withSensor) {
+    const sensor = addUnit('ir_sensor')
+    sensor.boundIrTarget = objectUnit
+    objectUnit.boundIrSensor = sensor
+    const port = findAvailableAnalogPort()
+    if (port) connections.push({a:sensor.pins.DO, b:port, kind:'wire', points:[]})
+    const board = units[0]
+    if (board?.pins['5V']) connections.push({a:sensor.pins.VCC, b:board.pins['5V'], kind:'wire', points:[]})
+    if (board?.pins.GND) connections.push({a:sensor.pins.GND, b:board.pins.GND, kind:'wire', points:[]})
+  }
+  setDrawerTab('controls')
+  clearSelection()
+  objectUnit.controlCard?.scrollIntoView({block:'nearest'})
+  renderSignals()
+  saveState()
+  $('circuit-tip').textContent = withSensor
+    ? 'เพิ่มวัตถุจำลองและ IR Sensor พร้อมเชื่อมไฟเลี้ยงและสัญญาณแล้ว'
+    : 'เพิ่มเฉพาะวัตถุจำลอง เลื่อนระยะในแท็บปรับค่า'
+}
+$('add-ir-object').onclick = () => addIrObject(false)
+$('kit-ir-object').onclick = () => addIrObject(true)
+
 function setControlsFolded(folded) {
   controlsFolded = folded
   const stage = $('controls-panel')?.closest('.viewport-stage')
@@ -1124,7 +1371,7 @@ function syncControlsPanel() {
 
 function attachSensorControls(unit) {
   const type = unit.type
-  const hasControls = ['tank', 'pot', 'ldr01', 'soil01', 'dht11', 'sensor', 'ds18b20', 'ir_sensor', 'water_pump', 'switch'].includes(type)
+  const hasControls = ['tank', 'pot', 'light_source', 'climate_chamber', 'ir_object', 'ldr01', 'soil01', 'dht11', 'sensor', 'ds18b20', 'ir_sensor', 'water_pump', 'switch'].includes(type)
   if (!hasControls) return
 
   const card = document.createElement('div')
@@ -1168,53 +1415,138 @@ function attachSensorControls(unit) {
       scheduleSave()
     }
     box.append(toggle)
+  } else if (type === 'light_source') {
+    dot.hidden = true
+    title.textContent = 'แหล่งกำเนิดแสง'
+    unit.status = document.createElement('small')
+    unit.source = document.createElement('select')
+    unit.source.setAttribute('aria-label', 'จับคู่แหล่งแสงกับ LDR01')
+    unit.source.onchange = () => {
+      const next = units.find(u => u.type === 'ldr01' && String(u.id) === unit.source.value)
+      if (unit.boundLdr) unit.boundLdr.boundLightSource = null
+      unit.boundLdr = next ?? null
+      if (next) next.boundLightSource = unit
+      redrawEnvironmentBindings()
+    }
+    const row = createRangeRow('ความสว่าง', 0, 100, 1, environmentState.light,
+      v => `${v}% (ADC ${Math.round(v / 100 * 4095)})`,
+      v => { environmentState.light = v; syncEnvironmentUnits(); updateEnvironmentCards(); scheduleSave() })
+    box.append(unit.status, unit.source, row.row)
+  } else if (type === 'climate_chamber') {
+    dot.hidden = true
+    title.textContent = 'ห้องจำลองสภาพอากาศ'
+    unit.status = document.createElement('small')
+    unit.source = document.createElement('select')
+    unit.source.setAttribute('aria-label', 'จับคู่ห้องสภาพอากาศกับ DHT11/DHT22')
+    unit.source.onchange = () => {
+      const next = units.find(u => (u.type === 'dht11' || u.type === 'sensor') && String(u.id) === unit.source.value)
+      if (unit.boundDht) unit.boundDht.boundClimateChamber = null
+      unit.boundDht = next ?? null
+      if (next) next.boundClimateChamber = unit
+      redrawEnvironmentBindings()
+    }
+    const temp = createRangeRow('อุณหภูมิ', 0, 50, 1, environmentState.temp, v => `${v} °C`,
+      v => { environmentState.temp = v; syncEnvironmentUnits(); updateEnvironmentCards(); scheduleSave() })
+    const humid = createRangeRow('ความชื้นสัมพัทธ์', 0, 100, 1, environmentState.humid, v => `${v}% RH`,
+      v => { environmentState.humid = v; syncEnvironmentUnits(); updateEnvironmentCards(); scheduleSave() })
+    box.append(unit.status, unit.source, temp.row, humid.row)
+  } else if (type === 'ir_object') {
+    dot.hidden = true
+    title.textContent = 'วัตถุจำลองการตรวจจับ'
+    unit.status = document.createElement('small')
+    unit.source = document.createElement('select')
+    unit.source.setAttribute('aria-label', 'จับคู่วัตถุกับ IR Sensor')
+    unit.source.onchange = () => {
+      const next = units.find(u => u.type === 'ir_sensor' && String(u.id) === unit.source.value)
+      if (unit.boundIrSensor) unit.boundIrSensor.boundIrTarget = null
+      unit.boundIrSensor = next ?? null
+      if (next) next.boundIrTarget = unit
+      redrawEnvironmentBindings()
+    }
+    const distance = createRangeRow('ระยะห่างวัตถุ', 0, 30, 1, environmentState.distance, v => `${v} cm`,
+      v => { environmentState.distance = v; syncEnvironmentUnits(); updateEnvironmentCards(); scheduleSave() })
+    const actions = document.createElement('div')
+    actions.className = 'ir-actions'
+    const near = document.createElement('button')
+    near.type = 'button'
+    near.textContent = 'วางวัตถุใกล้'
+    near.onclick = () => { environmentState.distance = 3; distance.input.value = '3'; distance.valEl.textContent = '3 cm'; syncEnvironmentUnits(); updateEnvironmentCards(); scheduleSave() }
+    const remove = document.createElement('button')
+    remove.type = 'button'
+    remove.textContent = 'นำวัตถุออก'
+    remove.onclick = () => { environmentState.distance = 30; distance.input.value = '30'; distance.valEl.textContent = '30 cm'; syncEnvironmentUnits(); updateEnvironmentCards(); scheduleSave() }
+    actions.append(near, remove)
+    box.append(unit.status, unit.source, distance.row, actions)
   } else if (type === 'ldr01') {
     unit.sim = { light: unit.sim.light ?? 55 }
-    const { row } = createRangeRow('แสง', 0, 100, 1, unit.sim.light,
+    const lightRow = createRangeRow('แสง', 0, 100, 1, unit.sim.light,
       v => `${v}% (ADC ${Math.round((v / 100) * 4095)})`,
-      v => { unit.sim.light = v; renderSignals(); scheduleSave() })
-    box.append(row)
+      v => { unit.sim.light = v; environmentState.light = v; for (const u of units) if (u.type === 'ldr01') u.sim.light = v; updateEnvironmentCards(); renderSignals(); scheduleSave() })
+    unit.envLightInput = lightRow
+    box.append(lightRow.row)
   } else if (type === 'soil01' || type === 'pot') {
     soilLab.attach(unit, box, title)
     if (type === 'pot') dot.hidden = true
   } else if (type === 'dht11') {
-    unit.sim = { temp: unit.sim.temp ?? 28, humid: unit.sim.humid ?? 65 }
+    unit.sim = { temp: unit.sim.temp ?? environmentState.temp, humid: unit.sim.humid ?? environmentState.humid }
+    environmentState.temp = clampEnvValue(unit.sim.temp, 0, 50, 26)
+    environmentState.humid = clampEnvValue(unit.sim.humid, 0, 100, 60)
     const r1 = createRangeRow('อุณหภูมิ', 0, 50, 1, unit.sim.temp, v => `${v}°C`,
-      v => { unit.sim.temp = v; renderSignals(); scheduleSave() })
-    const r2 = createRangeRow('ความชื้น', 20, 90, 1, unit.sim.humid, v => `${v}%`,
-      v => { unit.sim.humid = v; renderSignals(); scheduleSave() })
+      v => { unit.sim.temp = v; environmentState.temp = v; for (const u of units) if (u.type === 'dht11' || u.type === 'sensor') u.sim.temp = v; updateEnvironmentCards(); renderSignals(); scheduleSave() })
+    const r2 = createRangeRow('ความชื้น', 0, 100, 1, unit.sim.humid, v => `${v}%RH`,
+      v => { unit.sim.humid = v; environmentState.humid = v; for (const u of units) if (u.type === 'dht11' || u.type === 'sensor') u.sim.humid = v; updateEnvironmentCards(); renderSignals(); scheduleSave() })
+    unit.envTempInput = r1
+    unit.envHumidInput = r2
     box.append(r1.row, r2.row)
   } else if (type === 'sensor') {
-    unit.sim = { temp: unit.sim.temp ?? 25, humid: unit.sim.humid ?? 55 }
-    const r1 = createRangeRow('อุณหภูมิ', -10, 60, 1, unit.sim.temp, v => `${v}°C`,
-      v => { unit.sim.temp = v; renderSignals(); scheduleSave() })
+    unit.sim = { temp: unit.sim.temp ?? environmentState.temp, humid: unit.sim.humid ?? environmentState.humid }
+    const r1 = createRangeRow('อุณหภูมิ', 0, 50, 1, unit.sim.temp, v => `${v}°C`,
+      v => { unit.sim.temp = v; environmentState.temp = v; for (const u of units) if (u.type === 'dht11' || u.type === 'sensor') u.sim.temp = v; updateEnvironmentCards(); renderSignals(); scheduleSave() })
     const r2 = createRangeRow('ความชื้น', 0, 100, 1, unit.sim.humid, v => `${v}%`,
-      v => { unit.sim.humid = v; renderSignals(); scheduleSave() })
+      v => { unit.sim.humid = v; environmentState.humid = v; for (const u of units) if (u.type === 'dht11' || u.type === 'sensor') u.sim.humid = v; updateEnvironmentCards(); renderSignals(); scheduleSave() })
+    unit.envTempInput = r1
+    unit.envHumidInput = r2
     box.append(r1.row, r2.row)
   } else if (type === 'ds18b20' || type === 'tank') {
     waterLab.attach(unit, box, title)
     if (type === 'tank') dot.hidden = true
   } else if (type === 'ir_sensor') {
-    unit.sim = { irLevel: unit.sim.irLevel ?? 25, threshold: unit.sim.threshold ?? 50 }
+    unit.sim.distance = unit.sim.distance ?? environmentState.distance
+    unit.sim.irLevel = unit.sim.irLevel ?? Math.round((30 - unit.sim.distance) / 30 * 100)
+    unit.sim.threshold = 67
     const updateBadge = () => {
-      const det = unit.sim.irLevel >= unit.sim.threshold
-      if (unit.irBadge) unit.irBadge.textContent = det ? 'DO: LOW (ตรวจพบ!)' : 'DO: HIGH (ปกติ)'
+      const det = unit.sim.distance <= 10
+      if (unit.irBadge) unit.irBadge.textContent = det ? 'ตรวจพบวัตถุ (0 / LOW)' : 'ไม่พบวัตถุ (1 / HIGH)'
     }
-    const r1 = createRangeRow('ระยะ/IR', 0, 100, 1, unit.sim.irLevel, v => `${v}%`,
-      v => { unit.sim.irLevel = v; updateBadge(); renderSignals(); scheduleSave() })
-    const r2 = createRangeRow('เกณฑ์ 3362', 10, 95, 1, unit.sim.threshold, v => `${v}%`,
-      v => { unit.sim.threshold = v; updateBadge(); renderSignals(); scheduleSave() })
+    const r1 = createRangeRow('ระยะห่างวัตถุ', 0, 30, 1, unit.sim.distance, v => `${v} cm`,
+      v => {
+        unit.sim.distance = v
+        unit.sim.irLevel = Math.round((30 - v) / 30 * 100)
+        unit.sim.threshold = 67
+        environmentState.distance = v
+        for (const u of units) if (u.type === 'ir_sensor') {
+          u.sim.distance = v
+          u.sim.irLevel = unit.sim.irLevel
+          u.sim.threshold = 67
+        }
+        updateBadge()
+        updateEnvironmentCards()
+        renderSignals()
+        scheduleSave()
+      })
     const badge = document.createElement('div')
     badge.className = 'pump-status'
     unit.irBadge = badge
     updateBadge()
-    box.append(r1.row, r2.row, badge)
+    unit.envDistanceInput = r1
+    box.append(r1.row, badge)
   }
 
   card.append(box)
   unit.controlCard = card
   $('controls-list')?.append(card)
   syncControlsPanel()
+  redrawEnvironmentBindings()
 }
 
 function updateServoDisplay(unit) {
@@ -1512,6 +1844,19 @@ function addUnit(type, restoredUnit = null) {
     sim: restoredUnit?.sim ? { ...restoredUnit.sim } : {},
     ...(type === 'servo' ? {servoAngle: restoredUnit?.servoAngle ?? 90} : {}),
   }
+  if (!restoredUnit) {
+    if (type === 'ldr01') unit.sim = { light: environmentState.light }
+    if (type === 'dht11' || type === 'sensor') {
+      unit.sim = { temp: environmentState.temp, humid: environmentState.humid }
+    }
+    if (type === 'ir_sensor') {
+      unit.sim = {
+        distance: environmentState.distance,
+        irLevel: Math.round((30 - environmentState.distance) / 30 * 100),
+        threshold: 67,
+      }
+    }
+  }
   nextUnit = Math.max(nextUnit, unit.id + 1)
   units.push(unit)
   const isBoard = type === 'board'
@@ -1714,6 +2059,7 @@ function addUnit(type, restoredUnit = null) {
     selectUnit(unit)
   }
   scheduleSave()
+  updateEnvironmentCards()
   return unit
 }
 
@@ -2053,6 +2399,7 @@ $('remove').onclick = () => {
   clearSelection()
   drawWires()
   renderSignals()
+  updateEnvironmentCards()
   saveState()
 }
 $('clear-circuit').onclick = () => {
@@ -2069,6 +2416,7 @@ $('clear-circuit').onclick = () => {
   clearSelection()
   drawWires()
   renderSignals()
+  updateEnvironmentCards()
   $('circuit-tip').textContent = 'ล้างอุปกรณ์และสายไฟแล้ว'
   saveState()
 }
@@ -2509,7 +2857,7 @@ function signalNetwork() {
     if (unit.type === 'ir_sensor') {
       const powered = level(unit.pins.VCC) === 1 && level(unit.pins.GND) === 0
       if (powered) {
-        const detected = (unit.sim.irLevel ?? 0) >= (unit.sim.threshold ?? 50)
+        const detected = (unit.sim.distance ?? 15) <= 10
         drives.set(unit.pins.DO, detected ? 0 : 1)
       }
     }
@@ -2582,7 +2930,7 @@ function readAnalogValue(pinName) {
     for (const p of queue) {
       if (p.unit.type === 'ir_sensor' && p.name === 'AO') {
         const powered = level(p.unit.pins.VCC) === 1 && level(p.unit.pins.GND) === 0
-        if (powered) return Math.round(((p.unit.sim.irLevel ?? 0) / 100) * 4095)
+        if (powered) return Math.round(((30 - (p.unit.sim.distance ?? 15)) / 30) * 4095)
       }
     }
     const digital = level(boardPin)
@@ -2784,6 +3132,12 @@ function renderSignals() {
       unit.controlCard?.classList.toggle('pump-active', active)
       if (unit.statusEl) unit.statusEl.textContent = active ? '💧 กำลังสูบน้ำ (ON)' : 'หยุดทำงาน (OFF)'
       unit.model.setSimState?.({ active })
+    } else if (unit.type === 'light_source') {
+      unit.model.setSimState?.({ light: environmentState.light })
+    } else if (unit.type === 'climate_chamber') {
+      unit.model.setSimState?.({ temp: environmentState.temp, humid: environmentState.humid })
+    } else if (unit.type === 'ir_object') {
+      unit.model.setSimState?.({ distance: environmentState.distance })
     } else if (unit.type === 'ldr01') {
       const powered = isJstUnitPowered(unit)
       unit.element.classList.toggle('powered', powered)
@@ -2798,11 +3152,12 @@ function renderSignals() {
       const powered = isJstUnitPowered(unit)
       unit.element.classList.toggle('powered', powered)
       unit.controlCard?.classList.toggle('powered', powered)
-      unit.model.setSimState?.({ powered })
+      unit.model.setSimState?.({ temp: unit.sim.temp, humid: unit.sim.humid, powered })
     } else if (unit.type === 'sensor') {
       const powered = level(unit.pins.VCC) === 1 && level(unit.pins.GND) === 0
       unit.element.classList.toggle('powered', powered)
       unit.controlCard?.classList.toggle('powered', powered)
+      unit.model.setSimState?.({ temp: unit.sim.temp, humid: unit.sim.humid, powered })
     } else if (unit.type === 'ds18b20') {
       const powered = isJstUnitPowered(unit)
       unit.element.classList.toggle('powered', powered)
@@ -2813,6 +3168,7 @@ function renderSignals() {
       unit.element.classList.toggle('powered', powered)
       unit.controlCard?.classList.toggle('powered', powered)
       unit.model.setSimState?.({
+        distance: unit.sim.distance,
         irLevel: unit.sim.irLevel,
         threshold: unit.sim.threshold,
         powered,
@@ -3496,6 +3852,24 @@ const chipPaint = 'linear-gradient(145deg,#455057,#171d24 47%,#303a43)'
 
 function makePartModel(model, type) {
   const add = config => cuboid(model, config)
+  if (type === 'light_source') {
+    add({w:60,h:8,d:60,x:0,y:24,z:0,paint:'#2c5a63',edge:'#87b9bd'}).textContent='LIGHT'
+    add({w:34,h:34,d:34,x:0,y:-10,z:12,paint:'radial-gradient(circle,#fff4ac,#ffd166 58%,#c58a38)',edge:'#fff1b2'})
+    add({w:22,h:18,d:12,x:0,y:52,z:5,paint:'#4d7477',edge:'#94b3b2'}).textContent='LDR'
+    return
+  }
+  if (type === 'climate_chamber') {
+    add({w:76,h:76,d:34,x:0,y:0,z:4,paint:'linear-gradient(135deg,#b8e2e4,#3f7d88)',edge:'#9bd1d3'})
+    add({w:18,h:44,d:8,x:-20,y:0,z:23,paint:'#edf4ed',edge:'#7fa0a2'}).textContent='°C'
+    add({w:18,h:18,d:8,x:18,y:-15,z:23,paint:'#57b7df',edge:'#b7e6f5'}).textContent='RH'
+    add({w:38,h:18,d:8,x:18,y:20,z:23,paint:'#173a43',edge:'#73aeb1'}).textContent='DHT'
+    return
+  }
+  if (type === 'ir_object') {
+    add({w:58,h:58,d:58,x:18,y:8,z:4,paint:'linear-gradient(145deg,#d8a45e,#9b6631)',edge:'#efc77f'}).textContent='OBJECT'
+    add({w:70,h:22,d:22,x:-40,y:-5,z:5,paint:'#17636a',edge:'#73aeb1'}).textContent='IR'
+    return
+  }
   if (type === 'led') {
     for (const x of [-9, 9]) add({ w: 4, h: x < 0 ? 44 : 34, d: 4, x, y: 30, paint: metalPaint })
     for (let step = 0; step < 12; step++) {
