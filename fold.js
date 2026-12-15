@@ -42,6 +42,14 @@ export function initFold(drawWires, initialExpanded = true, onChange = () => {})
   function setExpanded(visible) {
     showEditor(visible)
     onChange(visible)
+    let fallbackTimer = null
+    const finish = () => {
+      if (fallbackTimer) clearTimeout(fallbackTimer)
+      window.dispatchEvent(new Event('lab-panels-transitionend'))
+      layout.removeEventListener('transitionend', finish)
+    }
+    layout.addEventListener('transitionend', finish)
+    fallbackTimer = setTimeout(finish, 320)
   }
 
   showEditor(initialExpanded)

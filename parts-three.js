@@ -164,6 +164,17 @@ function addPlane(group, width, height, x, y, z, material, rotY = 0) {
   return mesh
 }
 
+function marking(group, text, width, height, x, y, z, color = '#eef2f5') {
+  const map = makeCanvasTexture(256, 64, (ctx, w, h) => {
+    ctx.fillStyle = color
+    ctx.font = 'bold 36px system-ui, "Noto Sans Thai", sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(text, w / 2, h / 2)
+  })
+  return addPlane(group, width, height, x, y, z, new THREE.MeshBasicMaterial({ map, transparent: true }))
+}
+
 function addPinAnchor(group, name, x, y, z, meta = null) {
   const anchor = new THREE.Object3D()
   anchor.position.set(x, y, z)
@@ -1586,51 +1597,237 @@ function buildUsbCCable() {
 
 function buildLightSource() {
   const group = new THREE.Group()
-  const stand = addBox(group, 74, 10, 58, 0, -38, 0, stdMat('#3c5f69'), 4)
-  addBox(group, 14, 58, 14, 0, -8, -22, stdMat('#7b9b9d'), 3)
-  const bulb = addCyl(group, 22, 28, 18, 0, 32, 0, stdMat('#fff0ad', 0.15, 0.05, { emissive:'#ffd166', emissiveIntensity:0.8 }), 'z', 24)
-  addCyl(group, 30, 30, 3, 0, 20, 0, stdMat('#d9aa47'), 'z', 24)
-  const glow = addCyl(group, 38, 38, 1, 0, 17, 0, stdMat('#ffd166', 0.1, 0, { transparent:true, opacity:.28 }), 'z', 24)
+  const dark = stdMat('#263846', .28, .72)
+  const blue = stdMat('#405a70', .24, .68)
+  const gold = stdMat('#ffd166', .12, .08, { emissive:'#d69d31', emissiveIntensity:.85 })
+
+  addCyl(group, 34, 34, 8, 0, -43, 0, dark, 'y', 32)
+  addCyl(group, 28, 28, 3, 0, -38, 0, stdMat('#527083', .24, .62), 'y', 32)
+
+  const armCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, -34, 0),
+    new THREE.Vector3(3, -12, 0),
+    new THREE.Vector3(20, 10, 0),
+    new THREE.Vector3(20, 29, 0),
+  ])
+  const arm = new THREE.Mesh(new THREE.TubeGeometry(armCurve, 28, 4.2, 10, false), blue)
+  arm.castShadow = true
+  group.add(arm)
+
+  const shade = new THREE.Mesh(
+    new THREE.CylinderGeometry(22, 7, 25, 32, 1, false),
+    stdMat('#2f4c63', .24, .72),
+  )
+  shade.position.set(20, 30, 0)
+  shade.rotation.z = -0.58
+  shade.castShadow = true
+  group.add(shade)
+
+  const rim = new THREE.Mesh(
+    new THREE.TorusGeometry(21, 2.2, 10, 32),
+    stdMat('#607f95', .18, .68),
+  )
+  rim.position.set(13.5, 20.5, 0)
+  rim.rotation.y = Math.PI / 2
+  rim.rotation.z = -0.58
+  group.add(rim)
+
+  const bulb = new THREE.Mesh(
+    new THREE.SphereGeometry(10, 24, 16),
+    gold,
+  )
+  bulb.position.set(14, 18, 0)
+  group.add(bulb)
+
+  const beam = new THREE.Mesh(
+    new THREE.ConeGeometry(32, 58, 32, 1, true),
+    stdMat('#ffd166', .05, .05, { transparent:true, opacity:.18, depthWrite:false, side:THREE.DoubleSide }),
+  )
+  beam.position.set(13, -18, 0)
+  beam.rotation.z = -0.58
+  beam.visible = false
+  group.add(beam)
+
+  const deskSensor = addBox(group, 18, 8, 18, -38, -22, 20, stdMat('#202a31'), 2)
+  deskSensor.visible = false
+
   group.userData.updateSim = ({ light = 55 }) => {
     const level = Math.max(0, Math.min(1, light / 100))
     bulb.material.color.set(level > .12 ? '#fff3b1' : '#7d7664')
     bulb.material.emissive.set(level > .12 ? '#ffd166' : '#000000')
     bulb.material.emissiveIntensity = .15 + level * 1.25
-    glow.material.opacity = .06 + level * .55
+    beam.visible = level > .01
+    beam.material.opacity = .04 + level * .22
+    beam.scale.set(.35 + level * .65, .55 + level * .45, .35 + level * .65)
   }
   return centerPartGroup(group)
 }
 
 function buildClimateChamber() {
   const group = new THREE.Group()
-  addBox(group, 92, 82, 68, 0, 0, 0, stdMat('#55a7b2', .16, .05, { transparent:true, opacity:.58 }), 5)
-  addBox(group, 84, 70, 4, 0, 0, 35, stdMat('#bfe7e8', .12, .05, { transparent:true, opacity:.72 }), 4)
-  addBox(group, 18, 50, 8, -18, 0, 39, stdMat('#edf4ed'), 3)
-  addBox(group, 10, 38, 5, -18, 2, 44, stdMat('#d9695c'), 3)
-  addCyl(group, 8, 8, 5, 18, -20, 40, stdMat('#5bb4df'), 'z', 16)
-  addBox(group, 34, 20, 8, 18, 12, 39, stdMat('#173b43'), 3)
-  const status = addCyl(group, 4, 4, 2, 36, 28, 38, stdMat('#57dfbd', .2, .1, { emissive:'#57dfbd', emissiveIntensity:.6 }), 'z', 16)
-  group.userData.updateSim = ({ temp = 26, humid = 60 }) => {
-    status.material.emissive.set(temp >= 35 ? '#ff7968' : temp <= 15 ? '#64aef1' : '#57dfbd')
-    status.material.color.copy(status.material.emissive)
-    const chamber = group.children[0]
-    chamber.material.opacity = humid >= 75 ? .78 : .58
+  const metalDark = stdMat('#3f4b55', .38, .72)
+  const metalEdge = stdMat('#71808a', .28, .82)
+  const glass = stdMat('#b9ecf1', .08, .12, {
+    transparent: true, opacity: .28, depthWrite: false,
+  })
+
+  // Heavy rounded base and visible side vents.
+  addBox(group, 112, 16, 82, 0, -58, 0, metalDark, 5)
+  addBox(group, 104, 4, 74, 0, -48.5, 0, metalEdge, 2)
+  for (let i = -3; i <= 3; i++) {
+    addBox(group, 4, 1.2, 18, 58, -58, i * 7, stdMat('#1e2932'), 1)
   }
+  addBox(group, 112, 4, 82, 0, -66, 0, stdMat('#252f37'), 3)
+
+  // Digital readout panel on the front of the base.
+  const displayTexture = makeCanvasTexture(320, 88, (ctx, w, h) => {
+    ctx.fillStyle = '#082b31'
+    ctx.fillRect(0, 0, w, h)
+    ctx.strokeStyle = '#57dfbd'
+    ctx.lineWidth = 4
+    ctx.strokeRect(3, 3, w - 6, h - 6)
+  })
+  const displayMat = new THREE.MeshBasicMaterial({ map: displayTexture })
+  addPlane(group, 76, 20, 0, -58, 42, displayMat)
+
+  // Transparent chamber and thin frame.
+  addBox(group, 104, 82, 72, 0, -5, 0, glass, 3)
+  const frame = stdMat('#93abb2', .22, .58)
+  addBox(group, 108, 3, 76, 0, 36, 0, frame, 1)
+  addBox(group, 108, 5, 76, 0, -46, 0, frame, 2)
+  addBox(group, 5, 82, 76, -54, -4, 0, frame, 2)
+  addBox(group, 5, 82, 76, 54, -4, 0, frame, 2)
+
+  // Atmosphere tint shown inside the chamber.
+  const atmosphere = addBox(
+    group, 98, 76, 66, 0, -5, 1,
+    stdMat('#78bfe6', .18, .05, { transparent:true, opacity:.10, depthWrite:false }),
+    3,
+  )
+
+  // Sensor dock is a flat, clearly visible landing slot at the back center.
+  addBox(group, 38, 7, 24, 18, -38, 25, stdMat('#6f7f86', .38, .55), 3)
+  addBox(group, 30, 3, 18, 18, -33, 25, stdMat('#263840'), 2)
+  addBox(group, 24, 4, 3, 18, -28, 34, stdMat('#57dfbd', .25, .35), 1)
+
+  // Thermometer with a tube, scale lines, round bulb and moving red mercury.
+  addBox(group, 11, 48, 7, -24, -8, 34, stdMat('#dcebed', .12, .05, { transparent:true, opacity:.82 }), 3)
+  addBox(group, 5, 42, 3, -24, -6, 38, stdMat('#f0f7f7', .08, .05), 2)
+  const mercury = addCyl(
+    group, 2.2, 2.2, 18, -24, -20, 39.5,
+    stdMat('#de4a45', .18, .05, { emissive:'#c72f2a', emissiveIntensity:.28 }),
+    'y', 12,
+  )
+  const bulb = new THREE.Mesh(
+    new THREE.SphereGeometry(7, 18, 12),
+    stdMat('#d94a45', .18, .05, { emissive:'#b52f2b', emissiveIntensity:.35 }),
+  )
+  bulb.position.set(-24, -35, 39)
+  group.add(bulb)
+  for (let i = 0; i <= 5; i++) {
+    const y = -27 + i * 9
+    addBox(group, i % 2 === 0 ? 8 : 5, 1.2, 2, -18, y, 39.5, metalEdge, .2)
+  }
+
+  // Gentle water droplets on the front glass at high humidity.
+  const droplets = []
+  for (const [x, y, scale] of [
+    [-43,-28,.8],[-36,8,1],[42,16,.7],[35,-18,1],[28,29,.55],
+    [-46,25,.65],[8,25,.7],[-10,-20,.55],[46,-5,.8],
+  ]) {
+    const drop = new THREE.Mesh(
+      new THREE.SphereGeometry(1.7 * scale, 10, 8),
+      stdMat('#d8f6ff', .05, .05, { transparent:true, opacity:.72 }),
+    )
+    drop.scale.y = 1.5
+    drop.position.set(x, y, 38)
+    drop.visible = false
+    group.add(drop)
+    droplets.push(drop)
+  }
+
+  const status = addCyl(
+    group, 4, 4, 2, 43, -54, 42,
+    stdMat('#57dfbd', .2, .1, { emissive:'#57dfbd', emissiveIntensity:.7 }),
+    'z', 16,
+  )
+
+  group.userData.updateSim = ({ temp = 26, humid = 60 } = {}) => {
+    const ratio = Math.max(0, Math.min(1, temp / 50))
+    const mercuryLength = 8 + ratio * 40
+    mercury.scale.y = mercuryLength / 18
+    mercury.position.y = -38 + mercuryLength / 2
+    mercury.material.color.set(temp >= 35 ? '#ff6659' : temp <= 15 ? '#64aef1' : '#de4a45')
+    mercury.material.emissive.copy(mercury.material.color)
+
+    const warm = temp >= 35
+    const cold = temp <= 15
+    atmosphere.material.color.set(warm ? '#f6a45e' : cold ? '#74b9ef' : '#8ecfc4')
+    atmosphere.material.opacity = warm ? .28 : cold ? .24 : .12
+
+    status.material.color.set(warm ? '#ff7968' : cold ? '#64aef1' : humid >= 75 ? '#73c9f3' : '#57dfbd')
+    status.material.emissive.copy(status.material.color)
+    status.material.emissiveIntensity = .9
+
+    const icon = warm ? '☀️ ร้อน' : cold ? '❄️ เย็น' : humid >= 75 ? '💧 ชื้น' : '● ปกติ'
+    const ctx = displayTexture.image.getContext('2d')
+    ctx.fillStyle = warm ? '#3a241d' : cold ? '#102f49' : '#082b31'
+    ctx.fillRect(0, 0, 320, 88)
+    ctx.strokeStyle = warm ? '#ff9a72' : cold ? '#78c8ff' : '#57dfbd'
+    ctx.lineWidth = 4
+    ctx.strokeRect(3, 3, 314, 82)
+    ctx.fillStyle = '#f1fbf7'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = 'bold 30px system-ui, "Noto Sans Thai", sans-serif'
+    ctx.fillText(`${Math.round(temp)}°C | ${Math.round(humid)}%`, 160, 38)
+    ctx.font = 'bold 18px system-ui, "Noto Sans Thai", sans-serif'
+    ctx.fillStyle = warm ? '#ffb58f' : cold ? '#94d5ff' : humid >= 75 ? '#82daf8' : '#57dfbd'
+    ctx.fillText(icon, 160, 68)
+    displayTexture.needsUpdate = true
+
+    for (const drop of droplets) drop.visible = humid > 70
+  }
+  group.userData.updateSim({ temp:26, humid:60 })
   return centerPartGroup(group)
 }
 
 function buildIrTarget() {
   const group = new THREE.Group()
-  addBox(group, 58, 58, 58, 30, 0, 0, stdMat('#c58a42'), 4)
-  addBox(group, 18, 12, 2, 30, 8, 31, stdMat('#e9c66f'), 2)
-  addBox(group, 52, 12, 12, -42, -25, 0, stdMat('#17636a'), 3)
-  addCyl(group, 8, 8, 5, -20, -25, 0, stdMat('#d8f5df'), 'z', 18)
-  addCyl(group, 8, 8, 5, -64, -25, 0, stdMat('#17232a'), 'z', 18)
-  const status = addCyl(group, 4, 4, 2, -42, -9, 7, stdMat('#5f826f', .2, .1), 'z', 16)
+  const railMat = stdMat('#596873', .32, .68)
+  addBox(group, 96, 7, 30, 0, -43, 0, railMat, 3)
+  addBox(group, 88, 2, 22, 0, -38, 0, stdMat('#26343d'), 1)
+  for (let i = -5; i <= 5; i++) {
+    addBox(group, 1.2, 4, 2, i * 8, -34, 12, stdMat('#d7e2e5'), .3)
+  }
+  const arrowA = addBox(group, 14, 3, 3, -28, -34, 14, stdMat('#57dfbd'), .5)
+  arrowA.rotation.z = .12
+  const arrowB = addBox(group, 14, 3, 3, 28, -34, 14, stdMat('#57dfbd'), .5)
+  arrowB.rotation.z = -.12
+
+  const parcel = new THREE.Group()
+  parcel.position.set(12, -2, 4)
+  const carton = stdMat('#b8793e', .48, .08)
+  addBox(parcel, 58, 52, 58, 0, 0, 0, carton, 4)
+  addBox(parcel, 60, 8, 60, 0, 27, 0, stdMat('#d09a58', .42, .06), 2)
+
+  // Tape and visible folded-flap seams on the brown carton.
+  addBox(parcel, 10, 9, 62, 0, 27.5, 0, stdMat('#f0cf78', .38, .04), 1)
+  addBox(parcel, 62, 1.5, 8, 0, 30.5, -18, stdMat('#80522f', .52, .03), .5)
+  addBox(parcel, 62, 1.5, 8, 0, 30.5, 18, stdMat('#80522f', .52, .03), .5)
+  addBox(parcel, 8, 1.5, 62, -18, 30.5, 0, stdMat('#80522f', .52, .03), .5)
+  addBox(parcel, 8, 1.5, 62, 18, 30.5, 0, stdMat('#80522f', .52, .03), .5)
+
+  addBox(parcel, 18, 12, 1.2, 0, -5, 30, stdMat('#e7c46f', .42, .04), 1)
+  marking(parcel, 'FRAGILE', 34, 7, 0, -7, 31.1, '#70462b')
+  group.add(parcel)
+
   group.userData.updateSim = ({ distance = 15 }) => {
-    const detected = distance <= 10
-    status.material.color.set(detected ? '#65f0a7' : '#5f826f')
-    status.material.emissive.set(detected ? '#65f0a7' : '#000000')
+    const ratio = Math.max(0, Math.min(1, distance / 30))
+    parcel.position.x = 32 - ratio * 64
+    parcel.position.y = -2
+    parcel.position.z = 4
+    parcel.rotation.z = 0
   }
   return centerPartGroup(group)
 }
@@ -1830,9 +2027,11 @@ export function createPart3d(element, overlay, type) {
 
   function resize() {
     if (disposed) return
-    width = element.clientWidth
-    height = element.clientHeight
-    if (width === 0 || height === 0) return
+    const nextWidth = element.clientWidth
+    const nextHeight = element.clientHeight
+    if (nextWidth <= 0 || nextHeight <= 0) return
+    width = nextWidth
+    height = nextHeight
     fitCamera()
     render()
   }
