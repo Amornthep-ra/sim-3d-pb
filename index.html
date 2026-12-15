@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="camera.css">
 <link rel="stylesheet" href="fold.css">
 <link rel="stylesheet" href="soil.css">
+<link rel="stylesheet" href="water.css">
 <script type="module" src="./app.js"></script>
 <script type="module" src="./editor.js"></script>
 </head>
@@ -189,6 +190,21 @@
               <button class="soil-action" id="add-pot" type="button">＋ เฉพาะกระถาง</button>
               <p id="soil-help" role="status">มี Soil01 อยู่แล้ว? เพิ่มเฉพาะกระถาง แล้วเลือกกระถางในแท็บปรับค่า</p>
               <p>ขณะ Run ความชื้นลด 1 จุดทุก 5 วินาที รดน้ำเพื่อเพิ่ม 15 จุด</p>
+              <div class="soil-art water-art">
+                <svg viewBox="0 0 200 110" aria-hidden="true">
+                  <path d="M50 22 V88 A50 12 0 0 0 150 88 V22" stroke="#9bdaf5" fill="#13324e"/>
+                  <path d="M51 51 V87 A49 12 0 0 0 149 87 V51" fill="#197bb5"/>
+                  <ellipse cx="100" cy="51" rx="49" ry="11" fill="#49caf4"/>
+                  <ellipse cx="100" cy="22" rx="50" ry="11" fill="none" stroke="#9bdaf5" stroke-width="2"/>
+                  <path d="M101 73 L137 9" stroke="#c9e9f9" stroke-width="9" stroke-linecap="round"/>
+                  <path d="M122 36 L137 9" stroke="#355572" stroke-width="10" stroke-linecap="round"/>
+                  <path d="M51 51 Q100 74 149 51 V87 A49 12 0 0 1 51 87Z" fill="#25a6ef" opacity=".42"/>
+                </svg>
+                <strong>ถังน้ำ</strong><small>ทดลองวัดอุณหภูมิน้ำด้วย DS18B20</small>
+              </div>
+              <button class="soil-action" id="kit-ds18b20" type="button">＋ ถังน้ำพร้อม DS18B20 ที่ A1</button>
+              <button class="soil-action" id="add-tank" type="button">＋ เฉพาะถังน้ำ</button>
+              <p id="water-help" role="status">มี DS18B20 แล้ว? เลือกถังน้ำในแท็บปรับค่า</p>
             </div>
             <div id="drawer-pane-parts" class="drawer-pane" role="tabpanel" aria-labelledby="drawer-tab-parts">
               <div id="part-buttons" class="drawer-part-list"></div>

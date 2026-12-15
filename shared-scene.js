@@ -1,3 +1,4 @@
+import { WATER_LEVEL, WATER_RADIUS } from './water-lab.js'
 import * as THREE from 'three'
 import { SOIL_TARGET } from './soil-pot.js'
 import { buildLabModel } from './lab-models.js'
@@ -134,6 +135,9 @@ export function createLabScene(world) {
   // Local pot coordinates stay stable under both model and camera rotations.
   const soilPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -SOIL_TARGET.z)
   const soilRadius = 85
+  const waterPlane = new THREE.Plane(new THREE.Vector3(0,0,1), -WATER_LEVEL)
+  const waterRotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.96, 0))
+  const isContainer = unit => unit?.type === 'tank' || unit?.type === 'pot'
   const insertAt = new THREE.Vector3().copy(SOIL_TARGET)
   // Soil01 has the two tines in +X and the JST connector in -X.
   const insertRotation = new THREE.Quaternion().setFromEuler(
@@ -149,31 +153,34 @@ export function createLabScene(world) {
   ring.visible = false
   ring.renderOrder = 50
   scene.add(ring)
-  let highlightedPot = null
-  function highlightPot(unit) {
-    if (unit === highlightedPot) return
-    highlightedPot = unit?.type === 'pot' && models.has(unit) ? unit : null
-    ring.visible = !!highlightedPot
-    if (highlightedPot) positionRing(models.get(highlightedPot).model.group)
+  let highlightedTarget = null
+  function highlightTarget(unit) {
+    if (unit === highlightedTarget) return
+    highlightedTarget = isContainer(unit) && models.has(unit) ? unit : null
+    ring.visible = !!highlightedTarget
+    if (highlightedTarget) positionRing(models.get(highlightedTarget).model.group)
     invalidate()
   }
   function positionRing(group) {
-    ring.position.set(0, 0, SOIL_TARGET.z + 1).applyMatrix4(group.matrixWorld)
+    const water = highlightedTarget.type === 'tank'
+    ring.position.set(0, 0, (water ? WATER_LEVEL : SOIL_TARGET.z) + 1).applyMatrix4(group.matrixWorld)
     ring.quaternion.copy(group.quaternion)
-    ring.scale.copy(group.scale)
+    ring.scale.copy(group.scale).multiplyScalar(water ? WATER_RADIUS/soilRadius : 1)
   }
-  function potAt(clientX, clientY) {
+  function targetAt(clientX, clientY, type) {
+    const plane = type === 'tank' ? waterPlane : soilPlane
+    const radius = type === 'tank' ? WATER_RADIUS : soilRadius
     const { ray } = controlRay({ clientX, clientY })
     let result = null
     let nearest = Infinity
     for (const [unit, {model}] of models) {
-      if (unit.type !== 'pot') continue
+      if (unit.type !== type) continue
       const matrix = model.group.matrixWorld
       const localRay = ray.clone().applyMatrix4(matrix.clone().invert())
-      // Only the exposed side of the soil can accept the probe.
+      // Only the exposed side of the surface can accept the probe.
       if (localRay.direction.z >= 0) continue
-      const point = localRay.intersectPlane(soilPlane, new THREE.Vector3())
-      if (!point || Math.hypot(point.x, point.y) > soilRadius) continue
+      const point = localRay.intersectPlane(plane, new THREE.Vector3())
+      if (!point || Math.hypot(point.x, point.y) > radius) continue
       const distance = point.applyMatrix4(matrix).distanceToSquared(ray.origin)
       if (distance < nearest) {
         result = unit
@@ -237,8 +244,14 @@ export function createLabScene(world) {
       const fit = Math.min(width / size.x, height / size.y) * (board ? .88 : .93)
       const holder = unit.type === 'soil01' && models.get(unit.boundPot)?.model.group
       const scale = el.classList.contains('webgl-part-unit') ? Math.min(moduleScale, fit) : fit
-      group.scale.setScalar(pot ? 1.3 : scale)
-      if (holder) {
+      const tank = models.get(unit.boundTank)?.model.group
+      group.scale.setScalar(pot ? 1.3 : unit.type === 'tank' ? 1 : scale)
+      if (tank) {
+        // Anchor the stainless tip under water and leave the JST plug above the rim.
+        group.quaternion.copy(tank.quaternion).multiply(waterRotation)
+        group.position.set(40, 0, 52).applyMatrix4(tank.matrixWorld)
+        group.translateX(-31 * scale)
+      } else if (holder) {
         group.quaternion.copy(holder.quaternion).multiply(insertRotation)
         group.position.copy(insertAt).applyMatrix4(holder.matrixWorld)
         // Six units along the tines sit at the surface. The head stays exposed.
@@ -248,7 +261,7 @@ export function createLabScene(world) {
         group.position.set(x, -y, 0)
       }
       group.updateMatrixWorld(true)
-      if (unit === highlightedPot) positionRing(group)
+      if (unit === highlightedTarget) positionRing(group)
       origin = project(group.position)
       el.style.translate = (origin.x - x) + 'px ' + (origin.y - y) + 'px'
       update?.()
@@ -292,7 +305,7 @@ export function createLabScene(world) {
       pressControl(name, ray) { model.pressControl(name, ray); invalidate() },
       releaseControl(name) { model.releaseControl(name); invalidate() },
       dispose() {
-        if (highlightedPot === unit) highlightPot(null)
+        if (highlightedTarget === unit) highlightTarget(null)
         models.delete(unit)
         scene.remove(group)
         model.dispose()
@@ -319,13 +332,13 @@ export function createLabScene(world) {
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     // A saved sensor may precede its pot in insertion order.
-    for (const [unit, entry] of models) if (unit.type === 'pot') entry.layout()
-    for (const [unit, entry] of models) if (unit.type !== 'pot') entry.layout()
+    for (const [unit, entry] of models) if (isContainer(unit)) entry.layout()
+    for (const [unit, entry] of models) if (!isContainer(unit)) entry.layout()
     wires.update(connections, selected, pinSocket, preview && {...preview, b:waypoint(preview.b)}, shorts)
     invalidate()
   }
   const waypoint = p => new THREE.Vector3(p.x,-p.y,12)
-  return { createUnit, pick, potAt, highlightPot, probePosition, sync, unproject, projectPlane: (x,y) => project(new THREE.Vector3(x,-y,0)),
+  return { createUnit, pick, targetAt, highlightTarget, probePosition, sync, unproject, projectPlane: (x,y) => project(new THREE.Vector3(x,-y,0)),
     pinOnPlane(pin) {
       const p = pinPosition(pin)
       return { x:p.x, y:-p.y }

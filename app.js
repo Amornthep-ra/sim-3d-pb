@@ -1,3 +1,4 @@
+import { createWaterLab, waterReading, waterSketch } from './water-ui.js'
 import { createSoilLab, soilReading, soilSketch } from './soil-ui.js'
 import { soilAdc } from './soil-simulation.js'
 import { createLabScene } from './shared-scene.js'
@@ -147,6 +148,7 @@ setTimeout(() => $('welcome').remove(), 1400)
 const world = $('world')
 let labScene
 const components = {
+  tank: { label: 'ถังน้ำ', pins: [] },
   pot: { label: 'กระถางต้นไม้', pins: [] },
   ...Object.fromEntries(
     Object.entries(PRINCEBOT_PARTS).map(([key, part]) => [key, {
@@ -349,7 +351,7 @@ void loop() {
   },
 ]
 
-SKETCH_PRESETS.push(soilSketch)
+SKETCH_PRESETS.push(soilSketch, waterSketch)
 const presetSelect = $('sketch-preset')
 if (presetSelect) {
   SKETCH_PRESETS.forEach((preset, idx) => {
@@ -525,6 +527,13 @@ function validateSavedState(state) {
   ]))
   const occupied = new Set()
   for (const unit of savedUnits) {
+    if (unit.type === 'ds18b20' && unit.sim.tankId != null) {
+      const {tankId} = unit.sim
+      if (occupied.has(tankId) || !savedUnits.some(u => u.type === 'tank' && u.id === tankId)) {
+        throw new Error('ไม่พบถังน้ำหรือมีหัววัดซ้ำ')
+      }
+      occupied.add(tankId)
+    }
     if (unit.type !== 'soil01' || unit.sim.potId == null) continue
     const potId = unit.sim.potId
     if (occupied.has(potId) || !savedUnits.some(u => u.type === 'pot' && u.id === potId)) {
@@ -601,7 +610,7 @@ function serializeState() {
       left: unit.element.offsetLeft,
       top: unit.element.offsetTop,
       closed: unit.closed,
-      sim: unit.boundPot ? { ...unit.sim, potId: unit.boundPot.id } : unit.sim ?? {},
+      sim: unit.boundTank ? { ...unit.sim, tankId: unit.boundTank.id } : unit.boundPot ? { ...unit.sim, potId: unit.boundPot.id } : unit.sim ?? {},
       rotation: unit.model.getAngles?.(),
       ...(unit.type === 'servo' ? {servoAngle: unit.servoAngle} : {}),
     })),
@@ -658,6 +667,7 @@ function applyHistorySnapshot(rawSnapshot) {
     for (const savedUnit of parsed.units) addUnit(savedUnit.type, savedUnit)
     nextUnit = Math.max(...units.map(unit => unit.id)) + 1
     soilLab.restore()
+    waterLab.restore()
     const unitsById = new Map(units.map(unit => [unit.id, unit]))
     connections = parsed.connections.map(({ a, b, kind, color, points }) => {
       const first = unitsById.get(a.unitId)?.pins[a.name]
@@ -799,6 +809,7 @@ function openLab(restoredState = null) {
       for (const savedUnit of restoredState.units) addUnit(savedUnit.type, savedUnit)
       nextUnit = Math.max(...units.map(unit => unit.id)) + 1
       soilLab.restore()
+      waterLab.restore()
       const unitsById = new Map(units.map(unit => [unit.id, unit]))
       connections = restoredState.connections.map(({ a, b, kind, color, points }) => {
         const first = unitsById.get(a.unitId)?.pins[a.name]
@@ -885,7 +896,7 @@ pbHeader.className = 'part-menu-divider'
 pbHeader.textContent = 'PRINCEBOT 3D PARTS'
 $('part-buttons').append(pbHeader)
 for (const [type, part] of Object.entries(components)) {
-  if (type === 'pot') continue
+  if (type === 'pot' || type === 'tank') continue
   if (!part.princebot && !addedBasicDivider) {
     addedBasicDivider = true
     const divider = document.createElement('div')
@@ -1013,6 +1024,36 @@ const soilLab = createSoilLab({
   save: scheduleSave, redraw: drawWires, persistTick: () => saveState(false),
 })
 
+const waterLab = createWaterLab({
+  all: () => units, range: createRangeRow, changed: renderSignals, save: scheduleSave,
+})
+function addTank(withProbe) {
+  const port = units[0].pins.A1
+  if (withProbe && (!port || connections.some(c => c.a === port || c.b === port))) {
+    $('water-help').textContent = 'A1 ถูกใช้งานอยู่ เพิ่มเฉพาะถังน้ำแล้วต่อ DS18B20 ที่พอร์ตอื่น'
+    return
+  }
+  selectMode()
+  cancelPin()
+  const tank = addUnit('tank')
+  if (withProbe) {
+    const probe = addUnit('ds18b20')
+    waterLab.bind(probe, tank)
+    connections.push({a:probe.sockets[0], b:port, kind:'jst', points:[]})
+  }
+  setDrawerTab('controls')
+  clearSelection()
+  tank.controlCard.scrollIntoView({block:'nearest'})
+  $('water-help').textContent = 'มี DS18B20 แล้ว? เลือกถังน้ำในแท็บปรับค่า'
+  renderSignals()
+  saveState()
+  $('circuit-tip').textContent = withProbe
+    ? 'เลือกตัวอย่าง “ถังน้ำ • DS18B20 (A1)” ในแผงโค้ด แล้วกด Run'
+    : 'เลือกถังน้ำจากการ์ด DS18B20 หรือใช้โหมดมือ กด Shift แล้วลากหัววัดลงน้ำ'
+}
+$('add-tank').onclick = () => addTank(false)
+$('kit-ds18b20').onclick = () => addTank(true)
+
 function addPot(withProbe) {
   const port = units[0].pins.A0
   if (withProbe && (!port || connections.some(c => c.a === port || c.b === port))) {
@@ -1083,7 +1124,7 @@ function syncControlsPanel() {
 
 function attachSensorControls(unit) {
   const type = unit.type
-  const hasControls = ['pot', 'ldr01', 'soil01', 'dht11', 'sensor', 'ds18b20', 'ir_sensor', 'water_pump', 'switch'].includes(type)
+  const hasControls = ['tank', 'pot', 'ldr01', 'soil01', 'dht11', 'sensor', 'ds18b20', 'ir_sensor', 'water_pump', 'switch'].includes(type)
   if (!hasControls) return
 
   const card = document.createElement('div')
@@ -1150,11 +1191,9 @@ function attachSensorControls(unit) {
     const r2 = createRangeRow('ความชื้น', 0, 100, 1, unit.sim.humid, v => `${v}%`,
       v => { unit.sim.humid = v; renderSignals(); scheduleSave() })
     box.append(r1.row, r2.row)
-  } else if (type === 'ds18b20') {
-    unit.sim = { waterTemp: unit.sim.waterTemp ?? 26.5 }
-    const { row } = createRangeRow('อุณหภูมิน้ำ', 0, 100, 0.5, unit.sim.waterTemp, v => `${v.toFixed(1)}°C`,
-      v => { unit.sim.waterTemp = v; renderSignals(); scheduleSave() })
-    box.append(row)
+  } else if (type === 'ds18b20' || type === 'tank') {
+    waterLab.attach(unit, box, title)
+    if (type === 'tank') dot.hidden = true
   } else if (type === 'ir_sensor') {
     unit.sim = { irLevel: unit.sim.irLevel ?? 25, threshold: unit.sim.threshold ?? 50 }
     const updateBadge = () => {
@@ -1233,7 +1272,9 @@ function placeUnitInView(unit, zoomOutAttempts = 0) {
   }
   const inView = (left, top) => {
     const p = labScene.projectPlane(left + width / 2, top + height / 2)
-    if (unit.type === 'pot' || (unit.type === 'soil01' && units.some(u => u.type === 'pot'))) {
+    if (unit.type === 'pot' || unit.type === 'tank' ||
+        (unit.type === 'ds18b20' && units.some(u => u.type === 'tank')) ||
+        (unit.type === 'soil01' && units.some(u => u.type === 'pot'))) {
       // Leave space for the projected foliage and the floating tool dock.
       const padding = unit.type === 'pot' ? 200 : height / 2
       if (p.y < bounds.top + padding || p.y + height/2 > bounds.bottom - 118 / zoom) return false
@@ -1637,9 +1678,9 @@ function addUnit(type, restoredUnit = null) {
     element.append(unit.servoAngleLabel)
     updateServoDisplay(unit)
   }
-  if (type === 'pot') {
-    element.classList.add('pot-unit')
-    caption.textContent = 'กระถาง #' + unit.id
+  if (type === 'pot' || type === 'tank') {
+    element.classList.add(type + '-unit')
+    caption.textContent = (type === 'pot' ? 'กระถาง #' : 'ถังน้ำ #') + unit.id
     attachRotateGizmo(unit)
     attachSensorControls(unit)
   } else if (isBoard) {
@@ -1716,14 +1757,17 @@ function startMove(e) {
   const unit = caption ? units.find(item => item.element.contains(caption)) : labScene?.pick(e)
   if (!unit) return false
   if (handActive() && !caption && !e.shiftKey) {
-    return startModelRotate(unit.boundPot ?? unit, e)
+    return startModelRotate(unit.boundTank ?? unit.boundPot ?? unit, e)
   }
   const element = unit.element
   const isBoard = unit.type === 'board'
   selectUnit(unit)
   const trash = $('remove')
   // Store the unbound position separately so detaching returns the probe to the bench.
-  const freePosition = unit.type === 'soil01' ? {left:element.style.left, top:element.style.top} : null
+  const water = unit.type === 'ds18b20'
+  const lab = water ? waterLab : soilLab
+  const targetType = water ? 'tank' : 'pot'
+  const freePosition = water || unit.type === 'soil01' ? {left:element.style.left, top:element.style.top} : null
   const start = { x: e.clientX, y: e.clientY, left: element.offsetLeft, top: element.offsetTop }
   let moved = false
   const overTrash = event => {
@@ -1739,9 +1783,9 @@ function startMove(e) {
     if (!moved) {
       moved = true
       element.classList.add('dragging')
-      if (unit.boundPot) {
+      if (unit.boundPot || unit.boundTank) {
         Object.assign(start, labScene.probePosition(unit))
-        soilLab.bind(unit, null)
+        lab.bind(unit, null)
       }
     }
     const scale = cameraScale()
@@ -1753,9 +1797,9 @@ function startMove(e) {
     const offsetY = isBoard ? element.offsetHeight / 2 : 0
     element.style.left = Math.max(offsetX, Math.min(world.clientWidth - element.offsetWidth + offsetX, left)) + 'px'
     element.style.top = Math.max(offsetY, Math.min(world.clientHeight - element.offsetHeight + offsetY, top)) + 'px'
-    if (unit.type === 'soil01') {
-      const pot = labScene.potAt(move.clientX, move.clientY)
-      labScene.highlightPot(pot && !soilLab.owner(pot) ? pot : null)
+    if (freePosition) {
+      const target = labScene.targetAt(move.clientX, move.clientY, targetType)
+      labScene.highlightTarget(target && !lab.owner(target) ? target : null)
     }
     trash.classList.toggle('drop-target', overTrash(move))
     drawWires()
@@ -1769,16 +1813,16 @@ function startMove(e) {
     window.removeEventListener('blur', finish)
     element.classList.remove('dragging')
     trash.classList.remove('drop-target')
-    labScene.highlightPot(null)
-    if (moved && unit.type === 'soil01' && event.type === 'pointerup' && !overTrash(event)) {
-      const pot = labScene.potAt(event.clientX, event.clientY)
-      if (pot && !soilLab.owner(pot)) {
+    labScene.highlightTarget(null)
+    if (moved && freePosition && event.type === 'pointerup' && !overTrash(event)) {
+      const target = labScene.targetAt(event.clientX, event.clientY, targetType)
+      if (target && !lab.owner(target)) {
         Object.assign(element.style, freePosition)
-        soilLab.bind(unit, pot)
+        lab.bind(unit, target)
         clearSelection()
-        $('circuit-tip').textContent = 'เสียบ Soil01 ในกระถาง #' + pot.id + ' แล้ว'
-      } else if (pot) {
-        $('circuit-tip').textContent = 'กระถางนี้มีหัววัดอยู่แล้ว'
+        $('circuit-tip').textContent = (water ? 'จุ่ม DS18B20 ในถังน้ำ #' : 'เสียบ Soil01 ในกระถาง #') + target.id + ' แล้ว'
+      } else if (target) {
+        $('circuit-tip').textContent = (water ? 'ถังน้ำ' : 'กระถาง') + 'นี้มีหัววัดอยู่แล้ว'
       }
     }
     if (moved && event.type === 'pointerup' && overTrash(event)) {
@@ -2003,6 +2047,7 @@ $('remove').onclick = () => {
     disposeUnit(selectedUnit)
     units = units.filter(unit => unit !== selectedUnit)
     soilLab.refresh()
+    waterLab.refresh()
     syncControlsPanel()
   }
   clearSelection()
@@ -2762,7 +2807,7 @@ function renderSignals() {
       const powered = isJstUnitPowered(unit)
       unit.element.classList.toggle('powered', powered)
       unit.controlCard?.classList.toggle('powered', powered)
-      unit.model.setSimState?.({ waterTemp: unit.sim.waterTemp, powered })
+      unit.model.setSimState?.({ waterTemp: waterReading(unit), powered })
     } else if (unit.type === 'ir_sensor') {
       const powered = level(unit.pins.VCC) === 1 && level(unit.pins.GND) === 0
       unit.element.classList.toggle('powered', powered)
@@ -3290,7 +3335,7 @@ function start() {
       }
       if (expr.fn === 'ds18b20Read') {
         const s = findJstSensorOnPin(expr.pin)
-        if (s?.type === 'ds18b20' && isJstUnitPowered(s)) return s.sim.waterTemp
+        if (s?.type === 'ds18b20' && isJstUnitPowered(s)) return waterReading(s)
         if (s?.type === 'ds18b20') {
           warnSensorOnce('ds18b20Read:' + expr.pin,
             `จ่ายไฟให้เซนเซอร์ DS18B20 ก่อนเรียก ds18b20Read(${expr.pin})`)

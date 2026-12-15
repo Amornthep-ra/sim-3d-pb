@@ -1,3 +1,4 @@
+import { buildWaterLab } from './water-lab.js'
 import * as THREE from 'three'
 import { buildSoilPot } from './soil-pot.js'
 import { buildBoard } from './nkp-three.js'
@@ -111,6 +112,7 @@ function buildBasicPart(type) {
 }
 
 export function buildLabModel(type) {
+  if (type === 'tank') return buildWaterLab()
   if (type === 'pot') return buildSoilPot()
   const group = type === 'board' ? new THREE.Group()
     : isPrinceBotPart(type) ? buildPartGroup(type) : buildBasicPart(type)
