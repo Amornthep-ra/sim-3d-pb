@@ -2,6 +2,27 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 
 export const PRINCEBOT_PARTS = {
+  light_source: {
+    label: 'แหล่งกำเนิดแสง',
+    shortLabel: 'Light Source',
+    category: 'Environment 3D',
+    pins: [],
+    description: 'โมเดลแหล่งกำเนิดแสงสำหรับจับคู่กับเซนเซอร์ LDR01 และปรับความสว่างจำลอง',
+  },
+  climate_chamber: {
+    label: 'ห้องจำลองสภาพอากาศ',
+    shortLabel: 'Climate Chamber',
+    category: 'Environment 3D',
+    pins: [],
+    description: 'ตู้จำลองสภาพอากาศสำหรับจับคู่กับ DHT11/DHT22',
+  },
+  ir_object: {
+    label: 'วัตถุจำลองการตรวจจับ',
+    shortLabel: 'IR Target',
+    category: 'Environment 3D',
+    pins: [],
+    description: 'กล่องวัตถุจำลองสำหรับจับคู่กับเซนเซอร์ IR Sensor',
+  },
   ldr01: {
     label: 'LDR01 วัดความเข้มแสง',
     shortLabel: 'LDR01',
@@ -1563,9 +1584,63 @@ function buildUsbCCable() {
   return group
 }
 
+function buildLightSource() {
+  const group = new THREE.Group()
+  const stand = addBox(group, 74, 10, 58, 0, -38, 0, stdMat('#3c5f69'), 4)
+  addBox(group, 14, 58, 14, 0, -8, -22, stdMat('#7b9b9d'), 3)
+  const bulb = addCyl(group, 22, 28, 18, 0, 32, 0, stdMat('#fff0ad', 0.15, 0.05, { emissive:'#ffd166', emissiveIntensity:0.8 }), 'z', 24)
+  addCyl(group, 30, 30, 3, 0, 20, 0, stdMat('#d9aa47'), 'z', 24)
+  const glow = addCyl(group, 38, 38, 1, 0, 17, 0, stdMat('#ffd166', 0.1, 0, { transparent:true, opacity:.28 }), 'z', 24)
+  group.userData.updateSim = ({ light = 55 }) => {
+    const level = Math.max(0, Math.min(1, light / 100))
+    bulb.material.color.set(level > .12 ? '#fff3b1' : '#7d7664')
+    bulb.material.emissive.set(level > .12 ? '#ffd166' : '#000000')
+    bulb.material.emissiveIntensity = .15 + level * 1.25
+    glow.material.opacity = .06 + level * .55
+  }
+  return centerPartGroup(group)
+}
+
+function buildClimateChamber() {
+  const group = new THREE.Group()
+  addBox(group, 92, 82, 68, 0, 0, 0, stdMat('#55a7b2', .16, .05, { transparent:true, opacity:.58, transmission:.2 }), 5)
+  addBox(group, 84, 70, 4, 0, 0, 35, stdMat('#bfe7e8', .12, .05, { transparent:true, opacity:.72 }), 4)
+  addBox(group, 18, 50, 8, -18, 0, 39, stdMat('#edf4ed'), 3)
+  addBox(group, 10, 38, 5, -18, 2, 44, stdMat('#d9695c'), 3)
+  addCyl(group, 8, 8, 5, 18, -20, 40, stdMat('#5bb4df'), 'z', 16)
+  addBox(group, 34, 20, 8, 18, 12, 39, stdMat('#173b43'), 3)
+  const status = addCyl(group, 4, 4, 2, 36, 28, 38, stdMat('#57dfbd', .2, .1, { emissive:'#57dfbd', emissiveIntensity:.6 }), 'z', 16)
+  group.userData.updateSim = ({ temp = 26, humid = 60 }) => {
+    status.material.emissive.set(temp >= 35 ? '#ff7968' : temp <= 15 ? '#64aef1' : '#57dfbd')
+    status.material.color.copy(status.material.emissive)
+    const chamber = group.children[0]
+    chamber.material.opacity = humid >= 75 ? .78 : .58
+  }
+  return centerPartGroup(group)
+}
+
+function buildIrTarget() {
+  const group = new THREE.Group()
+  addBox(group, 58, 58, 58, 30, 0, 0, stdMat('#c58a42'), 4)
+  addBox(group, 18, 12, 2, 30, 8, 31, stdMat('#e9c66f'), 2)
+  addBox(group, 52, 12, 12, -42, -25, 0, stdMat('#17636a'), 3)
+  addCyl(group, 8, 8, 5, -20, -25, 0, stdMat('#d8f5df'), 'z', 18)
+  addCyl(group, 8, 8, 5, -64, -25, 0, stdMat('#17232a'), 'z', 18)
+  const status = addCyl(group, 4, 4, 2, -42, -9, 7, stdMat('#5f826f', .2, .1), 'z', 16)
+  group.userData.updateSim = ({ distance = 15 }) => {
+    const detected = distance <= 10
+    status.material.color.set(detected ? '#65f0a7' : '#5f826f')
+    status.material.emissive.set(detected ? '#65f0a7' : '#000000')
+  }
+  return centerPartGroup(group)
+}
+
 // ---------- Public Builder Registry ----------
 
 const builders = {
+  light_source: buildLightSource,
+  climate_chamber: buildClimateChamber,
+  ir_object: buildIrTarget,
   ldr01: buildLdr01,
   soil01: buildSoil01,
   water_pump: buildWaterPump,
