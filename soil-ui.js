@@ -51,14 +51,13 @@ export function createSoilLab({ all, range, changed, save, redraw, persistTick, 
     probe.slider.input.value = wet
     probe.slider.input.disabled = false
     probe.slider.valEl.textContent = wet + '% (ADC ' + soilAdc(wet) + ')'
-    if (probe.potWater) probe.potWater.disabled = wet >= 100
   }
   function refresh() {
     const list = pots()
     for (const pot of list) {
       const probe = owner(pot)
       pot.status.textContent = probe ? 'เสียบ Soil01 #' + probe.id + ' แล้ว' : 'ยังไม่ได้เสียบหัววัด'
-      if (pot.controlCard) pot.controlCard.hidden = Boolean(probe)
+      if (pot.controlCard) pot.controlCard.hidden = false
     }
     for (const probe of probes()) {
       const menu = probe.source
@@ -71,11 +70,8 @@ export function createSoilLab({ all, range, changed, save, redraw, persistTick, 
       }
       menu.value = String(probe.boundPot?.id ?? '')
       if (probe.titleEl) {
-        probe.titleEl.textContent = probe.boundPot
-          ? `Soil01 #${probe.id} + ${name(probe.boundPot)}`
-          : `Soil01 #${probe.id} · ความชื้นดิน`
+        probe.titleEl.textContent = `Soil01 #${probe.id} · ความชื้นดิน`
       }
-      if (probe.potActions) probe.potActions.hidden = !probe.boundPot
       probe.detach.hidden = !probe.boundPot
       probe.element.classList.toggle('in-soil', !!probe.boundPot)
       showReading(probe)
@@ -139,22 +135,8 @@ export function createSoilLab({ all, range, changed, save, redraw, persistTick, 
       unit.source = document.createElement('select')
       unit.source.setAttribute('aria-label', 'แหล่งความชื้น Soil01 #' + unit.id)
       unit.source.onchange = () => bind(unit, pots().find(p => String(p.id) === unit.source.value) ?? null)
-      unit.potWater = button('รดน้ำ +15%', () => {
-        if (!unit.boundPot) return
-        clock.water(unit.boundPot)
-        save()
-      })
-      unit.potActions = document.createElement('div')
-      unit.potActions.className = 'soil-actions'
-      unit.potActions.hidden = true
-      unit.potActions.append(unit.potWater, button('รีเซ็ต', () => {
-        if (!unit.boundPot) return
-        unit.boundPot.sim.moisture = 30
-        update(unit.boundPot)
-        save()
-      }))
       unit.detach = button('ถอดหัววัด', () => bind(unit, null))
-      box.append(unit.source, slider.row, unit.potActions, unit.detach)
+      box.append(unit.source, slider.row, unit.detach)
     }
     refresh()
   }

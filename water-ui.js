@@ -37,7 +37,7 @@ export function createWaterLab({ all, range, changed, save, syncPanel }) {
     for (const tank of list) {
       const probe = owner(tank)
       tank.status.textContent = probe ? 'จุ่ม DS18B20 #' + probe.id + ' แล้ว' : 'ยังไม่มีหัววัดในน้ำ'
-      if (tank.controlCard) tank.controlCard.hidden = Boolean(probe)
+      if (tank.controlCard) tank.controlCard.hidden = false
     }
     for (const probe of probes()) {
       if (!list.includes(probe.boundTank)) probe.boundTank = null
@@ -50,11 +50,8 @@ export function createWaterLab({ all, range, changed, save, syncPanel }) {
       }
       menu.value = String(probe.boundTank?.id ?? '')
       if (probe.titleEl) {
-        probe.titleEl.textContent = probe.boundTank
-          ? `DS18B20 #${probe.id} + ${name(probe.boundTank)}`
-          : `DS18B20 #${probe.id} · อุณหภูมิน้ำ`
+        probe.titleEl.textContent = `DS18B20 #${probe.id} · อุณหภูมิน้ำ`
       }
-      if (probe.tankPresets) probe.tankPresets.hidden = !probe.boundTank
       if (probe.detach) probe.detach.hidden = !probe.boundTank
       probe.slider.input.disabled = false
       probe.element.classList.toggle('in-water', !!probe.boundTank)
@@ -119,19 +116,6 @@ export function createWaterLab({ all, range, changed, save, syncPanel }) {
       unit.source.className = 'lab-source'
       unit.source.setAttribute('aria-label', 'แหล่งอุณหภูมิ ' + title.textContent)
       unit.source.onchange = () => bind(unit, tanks().find(t => String(t.id) === unit.source.value) ?? null)
-      const presets = document.createElement('div')
-      presets.className = 'water-presets'
-      presets.hidden = true
-      for (const [label, value] of [['เย็น',5], ['ปกติ',26.5], ['ร้อน',75]]) {
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.className = 'soil-action'
-        button.textContent = label
-        button.title = format(value)
-        button.onclick = () => setTemp(value)
-        presets.append(button)
-      }
-      unit.tankPresets = presets
       const detach = document.createElement('button')
       detach.type = 'button'
       detach.className = 'soil-action'
@@ -139,7 +123,7 @@ export function createWaterLab({ all, range, changed, save, syncPanel }) {
       detach.hidden = true
       detach.onclick = () => bind(unit, null)
       unit.detach = detach
-      box.append(unit.source, unit.slider.row, presets, detach)
+      box.append(unit.source, unit.slider.row, detach)
     }
     refresh()
   }
