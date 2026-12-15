@@ -17,6 +17,9 @@
 #world .pot-unit .unit-caption { position:absolute; left:50%; top:100%; transform:translateX(-50%) }
 #world .in-soil .rotate-gizmo { display:none }
 #world .in-soil { z-index:2 }
+#world .in-pump-dock .rotate-gizmo,
+#world .in-pump-dock .unit-caption { display:none }
+#world .in-pump-dock { z-index:2 }
 
 .environment-card {
   display:grid; gap:8px; border:1px solid #284655; border-radius:12px;

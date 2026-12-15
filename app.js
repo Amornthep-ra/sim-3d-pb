@@ -557,6 +557,7 @@ function validateSavedState(state) {
       : components[unit.type].pins),
   ]))
   const occupied = new Set()
+  const occupiedPumpHost = new Set()
   for (const unit of savedUnits) {
     if (unit.type === 'ds18b20' && unit.sim.tankId != null) {
       const {tankId} = unit.sim
@@ -565,12 +566,31 @@ function validateSavedState(state) {
       }
       occupied.add(tankId)
     }
-    if (unit.type !== 'soil01' || unit.sim.potId == null) continue
-    const potId = unit.sim.potId
-    if (occupied.has(potId) || !savedUnits.some(u => u.type === 'pot' && u.id === potId)) {
-      throw new Error('ไม่พบกระถางหรือมีหัววัดซ้ำ')
+    if (unit.type === 'soil01' && unit.sim.potId != null) {
+      const potId = unit.sim.potId
+      if (occupied.has(potId) || !savedUnits.some(u => u.type === 'pot' && u.id === potId)) {
+        throw new Error('ไม่พบกระถางหรือมีหัววัดซ้ำ')
+      }
+      occupied.add(potId)
     }
-    occupied.add(potId)
+    if (unit.type === 'water_pump') {
+      if (unit.sim.pumpPotId != null) {
+        const pid = unit.sim.pumpPotId
+        if (occupiedPumpHost.has(pid) || !savedUnits.some(u => u.type === 'pot' && u.id === pid)) {
+          delete unit.sim.pumpPotId
+        } else {
+          occupiedPumpHost.add(pid)
+        }
+      }
+      if (unit.sim.pumpTankId != null) {
+        const tid = unit.sim.pumpTankId
+        if (occupiedPumpHost.has(tid) || !savedUnits.some(u => u.type === 'tank' && u.id === tid)) {
+          delete unit.sim.pumpTankId
+        } else {
+          occupiedPumpHost.add(tid)
+        }
+      }
+    }
   }
   const savedConnections = state.connections.map(connection => {
     const rawPair = Array.isArray(connection) ? connection : [connection?.a, connection?.b]
@@ -643,7 +663,13 @@ function serializeState() {
       left: unit.element.offsetLeft,
       top: unit.element.offsetTop,
       closed: unit.closed,
-      sim: unit.boundTank ? { ...unit.sim, tankId: unit.boundTank.id }
+      sim: unit.type === 'water_pump'
+        ? {
+            ...(unit.sim ?? {}),
+            ...(unit.dockedPot ? { pumpPotId: unit.dockedPot.id } : {}),
+            ...(unit.dockedTank ? { pumpTankId: unit.dockedTank.id } : {}),
+          }
+        : unit.boundTank ? { ...unit.sim, tankId: unit.boundTank.id }
         : unit.boundPot ? { ...unit.sim, potId: unit.boundPot.id }
         : unit.boundLightSource ? { ...unit.sim, lightSourceId: unit.boundLightSource.id }
         : unit.boundClimateChamber ? { ...unit.sim, climateChamberId: unit.boundClimateChamber.id }
@@ -711,6 +737,7 @@ function applyHistorySnapshot(rawSnapshot) {
     nextUnit = Math.max(...units.map(unit => unit.id)) + 1
     soilLab.restore()
     waterLab.restore()
+    restorePumpDocks()
     restoreEnvironmentBindings()
     const unitsById = new Map(units.map(unit => [unit.id, unit]))
     connections = parsed.connections.map(({ a, b, kind, color, points }) => {
@@ -1517,9 +1544,11 @@ function syncControlGroups() {
       menu.add(option)
     }
     menu.value = String(probe?.id ?? '')
-    unit.captionEl.textContent = probe
-      ? unit.titleEl.textContent + ' · ' + types[probe.type]
-      : unit.titleEl.textContent
+    const dockedPump = (unit.type === 'pot' || unit.type === 'tank') ? pumpOwner(unit) : null
+    const parts = [unit.titleEl.textContent]
+    if (probe) parts.push(types[probe.type])
+    if (dockedPump) parts.push('ปั๊มน้ำ')
+    unit.captionEl.textContent = parts.join(' · ')
     unit.dotEl.hidden = !probe
     card.classList.toggle('powered', !!probe?.controlCard?.classList.contains('powered'))
     card.classList.toggle('selected', selectedUnit === unit || (!!probe && selectedUnit === probe))
@@ -1540,10 +1569,84 @@ function attachProbeMenu(unit, box, lab) {
   box.prepend(menu)
 }
 
+function pumpOwner(host) {
+  if (!host) return null
+  return units.find(u => u.type === 'water_pump' && (u.dockedPot === host || u.dockedTank === host)) ?? null
+}
+
+function dockPump(pump, host, { silent = false } = {}) {
+  if (!pump || pump.type !== 'water_pump') return false
+  if (host && pumpOwner(host) && pumpOwner(host) !== pump) return false
+  const prevPot = pump.dockedPot
+  if (prevPot && prevPot !== host) {
+    prevPot.model.setSimState?.({ pumpDocked: false })
+  }
+  pump.dockedPot = host?.type === 'pot' ? host : null
+  pump.dockedTank = host?.type === 'tank' ? host : null
+  if (pump.dockedPot) {
+    pump.dockedPot.model.setSimState?.({ pumpDocked: true })
+  }
+  const isDocked = Boolean(pump.dockedPot || pump.dockedTank)
+  pump.element.classList.toggle('in-pump-dock', isDocked)
+  if (!silent) {
+    syncControlsPanel()
+    renderSignals()
+    drawWires()
+    saveState()
+  }
+  return true
+}
+
+function restorePumpDocks() {
+  for (const unit of units) {
+    if (unit.type !== 'water_pump') continue
+    const pot = unit.sim.pumpPotId != null ? units.find(u => u.type === 'pot' && u.id === unit.sim.pumpPotId) : null
+    const tank = unit.sim.pumpTankId != null ? units.find(u => u.type === 'tank' && u.id === unit.sim.pumpTankId) : null
+    delete unit.sim.pumpPotId
+    delete unit.sim.pumpTankId
+    if (pot && !pumpOwner(pot)) dockPump(unit, pot, { silent: true })
+    else if (tank && !pumpOwner(tank)) dockPump(unit, tank, { silent: true })
+    else unit.element.classList.remove('in-pump-dock')
+  }
+  refreshPumpTargets()
+}
+
 function refreshPumpTargets() {
   const pots = units.filter(u => u.type === 'pot')
+  const tanks = units.filter(u => u.type === 'tank')
   for (const unit of units) {
-    if (unit.type !== 'water_pump' || !unit.targetPotSelect) continue
+    if (unit.type !== 'water_pump') continue
+    if (unit.dockedPot && !units.includes(unit.dockedPot)) unit.dockedPot = null
+    if (unit.dockedTank && !units.includes(unit.dockedTank)) unit.dockedTank = null
+    const isDocked = Boolean(unit.dockedPot || unit.dockedTank)
+    unit.element.classList.toggle('in-pump-dock', isDocked)
+
+    if (unit.dockSelect) {
+      const sel = unit.dockSelect
+      sel.replaceChildren(new Option('จุดวาง: อิสระบนโต๊ะ', 'free'))
+      for (const pot of pots) {
+        const opt = new Option(`จุดวาง: ขอบกระถาง #${pot.id}`, `pot:${pot.id}`)
+        const occ = pumpOwner(pot)
+        opt.disabled = Boolean(occ && occ !== unit)
+        sel.add(opt)
+      }
+      for (const tank of tanks) {
+        const opt = new Option(`จุดวาง: จุ่มในถังน้ำ #${tank.id}`, `tank:${tank.id}`)
+        const occ = pumpOwner(tank)
+        opt.disabled = Boolean(occ && occ !== unit)
+        sel.add(opt)
+      }
+      sel.value = unit.dockedPot ? `pot:${unit.dockedPot.id}`
+        : unit.dockedTank ? `tank:${unit.dockedTank.id}`
+        : 'free'
+      sel.hidden = pots.length === 0 && tanks.length === 0
+    }
+
+    if (unit.undockBtn) {
+      unit.undockBtn.hidden = !isDocked
+    }
+
+    if (!unit.targetPotSelect) continue
     if (unit.targetPotMode && unit.targetPotMode !== 'auto' && unit.targetPotMode !== 'none') {
       if (!pots.some(p => String(p.id) === String(unit.targetPotMode))) {
         unit.targetPotMode = 'auto'
@@ -1551,16 +1654,17 @@ function refreshPumpTargets() {
     }
     const sel = unit.targetPotSelect
     sel.replaceChildren(
-      new Option('รดน้ำอัตโนมัติ (กระถางใกล้สุด)', 'auto'),
-      ...pots.map(p => new Option(`รดน้ำ กระถาง #${p.id}`, String(p.id))),
+      new Option(unit.dockedTank ? 'สายยางรด: กระถางใกล้สุดอัตโนมัติ' : 'รดน้ำอัตโนมัติ (กระถางใกล้สุด)', 'auto'),
+      ...pots.map(p => new Option(unit.dockedTank ? `สายยางรด: กระถาง #${p.id}` : `รดน้ำ กระถาง #${p.id}`, String(p.id))),
       new Option('ไม่รดลงกระถาง', 'none'),
     )
     sel.value = String(unit.targetPotMode ?? 'auto')
-    sel.hidden = pots.length === 0
+    sel.hidden = Boolean(unit.dockedPot) || pots.length === 0
   }
 }
 
 function resolvePumpTargetPot(pump) {
+  if (pump.dockedPot && units.includes(pump.dockedPot)) return pump.dockedPot
   const pots = units.filter(u => u.type === 'pot')
   if (!pots.length) return null
   const mode = pump.targetPotMode ?? 'auto'
@@ -1568,8 +1672,9 @@ function resolvePumpTargetPot(pump) {
   if (mode !== 'auto') {
     return pots.find(p => String(p.id) === String(mode)) ?? null
   }
-  const px = pump.element.offsetLeft + pump.element.offsetWidth / 2
-  const py = pump.element.offsetTop + pump.element.offsetHeight / 2
+  const originEl = pump.dockedTank ? pump.dockedTank.element : pump.element
+  const px = originEl.offsetLeft + originEl.offsetWidth / 2
+  const py = originEl.offsetTop + originEl.offsetHeight / 2
   let nearest = null
   let bestDist = Infinity
   for (const pot of pots) {
@@ -1581,6 +1686,7 @@ function resolvePumpTargetPot(pump) {
       nearest = pot
     }
   }
+  if (pump.dockedTank) return nearest
   const maxRange = pots.length === 1 ? 520 : 380
   return bestDist <= maxRange ? nearest : null
 }
@@ -1666,6 +1772,34 @@ function attachSensorControls(unit) {
 
   if (type === 'water_pump') {
     unit.targetPotMode = unit.sim.targetPotMode ?? 'auto'
+    const dockSel = document.createElement('select')
+    dockSel.className = 'lab-source'
+    dockSel.setAttribute('aria-label', 'เลือกจุดวางปั๊มน้ำ')
+    dockSel.onchange = () => {
+      const val = dockSel.value
+      if (val === 'free') {
+        if (unit.dockedPot || unit.dockedTank) {
+          const pos = labScene?.probePosition(unit)
+          if (pos) {
+            unit.element.style.left = Math.max(0, Math.min(world.clientWidth - unit.element.offsetWidth, pos.left)) + 'px'
+            unit.element.style.top = Math.max(0, Math.min(world.clientHeight - unit.element.offsetHeight, pos.top)) + 'px'
+          }
+          dockPump(unit, null)
+          $('circuit-tip').textContent = 'หยิบปั๊มน้ำออกมาวางอิสระบนโต๊ะแล้ว'
+        }
+        return
+      }
+      const [kind, idStr] = val.split(':')
+      const host = units.find(u => u.type === kind && String(u.id) === idStr)
+      if (host && !pumpOwner(host)) {
+        dockPump(unit, host)
+        $('circuit-tip').textContent = kind === 'pot'
+          ? `ติดตั้งปั๊มน้ำบนขอบกระถาง #${host.id} แล้ว (ลากออกเพื่อหยิบออก)`
+          : `วางปั๊มน้ำจุ่มในถังน้ำ #${host.id} แล้ว (ต่อสายยางรดกระถางอัตโนมัติ)`
+      }
+    }
+    unit.dockSelect = dockSel
+
     const targetSel = document.createElement('select')
     targetSel.className = 'lab-source'
     targetSel.setAttribute('aria-label', 'เลือกกระถางที่ปั๊มน้ำรด')
@@ -1676,11 +1810,28 @@ function attachSensorControls(unit) {
       scheduleSave()
     }
     unit.targetPotSelect = targetSel
+
+    const undockBtn = document.createElement('button')
+    undockBtn.type = 'button'
+    undockBtn.className = 'soil-action'
+    undockBtn.textContent = 'หยิบปั๊มออก'
+    undockBtn.hidden = true
+    undockBtn.onclick = () => {
+      const pos = labScene?.probePosition(unit)
+      if (pos) {
+        unit.element.style.left = Math.max(0, Math.min(world.clientWidth - unit.element.offsetWidth, pos.left)) + 'px'
+        unit.element.style.top = Math.max(0, Math.min(world.clientHeight - unit.element.offsetHeight, pos.top)) + 'px'
+      }
+      dockPump(unit, null)
+      $('circuit-tip').textContent = 'หยิบปั๊มน้ำออกมาวางอิสระบนโต๊ะแล้ว'
+    }
+    unit.undockBtn = undockBtn
+
     const status = document.createElement('div')
     status.className = 'pump-status'
     status.textContent = 'หยุดทำงาน (OFF)'
     unit.statusEl = status
-    box.append(targetSel, status)
+    box.append(dockSel, targetSel, undockBtn, status)
   } else if (type === 'switch') {
     const toggle = document.createElement('button')
     toggle.className = 'switch-control'
@@ -2405,17 +2556,18 @@ function startMove(e) {
   const unit = caption ? units.find(item => item.element.contains(caption)) : labScene?.pick(e)
   if (!unit) return false
   if (handActive() && !caption && !e.shiftKey) {
-    return startModelRotate(findControlParent(unit) ?? unit, e)
+    return startModelRotate(unit.dockedPot ?? unit.dockedTank ?? findControlParent(unit) ?? unit, e)
   }
   const element = unit.element
   const isBoard = unit.type === 'board'
   selectUnit(unit)
   const trash = $('remove')
-  // Store the unbound position separately so detaching returns the probe to the bench.
+  // Store the unbound position separately so detaching returns the probe or pump to the bench.
   const water = unit.type === 'ds18b20'
+  const isPump = unit.type === 'water_pump'
   const lab = water ? waterLab : soilLab
-  const targetType = water ? 'tank' : 'pot'
-  const freePosition = water || unit.type === 'soil01' ? {left:element.style.left, top:element.style.top} : null
+  const targetType = isPump ? 'pump_host' : water ? 'tank' : 'pot'
+  const freePosition = isPump || water || unit.type === 'soil01' ? {left:element.style.left, top:element.style.top} : null
   const start = { x: e.clientX, y: e.clientY, left: element.offsetLeft, top: element.offsetTop }
   let moved = false
   const overTrash = event => {
@@ -2434,6 +2586,9 @@ function startMove(e) {
       if (unit.boundPot || unit.boundTank) {
         Object.assign(start, labScene.probePosition(unit))
         lab.bind(unit, null)
+      } else if (unit.dockedPot || unit.dockedTank) {
+        Object.assign(start, labScene.probePosition(unit))
+        dockPump(unit, null)
       }
     }
     const scale = cameraScale()
@@ -2447,10 +2602,11 @@ function startMove(e) {
     element.style.top = Math.max(offsetY, Math.min(world.clientHeight - element.offsetHeight + offsetY, top)) + 'px'
     if (freePosition) {
       const target = labScene.targetAt(move.clientX, move.clientY, targetType)
-      labScene.highlightTarget(target && !lab.owner(target) ? target : null)
+      const occupied = isPump ? pumpOwner(target) : lab.owner(target)
+      labScene.highlightTarget(target && !occupied ? target : null)
     }
     trash.classList.toggle('drop-target', overTrash(move))
-    if (unit.type === 'water_pump' || unit.type === 'pot') renderSignals()
+    if (unit.type === 'water_pump' || unit.type === 'pot' || unit.type === 'tank') renderSignals()
     else drawWires()
     scheduleSave()
   }
@@ -2465,7 +2621,18 @@ function startMove(e) {
     labScene.highlightTarget(null)
     if (moved && freePosition && event.type === 'pointerup' && !overTrash(event)) {
       const target = labScene.targetAt(event.clientX, event.clientY, targetType)
-      if (target && !lab.owner(target)) {
+      if (isPump) {
+        if (target && !pumpOwner(target)) {
+          Object.assign(element.style, freePosition)
+          dockPump(unit, target)
+          clearSelection()
+          $('circuit-tip').textContent = target.type === 'pot'
+            ? `ติดตั้งปั๊มน้ำบนขอบกระถาง #${target.id} แล้ว (ลากออกเพื่อหยิบออก)`
+            : `วางปั๊มน้ำจุ่มในถังน้ำ #${target.id} แล้ว (ต่อสายยางรดกระถางอัตโนมัติ)`
+        } else if (target) {
+          $('circuit-tip').textContent = (target.type === 'tank' ? 'ถังน้ำ' : 'กระถาง') + 'นี้มีปั๊มน้ำติดตั้งอยู่แล้ว'
+        }
+      } else if (target && !lab.owner(target)) {
         Object.assign(element.style, freePosition)
         lab.bind(unit, target)
         clearSelection()
@@ -2693,10 +2860,24 @@ $('remove').onclick = () => {
     if (selectedUnit.type === 'pot') {
       const probe = soilLab.owner(selectedUnit)
       if (probe) probe.boundPot = null
+      const dockedPump = pumpOwner(selectedUnit)
+      if (dockedPump) {
+        dockedPump.dockedPot = null
+        dockedPump.element.classList.remove('in-pump-dock')
+      }
     }
     if (selectedUnit.type === 'tank') {
       const probe = waterLab.owner(selectedUnit)
       if (probe) probe.boundTank = null
+      const dockedPump = pumpOwner(selectedUnit)
+      if (dockedPump) {
+        dockedPump.dockedTank = null
+        dockedPump.element.classList.remove('in-pump-dock')
+      }
+    }
+    if (selectedUnit.type === 'water_pump' && selectedUnit.dockedPot) {
+      selectedUnit.dockedPot.model.setSimState?.({ pumpDocked: false })
+      selectedUnit.dockedPot = null
     }
     if (selectedUnit.type === 'light_source' && selectedUnit.boundLdr) selectedUnit.boundLdr.boundLightSource = null
     if (selectedUnit.type === 'ldr01' && selectedUnit.boundLightSource) selectedUnit.boundLightSource.boundLdr = null
@@ -3464,6 +3645,7 @@ function renderSignals() {
   updateProbePorts()
   const level = usbConnected ? signalNetwork() : () => undefined
   const nextPumpStreams = []
+  const nextPumpVisuals = []
   for (const unit of units) {
     if (unit.type === 'led') {
       unit.visual.classList.toggle('lit', running && level(unit.pins.A) === 1 && level(unit.pins.K) === 0 &&
@@ -3476,15 +3658,31 @@ function renderSignals() {
       }
     } else if (unit.type === 'water_pump') {
       const active = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
-      const targetPot = active ? resolvePumpTargetPot(unit) : null
+      const targetPot = resolvePumpTargetPot(unit)
+      const fromTank = Boolean(unit.dockedTank)
       unit.element.classList.toggle('pump-active', active)
       unit.controlCard?.classList.toggle('pump-active', active)
       if (unit.statusEl) {
-        unit.statusEl.textContent = active
-          ? (targetPot ? `💧 กำลังรดน้ำ กระถาง #${targetPot.id} (${targetPot.sim.moisture}%)` : '💧 กำลังสูบน้ำ (ON)')
-          : 'หยุดทำงาน (OFF)'
+        if (active && targetPot) {
+          unit.statusEl.textContent = fromTank
+            ? `💧 รดน้ำผ่านสายยาง → กระถาง #${targetPot.id} (${targetPot.sim.moisture}%)`
+            : `💧 กำลังรดน้ำ กระถาง #${targetPot.id} (${targetPot.sim.moisture}%)`
+        } else if (active) {
+          unit.statusEl.textContent = '💧 กำลังสูบน้ำ (ON)'
+        } else if (fromTank && targetPot) {
+          unit.statusEl.textContent = `จุ่มถังน้ำ #${unit.dockedTank.id} · สายยาง → กระถาง #${targetPot.id} (OFF)`
+        } else if (unit.dockedPot) {
+          unit.statusEl.textContent = `ติดขอบกระถาง #${unit.dockedPot.id} · หยุดทำงาน (OFF)`
+        } else if (fromTank) {
+          unit.statusEl.textContent = `จุ่มถังน้ำ #${unit.dockedTank.id} · หยุดทำงาน (OFF)`
+        } else {
+          unit.statusEl.textContent = 'หยุดทำงาน (OFF)'
+        }
       }
       unit.model.setSimState?.({ active, pouringToPot: Boolean(targetPot) })
+      if (targetPot && (active || fromTank)) {
+        nextPumpVisuals.push({ pump: unit, pot: targetPot, active, fromTank })
+      }
       if (active && targetPot) nextPumpStreams.push({ pump: unit, pot: targetPot })
     } else if (unit.type === 'light_source') {
       unit.model.setSimState?.({ light: unit.sim.light ?? 55 })
@@ -3536,7 +3734,7 @@ function renderSignals() {
     }
   }
   activePumpStreams = nextPumpStreams
-  labScene?.setPumpStreams(activePumpStreams)
+  labScene?.setPumpStreams(nextPumpVisuals)
   updatePumpWaterTimer()
   diagnoseCircuit(level)
   drawWires()

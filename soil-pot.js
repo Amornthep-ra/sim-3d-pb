@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
 // Local units: base at z=0, rim diameter 200, soil at z=100.
 export const SOIL_TARGET = Object.freeze({ x: 50, y: -18, z: 100 })
+// Pump rim mount sits on the back rim (+Y), clear of Soil01 (+50,-18) and the plant (-30,+15).
+export const POT_PUMP_SLOT = Object.freeze({ x: 24, y: 92, z: 126 })
 
 const V = THREE.Vector3
 const color = value => new THREE.Color(value)
@@ -190,12 +192,42 @@ function plant(group) {
   }
 }
 
+function pumpRimClip(group) {
+  const clip = new THREE.Group()
+  const mat = new THREE.MeshStandardMaterial({ color: '#243746', roughness: 0.42, metalness: 0.35 })
+  const accent = new THREE.MeshStandardMaterial({ color: '#57dfbd', roughness: 0.35, metalness: 0.2 })
+  // U-shaped saddle clamp hugging the clay pot rim under the docked pump
+  const outerWall = new THREE.Mesh(new THREE.BoxGeometry(36, 5, 22), mat)
+  outerWall.position.set(16, 102, 102)
+  const innerWall = new THREE.Mesh(new THREE.BoxGeometry(36, 5, 18), mat)
+  innerWall.position.set(16, 83, 104)
+  const topBridge = new THREE.Mesh(new THREE.BoxGeometry(40, 24, 5), mat)
+  topBridge.position.set(16, 92.5, 113)
+  const collar = new THREE.Mesh(new THREE.BoxGeometry(28, 12, 6), accent)
+  collar.position.set(16, 92.5, 117)
+  clip.add(outerWall, innerWall, topBridge, collar)
+  clip.visible = false
+  group.add(clip)
+  return {
+    setDocked(docked) { clip.visible = Boolean(docked) },
+    dispose() {
+      for (const child of clip.children) child.geometry.dispose()
+      mat.dispose()
+      accent.dispose()
+    },
+  }
+}
+
 export function buildSoilPot() {
   const group = new THREE.Group()
   clay(group)
   const updateSoil = topsoil(group)
   const updatePlant = plant(group)
+  const rimClip = pumpRimClip(group)
   function setSimState(state) {
+    if (state && Object.hasOwn(state, 'pumpDocked')) {
+      rimClip.setDocked(state.pumpDocked)
+    }
     if (!Number.isFinite(state?.moisture)) return
     updateSoil(state)
     updatePlant(state.moisture)
@@ -207,9 +239,10 @@ export function buildSoilPot() {
     tick: () => false,
     pinPoint: () => new V(SOIL_TARGET.x, SOIL_TARGET.y, SOIL_TARGET.z),
     dispose() {
+      rimClip.dispose()
       for (const child of group.children) {
-        child.geometry.dispose()
-        child.material.dispose()
+        child.geometry?.dispose()
+        child.material?.dispose()
       }
     },
   }
