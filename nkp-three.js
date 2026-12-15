@@ -227,8 +227,8 @@ function addDisplay(group) {
     clearcoatRoughness: 0.1,
   }), 1.3)
   const oledCanvas = document.createElement('canvas')
-  oledCanvas.width = 256
-  oledCanvas.height = 128
+  oledCanvas.width = 512
+  oledCanvas.height = 256
   const oledCtx = oledCanvas.getContext('2d')
   const oledTexture = new THREE.CanvasTexture(oledCanvas)
   oledTexture.colorSpace = THREE.SRGBColorSpace
@@ -239,28 +239,45 @@ function addDisplay(group) {
   oledScreen.position.copy(point(174.5, 35, 9.92))
   group.add(oledScreen)
 
+  function drawFittedLine(rawText, x, y, maxWidth, baseSize = 26, minSize = 13) {
+    const text = String(rawText ?? '')
+    let size = baseSize
+    oledCtx.font = `bold ${size}px monospace`
+    const measured = oledCtx.measureText(text).width
+    if (measured > maxWidth) {
+      size = Math.max(minSize, Math.floor(size * (maxWidth / measured)))
+      oledCtx.font = `bold ${size}px monospace`
+      while (size > minSize && oledCtx.measureText(text).width > maxWidth) {
+        size -= 1
+        oledCtx.font = `bold ${size}px monospace`
+      }
+    }
+    oledCtx.fillText(text, x, y, maxWidth)
+  }
+
   function drawOled(lines = [], powered = true) {
-    oledCtx.clearRect(0, 0, 256, 128)
+    oledCtx.clearRect(0, 0, 512, 256)
     if (!powered) {
       oledTexture.needsUpdate = true
       return
     }
     oledCtx.fillStyle = '#071525'
-    oledCtx.fillRect(0, 0, 256, 128)
+    oledCtx.fillRect(0, 0, 512, 256)
+    oledCtx.textAlign = 'left'
+    oledCtx.textBaseline = 'middle'
     oledCtx.fillStyle = '#57dfbd'
-    oledCtx.font = 'bold 18px monospace'
-    oledCtx.fillText('NKP_ONE OLED', 10, 22)
+    oledCtx.font = 'bold 30px monospace'
+    oledCtx.fillText('NKP_ONE OLED', 20, 34)
     oledCtx.strokeStyle = '#1f536e'
-    oledCtx.lineWidth = 2
+    oledCtx.lineWidth = 3
     oledCtx.beginPath()
-    oledCtx.moveTo(8, 30)
-    oledCtx.lineTo(248, 30)
+    oledCtx.moveTo(18, 56)
+    oledCtx.lineTo(494, 56)
     oledCtx.stroke()
     oledCtx.fillStyle = '#e0f7ff'
-    oledCtx.font = 'bold 16px monospace'
     const display = lines.length ? lines.slice(-3) : ['USB-C: READY', 'JST A0-A8 OK', 'Press Run']
     display.forEach((txt, idx) => {
-      oledCtx.fillText(String(txt).slice(0, 22), 10, 56 + idx * 26)
+      drawFittedLine(txt, 20, 102 + idx * 52, 472, 26, 13)
     })
     oledTexture.needsUpdate = true
   }

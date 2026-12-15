@@ -421,26 +421,48 @@ let knobValue = 2048
 let powerOn = true
 let ioWaitConsoleShown = false
 
+function drawFittedOledLine(ctx, rawText, x, y, maxWidth, baseSize = 26, minSize = 14) {
+  const text = String(rawText ?? '')
+  let size = baseSize
+  ctx.font = `bold ${size}px monospace`
+  const measured = ctx.measureText(text).width
+  if (measured > maxWidth) {
+    size = Math.max(minSize, Math.floor(size * (maxWidth / measured)))
+    ctx.font = `bold ${size}px monospace`
+    while (size > minSize && ctx.measureText(text).width > maxWidth) {
+      size -= 1
+      ctx.font = `bold ${size}px monospace`
+    }
+  }
+  ctx.fillText(text, x, y, maxWidth)
+}
+
 function drawOledToCanvas(canvas) {
   if (!canvas) return
   const ctx = canvas.getContext('2d')
-  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  const w = canvas.width
+  const h = canvas.height
+  ctx.clearRect(0, 0, w, h)
   ctx.fillStyle = '#071525'
-  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.fillRect(0, 0, w, h)
   if (!powerOn || !usbConnected) return
+  ctx.textAlign = 'left'
+  ctx.textBaseline = 'middle'
   ctx.fillStyle = '#57dfbd'
-  ctx.font = 'bold 36px monospace'
-  ctx.fillText('NKP_ONE OLED', 24, 48)
+  ctx.font = 'bold 30px monospace'
+  ctx.fillText('NKP_ONE OLED', 20, 34)
   ctx.strokeStyle = '#1f536e'
-  ctx.lineWidth = 4
+  ctx.lineWidth = 3
   ctx.beginPath()
-  ctx.moveTo(20, 62)
-  ctx.lineTo(492, 62)
+  ctx.moveTo(18, 56)
+  ctx.lineTo(w - 18, 56)
   ctx.stroke()
   ctx.fillStyle = '#e0f7ff'
-  ctx.font = 'bold 34px monospace'
   const lines = oledBuffer.length ? oledBuffer.slice(-3) : ['USB-C: READY', 'JST A0-A8 OK', 'Press Run']
-  lines.forEach((text, index) => ctx.fillText(String(text).slice(0, 38), 24, 112 + index * 48))
+  const maxWidth = w - 40
+  lines.forEach((text, index) => {
+    drawFittedOledLine(ctx, text, 20, 102 + index * 52, maxWidth, 26, 13)
+  })
 }
 
 function updateOledPopup() {
