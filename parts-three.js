@@ -893,6 +893,7 @@ function buildWaterPump() {
   addCyl(group, 0.34, 0.34, 3.0, -36.5, -4.8, 0, copperMat, 'x', 8)
   addPinAnchor(group, '+', -37.2, 2.4, 0, { exitDir: [-1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 0 })
   addPinAnchor(group, '-', -37.2, -4.8, 0, { exitDir: [-1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 0 })
+  addPinAnchor(group, '__nozzle', 14.0, 22.0, 0, { exitDir: [0, 1, 0], rowAxis: [1, 0, 0], sideEntry: true, pinPitch: 0 })
 
   // Live animated water jet shooting out of top nozzle when pump is ON!
   const waterGroup = new THREE.Group()
@@ -923,19 +924,21 @@ function buildWaterPump() {
   }
   group.add(waterGroup)
 
-  group.userData.updateSim = ({ active = false, phase = 0 }) => {
-    waterGroup.visible = active
+  group.userData.updateSim = ({ active = false, pouringToPot = false, phase = 0 }) => {
+    waterGroup.visible = active && !pouringToPot
     if (active) {
       impellerCore.rotation.x = phase * 10
-      const pulse = 0.92 + Math.sin(phase * 14) * 0.1
-      jetMesh.scale.set(1, pulse, 1)
-      droplets.forEach((drop, i) => {
-        const u = (phase * 1.4 + i / droplets.length) % 1
-        const p = jetArc.getPoint(u)
-        drop.position.set(p.x, p.y + Math.sin(u * Math.PI) * 1.1, Math.sin(i * 2.1 + phase * 8) * 1.2)
-        const s = 0.55 + Math.sin(u * Math.PI) * 0.65
-        drop.scale.setScalar(s)
-      })
+      if (!pouringToPot) {
+        const pulse = 0.92 + Math.sin(phase * 14) * 0.1
+        jetMesh.scale.set(1, pulse, 1)
+        droplets.forEach((drop, i) => {
+          const u = (phase * 1.4 + i / droplets.length) % 1
+          const p = jetArc.getPoint(u)
+          drop.position.set(p.x, p.y + Math.sin(u * Math.PI) * 1.1, Math.sin(i * 2.1 + phase * 8) * 1.2)
+          const s = 0.55 + Math.sin(u * Math.PI) * 0.65
+          drop.scale.setScalar(s)
+        })
+      }
     }
   }
 

@@ -5,6 +5,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 // Z is up. Leave the right side of the bath clear for a probe at (40, 0, 50).
 export const WATER_LEVEL = 74
 export const WATER_RADIUS = 81
+// Submersible 3-6V water pump rests underwater in the open center-back zone.
+export const TANK_PUMP_SLOT = Object.freeze({ x: -6, y: 22, z: 42 })
 
 export function buildWaterLab() {
   const group = new THREE.Group()

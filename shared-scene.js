@@ -1,6 +1,6 @@
-import { WATER_LEVEL, WATER_RADIUS } from './water-lab.js'
+import { WATER_LEVEL, WATER_RADIUS, TANK_PUMP_SLOT } from './water-lab.js'
 import * as THREE from 'three'
-import { SOIL_TARGET } from './soil-pot.js'
+import { SOIL_TARGET, POT_PUMP_SLOT } from './soil-pot.js'
 import { buildLabModel } from './lab-models.js'
 import { createLabWires } from './lab-wires.js'
 import { getOrbit, cameraScale } from './camera.js'
@@ -36,11 +36,245 @@ export function createLabScene(world) {
   grid.setAttribute('position', new THREE.Float32BufferAttribute(dots, 3))
   scene.add(new THREE.Points(grid, new THREE.PointsMaterial({color:0x354e67, size:1.6})))
   let frame = 0
+  let pumpStreamPairs = []
+  const streamGroup = new THREE.Group()
+  streamGroup.renderOrder = 25
+  scene.add(streamGroup)
+  const streamRendered = new Map()
+  const streamOuterMat = new THREE.MeshPhysicalMaterial({
+    color: '#38bdf8',
+    transparent: true,
+    opacity: 0.72,
+    roughness: 0.08,
+    clearcoat: 1.0,
+    emissive: new THREE.Color('#0284c7'),
+    emissiveIntensity: 0.45,
+    depthWrite: false,
+  })
+  const streamCoreMat = new THREE.MeshBasicMaterial({
+    color: '#bae6fd',
+    transparent: true,
+    opacity: 0.82,
+    depthWrite: false,
+  })
+  const hoseMat = new THREE.MeshPhysicalMaterial({
+    color: '#e0f2fe',
+    transparent: true,
+    opacity: 0.38,
+    roughness: 0.14,
+    metalness: 0.05,
+    clearcoat: 0.9,
+    depthWrite: false,
+  })
+  const hoseClipMat = new THREE.MeshStandardMaterial({
+    color: '#1e293b',
+    roughness: 0.45,
+    metalness: 0.35,
+  })
+  const dropGeo = new THREE.SphereGeometry(2.4, 10, 10)
+  const hosePulseGeo = new THREE.SphereGeometry(2.05, 8, 8)
+  const hoseClipGeo = new THREE.CylinderGeometry(5.2, 5.2, 11, 16)
+  const rippleGeo = new THREE.RingGeometry(4.5, 7.2, 32)
+
+  function clearStream(key) {
+    const entry = streamRendered.get(key)
+    if (!entry) return
+    streamGroup.remove(entry.group)
+    entry.disposables.forEach(geo => geo.dispose())
+    entry.ripples.forEach(r => r.material.dispose())
+    streamRendered.delete(key)
+  }
+
+  function syncPumpStreams() {
+    const activeKeys = new Set()
+    for (const { pump, pot, active = false, fromTank = false } of pumpStreamPairs) {
+      if (!active && !fromTank) continue
+      const pumpModel = models.get(pump)?.model
+      const potModel = models.get(pot)?.model
+      if (!pumpModel || !potModel) continue
+      const key = `${pump.id}:${pot.id}`
+      activeKeys.add(key)
+
+      pumpModel.group.updateMatrixWorld(true)
+      potModel.group.updateMatrixWorld(true)
+      const nozzleWorld = pumpModel.group.localToWorld(pumpModel.pinPoint('__nozzle'))
+      const nozzleDir = new THREE.Vector3(0, 1, 0).transformDirection(pumpModel.group.matrixWorld).normalize()
+      const soilWorld = potModel.group.localToWorld(new THREE.Vector3(0, 0, SOIL_TARGET.z + 2))
+      const potUp = new THREE.Vector3(0, 0, 1).transformDirection(potModel.group.matrixWorld).normalize()
+      const tankModel = fromTank && pump.dockedTank ? models.get(pump.dockedTank)?.model : null
+      const tankUp = tankModel
+        ? new THREE.Vector3(0, 0, 1).transformDirection(tankModel.group.matrixWorld).normalize()
+        : new THREE.Vector3(0, 0, 1)
+
+      const sig = [
+        active ? 1 : 0,
+        fromTank ? 1 : 0,
+        ...nozzleWorld.toArray(),
+        ...nozzleDir.toArray(),
+        ...soilWorld.toArray(),
+        ...potModel.group.quaternion.toArray(),
+      ].map(v => Math.round(v * 10)).join('|')
+
+      let entry = streamRendered.get(key)
+      if (!entry || entry.sig !== sig) {
+        clearStream(key)
+        const g = new THREE.Group()
+        const disposables = []
+        const drops = []
+        const hosePulses = []
+        const ripples = []
+        let hoseCurve = null
+        let jetCurve = null
+        let outer = null
+
+        if (fromTank) {
+          // 3D translucent silicone hose rising out of the water tank and clipping onto the pot rim
+          const tankExit = nozzleWorld.clone().addScaledVector(tankUp, 58)
+          const potRimOver = potModel.group.localToWorld(new THREE.Vector3(10, 96, 126))
+          const potNozzleTip = potModel.group.localToWorld(new THREE.Vector3(4, 72, 114))
+          const archMid = tankExit.clone().lerp(potRimOver, 0.5)
+          archMid.z = Math.max(archMid.z, Math.max(tankExit.z, potRimOver.z) + 28)
+
+          hoseCurve = new THREE.CatmullRomCurve3([nozzleWorld, tankExit, archMid, potRimOver, potNozzleTip])
+          const hoseGeo = new THREE.TubeGeometry(hoseCurve, 48, 3.8, 12, false)
+          disposables.push(hoseGeo)
+          g.add(new THREE.Mesh(hoseGeo, hoseMat))
+
+          // Rim clip collar holding the hose tip neatly onto the pot rim
+          const clipMesh = new THREE.Mesh(hoseClipGeo, hoseClipMat)
+          clipMesh.position.copy(potNozzleTip)
+          const tipTangent = hoseCurve.getTangent(1).normalize()
+          clipMesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), tipTangent)
+          g.add(clipMesh)
+
+          if (active) {
+            const hoseWaterGeo = new THREE.TubeGeometry(hoseCurve, 48, 2.25, 10, false)
+            disposables.push(hoseWaterGeo)
+            outer = new THREE.Mesh(hoseWaterGeo, streamOuterMat)
+            g.add(outer)
+
+            for (let i = 0; i < 8; i++) {
+              const bead = new THREE.Mesh(hosePulseGeo, streamCoreMat)
+              g.add(bead)
+              hosePulses.push(bead)
+            }
+
+            // Falling jet from the rim hose tip down onto the pot soil
+            const fallMid = potNozzleTip.clone().lerp(soilWorld, 0.45)
+            fallMid.addScaledVector(potUp, 12)
+            jetCurve = new THREE.CatmullRomCurve3([potNozzleTip, fallMid, soilWorld])
+            const jetOuterGeo = new THREE.TubeGeometry(jetCurve, 24, 2.7, 10, false)
+            const jetCoreGeo = new THREE.TubeGeometry(jetCurve, 24, 1.3, 8, false)
+            disposables.push(jetOuterGeo, jetCoreGeo)
+            g.add(new THREE.Mesh(jetOuterGeo, streamOuterMat))
+            g.add(new THREE.Mesh(jetCoreGeo, streamCoreMat))
+
+            for (let i = 0; i < 8; i++) {
+              const drop = new THREE.Mesh(dropGeo, streamCoreMat)
+              g.add(drop)
+              drops.push(drop)
+            }
+          }
+        } else {
+          const dist = nozzleWorld.distanceTo(soilWorld)
+          const exitPt = nozzleWorld.clone().addScaledVector(nozzleDir, Math.min(30, dist * 0.28))
+          const entryPt = soilWorld.clone().addScaledVector(potUp, Math.min(30, dist * 0.24))
+          const midPt = exitPt.clone().lerp(entryPt, 0.5)
+          midPt.z = Math.max(midPt.z, Math.max(nozzleWorld.z, soilWorld.z) + Math.min(26, dist * 0.14))
+          jetCurve = new THREE.CatmullRomCurve3([nozzleWorld, exitPt, midPt, entryPt, soilWorld])
+
+          const outerGeo = new THREE.TubeGeometry(jetCurve, 36, 3.0, 10, false)
+          const coreGeo = new THREE.TubeGeometry(jetCurve, 36, 1.4, 8, false)
+          disposables.push(outerGeo, coreGeo)
+          outer = new THREE.Mesh(outerGeo, streamOuterMat)
+          g.add(outer, new THREE.Mesh(coreGeo, streamCoreMat))
+
+          for (let i = 0; i < 10; i++) {
+            const drop = new THREE.Mesh(dropGeo, streamCoreMat)
+            g.add(drop)
+            drops.push(drop)
+          }
+        }
+
+        if (active) {
+          for (let i = 0; i < 2; i++) {
+            const mat = new THREE.MeshBasicMaterial({
+              color: '#7dd3fc',
+              side: THREE.DoubleSide,
+              transparent: true,
+              opacity: 0.7,
+              depthWrite: false,
+            })
+            const ripple = new THREE.Mesh(rippleGeo, mat)
+            ripple.position.copy(soilWorld)
+            ripple.quaternion.copy(potModel.group.quaternion)
+            g.add(ripple)
+            ripples.push(ripple)
+          }
+        }
+
+        streamGroup.add(g)
+        entry = { group: g, outer, hoseCurve, jetCurve, hosePulses, drops, ripples, disposables, active, sig }
+        streamRendered.set(key, entry)
+      }
+    }
+    for (const key of [...streamRendered.keys()]) {
+      if (!activeKeys.has(key)) clearStream(key)
+    }
+  }
+
+  function tickPumpStreams(now) {
+    if (!streamRendered.size) return false
+    const t = now * 0.0018
+    let anyActive = false
+    for (const entry of streamRendered.values()) {
+      if (!entry.active) continue
+      anyActive = true
+      const pulse = 0.88 + Math.sin(t * 14) * 0.12
+      if (entry.outer) entry.outer.material.opacity = 0.62 + Math.sin(t * 10) * 0.12
+      if (entry.hoseCurve && entry.hosePulses.length) {
+        entry.hosePulses.forEach((bead, i) => {
+          const u = (t * 0.95 + i / entry.hosePulses.length) % 1
+          bead.position.copy(entry.hoseCurve.getPoint(u))
+          bead.scale.setScalar((0.7 + Math.sin(u * Math.PI) * 0.4) * pulse)
+        })
+      }
+      if (entry.jetCurve) {
+        entry.drops.forEach((drop, i) => {
+          const u = (t * 1.35 + i / entry.drops.length) % 1
+          const p = entry.jetCurve.getPoint(u)
+          drop.position.set(
+            p.x + Math.sin(t * 8 + i * 2.1) * 1.4,
+            p.y + Math.cos(t * 7 + i * 1.7) * 1.4,
+            p.z,
+          )
+          const s = (0.55 + Math.sin(u * Math.PI) * 0.65) * pulse
+          drop.scale.setScalar(s)
+        })
+      }
+      entry.ripples.forEach((ripple, i) => {
+        const u = (t * 1.15 + i * 0.5) % 1
+        ripple.scale.setScalar(0.55 + u * 2.6)
+        ripple.material.opacity = (1 - u) * 0.72
+      })
+    }
+    return anyActive
+  }
+
+  function setPumpStreams(pairs) {
+    pumpStreamPairs = pairs ?? []
+    syncPumpStreams()
+    invalidate()
+  }
+
   function invalidate() {
     if (frame) return
     frame = requestAnimationFrame(now => {
       frame = 0
-      for (const { model } of models.values()) if (model.tick(now)) invalidate()
+      let more = false
+      for (const { model } of models.values()) if (model.tick(now)) more = true
+      if (tickPumpStreams(now)) more = true
+      if (more) invalidate()
       renderer.render(scene, camera)
     })
   }
@@ -144,6 +378,16 @@ export function createLabScene(world) {
   const insertRotation = new THREE.Quaternion().setFromEuler(
     new THREE.Euler(0, Math.PI * 0.28, Math.PI * 0.86, 'ZYX')
   )
+  // Water pump docked on pot rim: nozzle (+Y) aims inward/down toward soil, wires (-X) stick cleanly outward (+X).
+  const potPumpAt = new THREE.Vector3().copy(POT_PUMP_SLOT)
+  const potPumpRotation = new THREE.Quaternion().setFromEuler(
+    new THREE.Euler(0.22, 0, Math.PI, 'ZYX')
+  )
+  // Water pump submerged in tank: nozzle (+Y) points straight UP (+Z) for the 3D silicone hose, wires (-X) angle cleanly toward back-right rim.
+  const tankPumpAt = new THREE.Vector3().copy(TANK_PUMP_SLOT)
+  const tankPumpRotation = new THREE.Quaternion()
+    .setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI * 0.65)
+    .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2))
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(soilRadius - 4, soilRadius, 80),
     new THREE.MeshBasicMaterial({
@@ -169,16 +413,21 @@ export function createLabScene(world) {
     ring.scale.copy(group.scale).multiplyScalar(water ? WATER_RADIUS/soilRadius : 1)
   }
   function targetAt(clientX, clientY, type) {
-    const plane = type === 'tank' ? waterPlane : soilPlane
-    const radius = type === 'tank' ? WATER_RADIUS : soilRadius
     const { ray } = controlRay({ clientX, clientY })
     let result = null
     let nearest = Infinity
     for (const [unit, {model}] of models) {
-      if (unit.type !== type) continue
+      if (type === 'pump_host') {
+        if (unit.type !== 'pot' && unit.type !== 'tank') continue
+      } else if (unit.type !== type) {
+        continue
+      }
+      const isTank = unit.type === 'tank'
+      const plane = isTank ? waterPlane : soilPlane
+      const radius = isTank ? WATER_RADIUS + 8 : soilRadius + 16
       const matrix = model.group.matrixWorld
       const localRay = ray.clone().applyMatrix4(matrix.clone().invert())
-      // Only the exposed side of the surface can accept the probe.
+      // Only the exposed side of the surface can accept the probe or pump.
       if (localRay.direction.z >= 0) continue
       const point = localRay.intersectPlane(plane, new THREE.Vector3())
       if (!point || Math.hypot(point.x, point.y) > radius) continue
@@ -210,11 +459,24 @@ export function createLabScene(world) {
     }, camera)
     const roots = new Map()
     for (const [unit, {model}] of models) roots.set(model.group, unit)
-    for (const hit of ray.intersectObjects([...roots.keys()])) {
+    const unitOf = hit => {
       for (let node = hit.object; node?.visible; node = node.parent) {
         if (roots.has(node)) return roots.get(node)
       }
+      return null
     }
+    let firstHit = null
+    for (const hit of ray.intersectObjects([...roots.keys()])) {
+      const hitUnit = unitOf(hit)
+      if (!hitUnit) continue
+      if (!firstHit) firstHit = hitUnit
+      // Allow grabbing a submerged/docked water pump directly through translucent tank glass/water or pot leaves.
+      if (hitUnit.type === 'water_pump' && (hitUnit.dockedTank === firstHit || hitUnit.dockedPot === firstHit)) {
+        return hitUnit
+      }
+      if (hitUnit !== firstHit) break
+    }
+    if (firstHit) return firstHit
     // A narrow grab area bridges gaps between prongs on fork-shaped sensors.
     for (const [unit] of models) {
       if (unit.type === 'board') continue
@@ -249,6 +511,8 @@ export function createLabScene(world) {
       const lightHolder = unit.type === 'ldr01' ? models.get(unit.boundLightSource)?.model.group : null
       const climateHolder = (unit.type === 'dht11' || unit.type === 'sensor') ? models.get(unit.boundClimateChamber)?.model.group : null
       const irHolder = unit.type === 'ir_sensor' ? models.get(unit.boundIrTarget)?.model.group : null
+      const pumpPotHolder = unit.type === 'water_pump' ? models.get(unit.dockedPot)?.model.group : null
+      const pumpTankHolder = unit.type === 'water_pump' ? models.get(unit.dockedTank)?.model.group : null
       group.scale.setScalar(pot ? 1.3 : (unit.type === 'tank' || unit.type === 'home') ? 1 : scale)
       if (tank) {
         // Anchor the stainless tip under water and leave the JST plug above the rim.
@@ -260,6 +524,14 @@ export function createLabScene(world) {
         group.position.copy(insertAt).applyMatrix4(holder.matrixWorld)
         // Six units along the tines sit at the surface. The head stays exposed.
         group.translateX(-6 * scale)
+      } else if (pumpPotHolder) {
+        group.quaternion.copy(pumpPotHolder.quaternion).multiply(potPumpRotation)
+        group.scale.setScalar(Math.min(scale, pumpPotHolder.scale.x * 1.48))
+        group.position.copy(potPumpAt).applyMatrix4(pumpPotHolder.matrixWorld)
+      } else if (pumpTankHolder) {
+        group.quaternion.copy(pumpTankHolder.quaternion).multiply(tankPumpRotation)
+        group.scale.setScalar(Math.min(scale, pumpTankHolder.scale.x * 1.38))
+        group.position.copy(tankPumpAt).applyMatrix4(pumpTankHolder.matrixWorld)
       } else if (lightHolder) {
         group.quaternion.copy(lightHolder.quaternion)
         group.scale.setScalar(lightHolder.scale.x * 2)
@@ -297,6 +569,7 @@ export function createLabScene(world) {
       setRotation(pitch, yaw, roll = 0) {
         freeRotation.setFromEuler(new THREE.Euler(...[pitch, yaw, -roll].map(THREE.MathUtils.degToRad)))
         if (origin) layout()
+        if (pumpStreamPairs.length) syncPumpStreams()
         invalidate()
       },
       setOnUpdate(fn) {
@@ -331,6 +604,7 @@ export function createLabScene(world) {
         models.delete(unit)
         scene.remove(group)
         model.dispose()
+        syncPumpStreams()
         invalidate()
       },
     }
@@ -357,10 +631,11 @@ export function createLabScene(world) {
     for (const [unit, entry] of models) if (isEnvironment(unit)) entry.layout()
     for (const [unit, entry] of models) if (!isEnvironment(unit)) entry.layout()
     wires.update(connections, selected, pinSocket, preview && {...preview, b:waypoint(preview.b)}, shorts)
+    syncPumpStreams()
     invalidate()
   }
   const waypoint = p => new THREE.Vector3(p.x,-p.y,12)
-  return { createUnit, pick, targetAt, highlightTarget, probePosition, sync, unproject, projectPlane: (x,y) => project(new THREE.Vector3(x,-y,0)),
+  return { createUnit, pick, targetAt, highlightTarget, probePosition, setPumpStreams, sync, unproject, projectPlane: (x,y) => project(new THREE.Vector3(x,-y,0)),
     pinOnPlane(pin) {
       const p = pinPosition(pin)
       return { x:p.x, y:-p.y }
