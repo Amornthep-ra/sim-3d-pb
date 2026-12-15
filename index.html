@@ -10,6 +10,8 @@
 <link rel="stylesheet" href="editor.css">
 <link rel="stylesheet" href="camera.css">
 <link rel="stylesheet" href="fold.css">
+<link rel="stylesheet" href="soil.css">
+<link rel="stylesheet" href="water.css">
 <script type="module" src="./app.js"></script>
 <script type="module" src="./editor.js"></script>
 </head>
@@ -165,6 +167,44 @@
             <div class="drawer-tabs" role="tablist" aria-label="สลับรายการอุปกรณ์และปรับค่า">
               <button id="drawer-tab-parts" class="drawer-tab" type="button" role="tab" aria-selected="true" aria-controls="drawer-pane-parts">อุปกรณ์</button>
               <button id="drawer-tab-controls" class="drawer-tab" type="button" role="tab" aria-selected="false" aria-controls="drawer-pane-controls">ปรับค่า <small id="controls-count" class="drawer-badge"></small></button>
+              <button id="drawer-tab-environment" class="drawer-tab" type="button" role="tab" aria-selected="false" aria-controls="drawer-pane-environment">สภาพแวดล้อม</button>
+            </div>
+            <div id="drawer-pane-environment" class="drawer-pane" role="tabpanel" aria-labelledby="drawer-tab-environment" hidden>
+              <div class="soil-art">
+                <svg viewBox="0 0 200 145" aria-hidden="true">
+                  <defs><linearGradient id="clay"><stop stop-color="#a95138"/><stop offset=".37" stop-color="#ed9860"/><stop offset="1" stop-color="#963c29"/></linearGradient></defs>
+                  <ellipse cx="100" cy="132" rx="58" ry="8" fill="#07121d" opacity=".55"/>
+                  <path d="M55 76L66 128Q100 141 134 128L145 76" fill="url(#clay)"/>
+                  <path d="M50 72V85Q100 105 150 85V72" fill="url(#clay)"/>
+                  <ellipse cx="100" cy="73" rx="50" ry="13" fill="#ffb784"/>
+                  <ellipse cx="100" cy="74" rx="44" ry="9" fill="#513325"/>
+                  <path d="M96 76Q94 45 86 27M93 58L68 46M94 50L114 32" stroke="#8acb6c" stroke-width="4" fill="none"/>
+                  <path fill="#67bf72" d="M87 36Q54 38 56 7Q91 6 87 36M91 59Q79 31 39 41Q56 75 91 59"/>
+                  <path fill="#a6dc6b" d="M96 48Q92 8 142 13Q140 46 96 48"/>
+                  <path stroke="#d8f9aa" stroke-width="1.6" d="M85 33L65 15M99 45L131 20M84 57L51 45"/>
+                  <g transform="rotate(16 122 76)"><path d="M119 74V48M125 74V48" stroke="#92abb6" stroke-width="4"/><rect x="115" y="30" width="14" height="25" rx="3" fill="#0b1220"/><rect x="118" y="32" width="8" height="7" fill="#e1eef1"/><circle cx="122" cy="46" r="2" fill="#57dfbd"/></g>
+                </svg>
+                <strong>กระถางต้นไม้</strong><small>ทดลองวัดความชื้นในดินด้วย Soil01</small>
+              </div>
+              <button class="soil-action" id="add-soil-kit" type="button">＋ กระถางพร้อม Soil01 ที่ A0</button>
+              <button class="soil-action" id="add-pot" type="button">＋ เฉพาะกระถาง</button>
+              <p id="soil-help" role="status">มี Soil01 อยู่แล้ว? เพิ่มเฉพาะกระถาง แล้วเลือกกระถางในแท็บปรับค่า</p>
+              <p>ขณะ Run ความชื้นลด 1 จุดทุก 5 วินาที รดน้ำเพื่อเพิ่ม 15 จุด</p>
+              <div class="soil-art water-art">
+                <svg viewBox="0 0 200 110" aria-hidden="true">
+                  <path d="M50 22 V88 A50 12 0 0 0 150 88 V22" stroke="#9bdaf5" fill="#13324e"/>
+                  <path d="M51 51 V87 A49 12 0 0 0 149 87 V51" fill="#197bb5"/>
+                  <ellipse cx="100" cy="51" rx="49" ry="11" fill="#49caf4"/>
+                  <ellipse cx="100" cy="22" rx="50" ry="11" fill="none" stroke="#9bdaf5" stroke-width="2"/>
+                  <path d="M101 73 L137 9" stroke="#c9e9f9" stroke-width="9" stroke-linecap="round"/>
+                  <path d="M122 36 L137 9" stroke="#355572" stroke-width="10" stroke-linecap="round"/>
+                  <path d="M51 51 Q100 74 149 51 V87 A49 12 0 0 1 51 87Z" fill="#25a6ef" opacity=".42"/>
+                </svg>
+                <strong>ถังน้ำ</strong><small>ทดลองวัดอุณหภูมิน้ำด้วย DS18B20</small>
+              </div>
+              <button class="soil-action" id="kit-ds18b20" type="button">＋ ถังน้ำพร้อม DS18B20 ที่ A1</button>
+              <button class="soil-action" id="add-tank" type="button">＋ เฉพาะถังน้ำ</button>
+              <p id="water-help" role="status">มี DS18B20 แล้ว? เลือกถังน้ำในแท็บปรับค่า</p>
             </div>
             <div id="drawer-pane-parts" class="drawer-pane" role="tabpanel" aria-labelledby="drawer-tab-parts">
               <div id="part-buttons" class="drawer-part-list"></div>
