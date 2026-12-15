@@ -1367,6 +1367,34 @@ $('toggle-left-drawer')?.addEventListener('click', () => {
   setControlsFolded(!controlsFolded)
 })
 
+function setCardCollapsed(card, collapsed) {
+  if (!card) return
+  card.classList.toggle('collapsed', collapsed)
+  const head = card.querySelector('.control-card-head')
+  if (head) head.setAttribute('aria-expanded', String(!collapsed))
+  updateFoldAllButton()
+}
+
+function updateFoldAllButton() {
+  const list = $('controls-list')
+  const toolbar = $('controls-toolbar')
+  const btn = $('toggle-all-cards')
+  if (!list || !toolbar || !btn) return
+  const cards = [...list.querySelectorAll('.control-card')]
+  toolbar.hidden = cards.length < 2
+  if (cards.length < 2) return
+  const allCollapsed = cards.every(card => card.classList.contains('collapsed'))
+  btn.textContent = allCollapsed ? 'กางทั้งหมด' : 'พับทั้งหมด'
+}
+
+$('toggle-all-cards')?.addEventListener('click', () => {
+  const list = $('controls-list')
+  if (!list) return
+  const cards = [...list.querySelectorAll('.control-card')]
+  const shouldCollapse = cards.some(card => !card.classList.contains('collapsed'))
+  for (const card of cards) setCardCollapsed(card, shouldCollapse)
+})
+
 function syncControlsPanel() {
   const list = $('controls-list')
   const count = $('controls-count')
@@ -1375,6 +1403,7 @@ function syncControlsPanel() {
   const cardsCount = list.children.length
   if (count) count.textContent = cardsCount ? String(cardsCount) : ''
   if (empty) empty.hidden = cardsCount > 0
+  updateFoldAllButton()
 }
 
 function attachSensorControls(unit) {
@@ -1385,15 +1414,29 @@ function attachSensorControls(unit) {
   const card = document.createElement('div')
   card.className = 'control-card'
 
-  const head = document.createElement('div')
+  const head = document.createElement('button')
+  head.type = 'button'
   head.className = 'control-card-head'
+  head.setAttribute('aria-expanded', 'true')
+  head.title = 'คลิกเพื่อพับหรือกางการปรับค่าอุปกรณ์นี้'
   const title = document.createElement('strong')
   title.textContent = components[type].label
+  const rightMeta = document.createElement('span')
+  rightMeta.className = 'control-card-right'
   const dot = document.createElement('span')
   dot.className = 'control-dot'
   dot.title = 'สถานะไฟเลี้ยง / การทำงาน'
-  head.append(title, dot)
-  head.onclick = () => selectUnit(unit)
+  const chevron = document.createElement('span')
+  chevron.className = 'control-card-chevron'
+  chevron.setAttribute('aria-hidden', 'true')
+  chevron.textContent = '▾'
+  rightMeta.append(dot, chevron)
+  head.append(title, rightMeta)
+  head.onclick = () => {
+    const nextCollapsed = !card.classList.contains('collapsed')
+    selectUnit(unit, { expandCard: false })
+    setCardCollapsed(card, nextCollapsed)
+  }
   card.append(head)
 
   const box = document.createElement('div')
@@ -2297,11 +2340,14 @@ function selectWireAt(index) {
   drawWires()
 }
 
-function selectUnit(unit) {
+function selectUnit(unit, { expandCard = true } = {}) {
   clearSelection()
   selectedUnit = unit
   unit.element.classList.add('selected')
   unit.controlCard?.classList.add('selected')
+  if (expandCard && unit.controlCard?.classList.contains('collapsed')) {
+    setCardCollapsed(unit.controlCard, false)
+  }
   if (drawerTab === 'controls') unit.controlCard?.scrollIntoView({ block: 'nearest' })
   $('remove').disabled = unit.type === 'board'
   $('inspect-part').disabled = !isPrinceBotPart(unit.type)

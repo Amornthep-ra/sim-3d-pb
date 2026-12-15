@@ -403,12 +403,55 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
   cursor: pointer;
+}
+.control-card-head:hover strong {
+  color: var(--sky);
 }
 .control-card-head strong {
   font-size: 12px;
   color: var(--text);
   line-height: 1.25;
+  transition: color 0.14s;
+}
+.control-card-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+}
+.control-card-chevron {
+  display: inline-block;
+  font-size: 12px;
+  line-height: 1;
+  color: var(--muted);
+  transition: transform 0.16s ease, color 0.14s;
+}
+.control-card.collapsed {
+  gap: 0;
+  padding: 8px 10px;
+}
+.control-card.collapsed > .sensor-controls {
+  display: none;
+}
+.control-card.collapsed .control-card-chevron {
+  transform: rotate(-90deg);
+}
+.controls-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  padding: 8px 10px 0;
+}
+.controls-fold-all {
+  padding: 4px 9px;
+  font-size: 11px;
+  border-radius: 7px;
 }
 .control-dot {
   width: 8px;
