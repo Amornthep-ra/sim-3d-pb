@@ -20,13 +20,50 @@ function cablePath(anchors) {
   const curve = new THREE.CurvePath()
   const mids = []
   for (let i = 0; i < anchors.length - 1; i++) {
-    const a = anchors[i]
-    const b = anchors[i + 1]
-    const mid = a.clone().lerp(b, 0.5)
-    mids.push(mid)
+    mids.push(anchors[i].clone().lerp(anchors[i + 1], 0.5))
+  }
+
+  const addLine = (a, b) => {
     if (a.distanceToSquared(b) > 1e-8) {
       curve.add(new THREE.LineCurve3(a.clone(), b.clone()))
     }
+  }
+
+  let current = anchors[0].clone()
+  for (let i = 1; i < anchors.length - 1; i++) {
+    const previous = anchors[i - 1]
+    const corner = anchors[i]
+    const next = anchors[i + 1]
+    const incoming = corner.clone().sub(previous)
+    const outgoing = next.clone().sub(corner)
+    const incomingLength = incoming.length()
+    const outgoingLength = outgoing.length()
+    if (incomingLength < 1e-4 || outgoingLength < 1e-4) continue
+
+    incoming.normalize()
+    outgoing.normalize()
+    const alignment = incoming.dot(outgoing)
+    if (alignment > 0.995) continue
+    if (alignment < -0.95) {
+      addLine(current, corner)
+      current = corner.clone()
+      continue
+    }
+
+    const radius = Math.min(10, incomingLength * 0.25, outgoingLength * 0.25)
+    const entry = corner.clone().addScaledVector(incoming, -radius)
+    const exit = corner.clone().addScaledVector(outgoing, radius)
+    addLine(current, entry)
+    curve.add(new THREE.CubicBezierCurve3(
+      entry,
+      entry.clone().addScaledVector(incoming, radius * 0.55),
+      exit.clone().addScaledVector(outgoing, -radius * 0.55),
+      exit,
+    ))
+    current = exit
+  }
+  if (anchors.length > 1) {
+    addLine(current, anchors[anchors.length - 1])
   }
   return { curve, mids }
 }
