@@ -168,6 +168,7 @@ const components = {
   sensor: { label: 'DHT22', pins: ['VCC', 'DATA', 'NC', 'GND'] },
   servo: { label: 'Servo Motor', pins: ['SIG', 'VCC', 'GND'] },
   ic: { label: 'IC 74HC00', pins: ['1A', '1B', '1Y', '2A', '2B', '2Y', 'GND', '3Y', '3A', '3B', '4Y', '4A', '4B', 'VCC'] },
+  home: { label: 'Home', shortLabel: 'Home', pins: [], prop: true, hint: 'โมเดลบ้าน 3D' },
 }
 
 const SKETCH_PRESETS = [
@@ -911,13 +912,20 @@ $('wire-toggle').onclick = () => {
 
 // Populate Left Smart Drawer component catalog (PrinceBot sensors & pump + basic parts)
 let addedBasicDivider = false
+let addedPropDivider = false
 const pbHeader = document.createElement('div')
 pbHeader.className = 'part-menu-divider'
 pbHeader.textContent = 'PRINCEBOT 3D PARTS'
 $('part-buttons').append(pbHeader)
 for (const [type, part] of Object.entries(components)) {
   if (type === 'pot' || type === 'tank') continue
-  if (!part.princebot && !addedBasicDivider) {
+  if (part.prop && !addedPropDivider) {
+    addedPropDivider = true
+    const divider = document.createElement('div')
+    divider.className = 'part-menu-divider'
+    divider.textContent = '3D PROPS'
+    $('part-buttons').append(divider)
+  } else if (!part.princebot && !part.prop && !addedBasicDivider) {
     addedBasicDivider = true
     const divider = document.createElement('div')
     divider.className = 'part-menu-divider'
@@ -927,7 +935,7 @@ for (const [type, part] of Object.entries(components)) {
   const button = document.createElement('button')
   button.type = 'button'
   button.className = 'drawer-part-card'
-  const pinHint = part.isJst ? 'JST 2.0 (A0–A8)' : (part.pins ? part.pins.join(' · ') : '3D Part')
+  const pinHint = part.hint || (part.isJst ? 'JST 2.0 (A0–A8)' : (part.pins?.length ? part.pins.join(' · ') : '3D Model'))
   const meta = document.createElement('span')
   meta.className = 'drawer-part-meta'
   const strong = document.createElement('strong')
@@ -2023,7 +2031,10 @@ function addUnit(type, restoredUnit = null) {
     element.append(unit.servoAngleLabel)
     updateServoDisplay(unit)
   }
-  if (type === 'pot' || type === 'tank') {
+  if (type === 'home') {
+    element.classList.add('home-unit')
+    attachRotateGizmo(unit)
+  } else if (type === 'pot' || type === 'tank') {
     element.classList.add(type + '-unit')
     caption.textContent = (type === 'pot' ? 'กระถาง #' : 'ถังน้ำ #') + unit.id
     attachRotateGizmo(unit)

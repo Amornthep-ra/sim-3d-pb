@@ -955,6 +955,9 @@
 #world .webgl-model { overflow:visible; }
 #world .basic-unit { width:144px; }
 #world .basic-unit .model-control { height:100px; }
+#world .home-unit { width:196px; }
+#world .home-unit .model-control { height:150px; }
+#world .home-unit .unit-caption { margin-top:6px; }
 #world .basic-unit .part-pin { width:11px; height:11px; }
 #world .basic-unit .unit-caption { margin-top:6px; }
 .world-wrap:not(.hand-mode) #world .unit:not(.board-unit) :is(.model-control,.unit-caption) { cursor:grab; }
