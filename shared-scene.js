@@ -29,12 +29,6 @@ export function createLabScene(world) {
   const wires = createLabWires(scene)
   const models = new Map()
   const center = new THREE.Vector3(world.clientWidth / 2, -world.clientHeight / 2, 0)
-  const dots = []
-  for (let x = 8; x < world.clientWidth; x += 16)
-    for (let y = 8; y < world.clientHeight; y += 16) dots.push(x, -y, -16)
-  const grid = new THREE.BufferGeometry()
-  grid.setAttribute('position', new THREE.Float32BufferAttribute(dots, 3))
-  scene.add(new THREE.Points(grid, new THREE.PointsMaterial({color:0x354e67, size:1.6})))
   let frame = 0
   let pumpStreamPairs = []
   const streamGroup = new THREE.Group()

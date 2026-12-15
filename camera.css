@@ -12,10 +12,17 @@
   min-height: 0;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
+  background-color: var(--bg);
+  background-image: radial-gradient(circle, color-mix(in srgb,var(--muted) 38%,transparent) .75px, transparent 1.2px);
+  background-position: 0 0;
+  background-repeat: repeat;
 }
 #world {
   transform-origin: 0 0;
   transition: none;
+  background: transparent;
+  border: 0;
+  box-shadow: none;
 }
 .world-wrap.hand-mode {
   touch-action: none;

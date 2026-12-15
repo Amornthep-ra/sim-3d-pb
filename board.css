@@ -5,10 +5,8 @@
   height: 1600px;
   transform: none;
   box-shadow: none;
-  background-color: #14253991;
-  background-image: radial-gradient(#4b708c90 1px, transparent 1px);
-  background-size: 16px 16px;
-  border: 1px solid #31638480;
+  background: transparent;
+  border: 0;
 }
 .viewport .world-wrap {
   flex: 1 1 clamp(520px, 80vh, 620px);
@@ -1038,7 +1036,7 @@
   pointer-events:auto;
 }
 #world { background:transparent; border:0; }
-.viewport .world-wrap { background:#101e31; }
+.viewport .world-wrap { background:var(--bg); }
 #world .webgl-model { overflow:visible; }
 #world .basic-unit { width:144px; }
 #world .basic-unit .model-control { height:100px; }
@@ -1593,4 +1591,57 @@
   font:600 11px var(--mono);
   background:#102a40;
   color:#89dafd;
+}
+
+/* Theme-aware Lab surfaces */
+.controls-panel,
+.controls-panel.smart-drawer,
+.controls-inner,
+.drawer-tabs,
+.control-card,
+.lab-dock,
+.context-bar,
+.output-panel,
+.oled-dialog-head,
+.oled-dialog-actions,
+#oled-dialog,
+#confirm-back-dialog,
+#board-dialog {
+  background: var(--panel);
+  color: var(--text);
+  border-color: var(--line);
+  box-shadow: 0 12px 30px var(--shadow);
+}
+.drawer-tab,
+.drawer-part-card,
+.control-card,
+.lab-dock .dock-btn,
+.lab-dock .dock-icon,
+.pin,
+.unit-caption,
+.oled-status,
+.control-port {
+  color: var(--text);
+  background: var(--surface);
+  border-color: var(--line);
+}
+.drawer-tab[aria-selected="true"],
+.lab-dock .dock-btn[aria-pressed="true"] {
+  color: var(--sky);
+  background: var(--surface-hover);
+  border-color: var(--sky);
+}
+.unit:not(.board-unit) .unit-caption,
+.control-card-head strong,
+.drawer-part-meta strong,
+.drawer-part-meta small {
+  color: var(--text);
+}
+.pin { color: var(--text); }
+.lab-dock { backdrop-filter: blur(12px); }
+#world { background:transparent; border:0; box-shadow:none; }
+.viewport .world-wrap {
+  background-color:var(--bg);
+  background-image:radial-gradient(circle,color-mix(in srgb,var(--muted) 38%,transparent) .75px,transparent 1.2px);
+  background-repeat:repeat;
 }
