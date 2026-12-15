@@ -16,44 +16,18 @@ function makeSocketBasis(rowAxis, exitDir) {
   return { x, y, z }
 }
 
-// Shape each 3D cable so it exits straight out of both sockets with zero gap
-// and glides smoothly through user waypoints without jagged Z-spikes.
-function cablePath(anchors, startDir, endDir) {
-  const controls = []
+function cablePath(anchors) {
+  const curve = new THREE.CurvePath()
   const mids = []
-  const totalSegments = anchors.length - 1
-  for (let i = 0; i < totalSegments; i++) {
+  for (let i = 0; i < anchors.length - 1; i++) {
     const a = anchors[i]
     const b = anchors[i + 1]
-    const span = a.distanceTo(b)
-    const lead = Math.min(18, Math.max(3, span * 0.16))
     const mid = a.clone().lerp(b, 0.5)
-
-    if (i === 0) controls.push(a.clone())
-    if (i === 0 && startDir) {
-      controls.push(a.clone().addScaledVector(startDir, lead))
-    }
-
-    if (totalSegments === 1) {
-      const arch = Math.min(22, span * 0.085)
-      mid.z = Math.max(mid.z, Math.max(a.z, b.z) + arch)
-      const bow = Math.min(0.045, 20 / (span || 1))
-      mid.x += (b.y - a.y) * bow
-      mid.y -= (b.x - a.x) * bow
-      controls.push(mid)
-    } else {
-      mid.z += Math.min(6, span * 0.03)
-      controls.push(mid)
-    }
-
-    if (i === totalSegments - 1 && endDir) {
-      controls.push(b.clone().addScaledVector(endDir, lead))
-    }
-    controls.push(b.clone())
     mids.push(mid)
+    if (a.distanceToSquared(b) > 1e-8) {
+      curve.add(new THREE.LineCurve3(a.clone(), b.clone()))
+    }
   }
-  const curve = new THREE.CatmullRomCurve3(controls, false, 'centripetal', 0.4)
-  curve.arcLengthDivisions = Math.max(200, controls.length * 10)
   return { curve, mids }
 }
 
@@ -198,7 +172,7 @@ export function createLabWires(scene) {
       let centerMids = []
 
       if (pending) {
-        const { curve, mids } = cablePath(anchors, sockA.exitDir, null)
+        const { curve, mids } = cablePath(anchors)
         centerCurve = curve
         centerMids = mids
         const geo = cableGeometry(curve, jst ? 2 : 1.5, true)
@@ -209,7 +183,7 @@ export function createLabWires(scene) {
         const startCenter = sockA.pos.clone().addScaledVector(plugA.exitDir, plugA.exitOffset)
         const endCenter = sockB.pos.clone().addScaledVector(plugB.exitDir, plugB.exitOffset)
         const centerAnchors = [startCenter, ...cleanWaypoints, endCenter]
-        const { curve, mids } = cablePath(centerAnchors, plugA.exitDir, plugB.exitDir)
+        const { curve, mids } = cablePath(centerAnchors)
         centerCurve = curve
         centerMids = mids
 
@@ -229,7 +203,7 @@ export function createLabWires(scene) {
           const strandEnd = endCenter.clone().addScaledVector(plugB.rowAxis, offsetIdx * signB * plugB.pinPitch)
           const strandWaypoints = cleanWaypoints.map(wp => wp.clone().addScaledVector(ribbonPerp, offsetIdx * 2.5))
           const strandAnchors = [strandStart, ...strandWaypoints, strandEnd]
-          const strandPath = cablePath(strandAnchors, plugA.exitDir, plugB.exitDir).curve
+          const strandPath = cablePath(strandAnchors).curve
           const geo = cableGeometry(strandPath, wireRadius, false)
           group.add(new THREE.Mesh(geo, material(shorted ? '#ff3b5c' : color)))
         })
@@ -239,7 +213,7 @@ export function createLabWires(scene) {
         const startPos = sockA.pos.clone().addScaledVector(bootA.exitDir, bootA.exitOffset)
         const endPos = sockB.pos.clone().addScaledVector(bootB.exitDir, bootB.exitOffset)
         const jumperAnchors = [startPos, ...cleanWaypoints, endPos]
-        const { curve, mids } = cablePath(jumperAnchors, bootA.exitDir, bootB.exitDir)
+        const { curve, mids } = cablePath(jumperAnchors)
         centerCurve = curve
         centerMids = mids
         const color = shorted ? '#ff3b5c' : selected ? '#ffffff' : wire.color ?? colors[key % colors.length]
