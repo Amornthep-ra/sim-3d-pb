@@ -102,6 +102,20 @@ export const PRINCEBOT_PARTS = {
     ],
     description: 'ปั๊มน้ำจุ่มขนาดเล็ก DC 3–6V พร้อมขั้วสายแดง/ดำ เมื่อได้รับไฟจะแสดงแอนิเมชันสูบน้ำพุ่งจากท่อจริง',
   },
+  relay01: {
+    label: 'Relay Module RM01 (JST 2.0)',
+    shortLabel: 'Relay RM01',
+    category: 'Actuator (JST 2.0)',
+    connector: 'jst',
+    pins: ['JST 2.0', 'NO', 'C', 'NC'],
+    pinDetails: [
+      ['JST 2.0 (VCC·S·GND)', 'ต่อสาย JST 2.0 เข้าพอร์ต A2/A4–A8 (GPIO ที่สั่ง OUTPUT ได้)'],
+      ['NO (Normally Open)', 'ปกติเปิด — เชื่อมกับ C เมื่อรีเลย์ทำงาน (HIGH)'],
+      ['C (Common)', 'ขั้วร่วม ต่อไฟเลี้ยงหรือวงจรที่ต้องการตัดต่อ'],
+      ['NC (Normally Closed)', 'ปกติปิด — เชื่อมกับ C เมื่อรีเลย์หยุดทำงาน (LOW)'],
+    ],
+    description: 'โมดูลรีเลย์ 1 ช่อง PrinceBot RM01 (HKE HRS4H-S-DC3V) หัวต่อ JST 2.0 3-pin พร้อมขั้วสกรู NO / C / NC สำหรับตัดต่อปั๊มน้ำหรือโหลดได้จริง',
+  },
 }
 
 export const PRINCEBOT_CABLES = {
@@ -116,6 +130,18 @@ export const PRINCEBOT_CABLES = {
       ['สีดำ (GND)', 'กราวด์ร่วม'],
     ],
     description: 'ใช้เครื่องมือ "สาย JST 2.0" ในห้องทดลอง คลิกพอร์ต A0–A8 ของบอร์ดแล้วคลิกช่อง JST 2.0 ของเซนเซอร์เพื่อเสียบต่อสาย 3 เส้นทันที',
+  },
+  servo_cable: {
+    label: 'สายไฟ Servo Motor 3pin',
+    shortLabel: 'Servo 3pin',
+    category: 'Cable (3-Wire)',
+    pins: ['SIG (เหลือง)', '5V (แดง)', 'GND (ดำ)'],
+    pinDetails: [
+      ['สีเหลือง (SIG)', 'สัญญาณ PWM ควบคุมมุม 0°–180° เข้าแถวเหลือง SERVO 1–4'],
+      ['สีแดง (5V)', 'ไฟเลี้ยง 5V เข้าแถวแดง SERVO 1–4'],
+      ['สีดำ (GND)', 'กราวด์ร่วม เข้าแถวดำ SERVO 1–4'],
+    ],
+    description: 'สายแพ 3 เส้น (เหลือง–แดง–ดำ) หัวปลั๊ก DuPont 3-pin เสียบตรงเข้าช่อง SERVO 1–4 บนบอร์ด NKP_ONE ได้ทันทีในคลิกเดียว',
   },
   usb_c_cable: {
     label: 'สาย USB Type-C',
@@ -1866,6 +1892,205 @@ function buildIrTarget() {
   return centerPartGroup(group)
 }
 
+// ---------- 9. PrinceBot Relay Module RM01 (JST 2.0 + HKE HRS4H-S-DC3V + NO/C/NC) ----------
+
+function buildRelay01() {
+  const group = new THREE.Group()
+  const W = 46
+  const H = 27
+  const T = 1.6
+  const holes = [[-19.2, -9.8], [19.2, -9.8], [-19.2, 9.8], [19.2, 9.8]]
+
+  addChamferedPcb(group, W, H, T, 2.2, '#14171c', holes, 1.65)
+
+  const frontTex = makeCanvasTexture(1024, 600, (ctx, cw, ch) => {
+    ctx.clearRect(0, 0, cw, ch)
+    const sx = cw / W
+    const sy = ch / H
+    const px = x => (x + W / 2) * sx
+    const py = y => (H / 2 - y) * sy
+
+    ctx.fillStyle = '#f2f5f7'
+    ctx.textAlign = 'center'
+    ctx.font = 'bold 34px Arial, sans-serif'
+    ctx.fillText('GND', px(-18.2), py(-4.2))
+    ctx.font = 'bold 26px Arial, sans-serif'
+    ctx.fillText('K1', px(-11.4), py(7.4))
+
+    ctx.font = 'bold 24px monospace'
+    ctx.fillText('R2', px(-12.2), py(-7.0))
+    ctx.fillText('R3', px(-9.0), py(-7.0))
+    ctx.fillText('Q1', px(-2.2), py(-7.8))
+
+    ctx.textAlign = 'left'
+    ctx.font = 'bold 30px Arial, sans-serif'
+    ctx.fillText('Relay Module', px(-0.2), py(-8.2))
+    ctx.font = 'bold 44px Arial, sans-serif'
+    ctx.fillText('RM01', px(2.4), py(-11.4))
+
+    // Small PrinceBot mascot emblem between relay & green screw block
+    ctx.strokeStyle = '#f2f5f7'
+    ctx.lineWidth = 4
+    ctx.strokeRect(px(6.4) - 18, py(8.6) - 14, 36, 26)
+    ctx.beginPath()
+    ctx.arc(px(6.4) - 7, py(8.6), 4, 0, Math.PI * 2)
+    ctx.arc(px(6.4) + 7, py(8.6), 4, 0, Math.PI * 2)
+    ctx.stroke()
+
+    // Vertical NO / C / NC silkscreen on the right edge matching the green terminal block
+    ctx.save()
+    ctx.translate(px(20.6), py(0.5))
+    ctx.rotate(-Math.PI / 2)
+    ctx.font = 'bold 38px Arial, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('NO', -132, 0)
+    ctx.fillText('C', 0, 0)
+    ctx.fillText('NC', 132, 0)
+    ctx.restore()
+  })
+  addPlane(group, W, H, 0, 0, T / 2 + 0.04, new THREE.MeshBasicMaterial({ map: frontTex, transparent: true }))
+
+  const backTex = makeCanvasTexture(1024, 600, (ctx, cw, ch) => {
+    ctx.clearRect(0, 0, cw, ch)
+    ctx.strokeStyle = 'rgba(78,90,104,0.68)'
+    ctx.lineWidth = 10
+    ctx.beginPath()
+    ctx.moveTo(cw * 0.16, ch * 0.42)
+    ctx.lineTo(cw * 0.46, ch * 0.42)
+    ctx.moveTo(cw * 0.56, ch * 0.28)
+    ctx.lineTo(cw * 0.80, ch * 0.28)
+    ctx.moveTo(cw * 0.56, ch * 0.50)
+    ctx.lineTo(cw * 0.80, ch * 0.50)
+    ctx.moveTo(cw * 0.56, ch * 0.72)
+    ctx.lineTo(cw * 0.80, ch * 0.72)
+    ctx.stroke()
+
+    ctx.fillStyle = '#dde5ee'
+    ctx.font = 'bold 42px Arial, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('Relay Module RM01', cw * 0.5, ch * 0.46)
+    ctx.font = 'bold 26px monospace'
+    ctx.fillText('PRINCE BOT · JST 2.0', cw * 0.5, ch * 0.56)
+  })
+  addPlane(group, W, H, 0, 0, -T / 2 - 0.04, new THREE.MeshBasicMaterial({ map: backTex, transparent: true }), Math.PI)
+
+  // Left white 3-pin JST 2.0 right-angle socket facing -X
+  addJst20Connector(group, -18.2, 2.4, T / 2, Math.PI / 2)
+  addPinAnchor(group, 'JST 2.0', -21.9, 2.4, T / 2 + 2.7, {
+    exitDir: [-1, 0, 0],
+    rowAxis: [0, 1, 0],
+    sideEntry: true,
+    pinPitch: 2.0,
+  })
+
+  // Center black HKE HRS4H-S-DC3V relay cube with crisp top laser marking
+  const relayMat = stdMat('#16191e', 0.36, 0.08)
+  addBox(group, 19.2, 15.6, 15.2, -1.6, 2.6, T / 2 + 7.6, relayMat, 0.45)
+  const relayTopTex = makeCanvasTexture(512, 416, (ctx, cw, ch) => {
+    ctx.fillStyle = '#181c22'
+    ctx.fillRect(0, 0, cw, ch)
+    ctx.fillStyle = '#c8d1dc'
+    ctx.strokeStyle = '#c8d1dc'
+    ctx.lineWidth = 4
+    ctx.font = 'italic bold 44px Arial, sans-serif'
+    ctx.textAlign = 'left'
+    ctx.fillText('HKE', 34, 62)
+    ctx.font = 'bold 34px monospace'
+    ctx.fillText('HRS4H-S-DC3V', 34, 114)
+    ctx.font = 'bold 24px monospace'
+    ctx.fillText('NO: 10A 250V~   10A 120VAC', 34, 184)
+    ctx.fillText('NC:  5A 250V~   10A  24VDC', 34, 224)
+    ctx.strokeRect(34, 274, 96, 42)
+    ctx.font = 'bold 24px monospace'
+    ctx.fillText('R.C.', 52, 304)
+    ctx.fillText('23K3K1', 152, 304)
+  })
+  addPlane(group, 18.4, 14.8, -1.6, 2.6, T / 2 + 15.24, new THREE.MeshBasicMaterial({ map: relayTopTex }))
+
+  // Bottom-left SMD resistors R2, R3, SOT-23 transistor Q1, and live status LED
+  addSmdResistor(group, -12.2, -10.0, T / 2, Math.PI / 2, '102', 1.15)
+  addSmdResistor(group, -9.0, -10.0, T / 2, Math.PI / 2, '102', 1.15)
+  // SOT-23 transistor Q1
+  addBox(group, 2.8, 1.5, 1.0, -5.0, -10.0, T / 2 + 0.5, stdMat('#1b1f26', 0.4, 0.1), 0.1)
+  for (const [tx, ty] of [[-5.8, -10.9], [-4.2, -10.9], [-5.0, -9.1]]) {
+    addBox(group, 0.55, 0.65, 0.35, tx, ty, T / 2 + 0.18, stdMat('#d4dade', 0.25, 0.88), 0.04)
+  }
+  const statusLed = addSmdLed(group, -1.6, -10.2, T / 2, 0, '#9cf5c4', 1.25)
+
+  // Right green 3-way screw terminal block (NO / C / NC)
+  const term = new THREE.Group()
+  term.position.set(13.8, 0.5, T / 2)
+  const greenMat = stdMat('#25a149', 0.38, 0.05)
+  const darkGreen = stdMat('#1a7033', 0.55, 0.05)
+  const screwMat = stdMat('#ced5dc', 0.22, 0.88)
+  const slotMat = stdMat('#3c444c', 0.7, 0.4)
+
+  addBox(term, 9.2, 19.6, 9.6, 0, 0, 4.8, greenMat, 0.35)
+  addBox(term, 1.3, 19.6, 8.2, -4.6, 0, 4.1, darkGreen, 0.2)
+  for (const sy of [-5.8, 0, 5.8]) {
+    addCyl(term, 2.65, 2.65, 0.7, 0, sy, 9.5, darkGreen, 'z', 22)
+    addCyl(term, 2.2, 2.2, 0.85, 0, sy, 9.45, screwMat, 'z', 20)
+    addBox(term, 2.8, 0.55, 0.35, 0, sy, 9.9, slotMat, 0.04)
+    addBox(term, 0.55, 2.8, 0.35, 0, sy, 9.9, slotMat, 0.04)
+    addBox(term, 0.6, 3.4, 3.4, 4.55, sy, 3.4, stdMat('#1a221d', 0.85), 0.05)
+  }
+  group.add(term)
+
+  // Clickable screw terminal electrical pins: NO (bottom), C (middle), NC (top)
+  for (const [pinName, py] of [['NO', -5.3], ['C', 0.5], ['NC', 6.3]]) {
+    addPinAnchor(group, pinName, 18.6, py, T / 2 + 3.4, {
+      exitDir: [1, 0, 0],
+      rowAxis: [0, 1, 0],
+      sideEntry: true,
+      pinPitch: 0,
+    })
+  }
+
+  group.userData.updateSim = ({ active = false, powered = false }) => {
+    if (active) {
+      statusLed.material.color.set('#34d399')
+      statusLed.material.emissive.set('#22c55e')
+      statusLed.material.emissiveIntensity = 2.4
+    } else if (powered) {
+      statusLed.material.color.set('#f59e0b')
+      statusLed.material.emissive.set('#b45309')
+      statusLed.material.emissiveIntensity = 0.45
+    } else {
+      statusLed.material.color.set('#475569')
+      statusLed.material.emissive.set('#000000')
+      statusLed.material.emissiveIntensity = 0
+    }
+  }
+
+  return group
+}
+
+function buildServoCable() {
+  const group = new THREE.Group()
+  const housingMat = stdMat('#1c222a', 0.42, 0.08)
+  const metalMat = stdMat('#d4dce4', 0.24, 0.88)
+  const wireColors = ['#eab308', '#dc2626', '#1e293b']
+
+  // Black 3-pin female DuPont servo plug on left & right ends
+  for (const sx of [-24, 24]) {
+    addBox(group, 10.5, 9.4, 3.2, sx, 0, 0, housingMat, 0.3)
+    for (const i of [-1, 0, 1]) {
+      addBox(group, 3.2, 1.3, 0.5, sx + (sx < 0 ? -1.4 : 1.4), i * 2.54, 1.65, metalMat, 0.05)
+    }
+  }
+  wireColors.forEach((col, i) => {
+    const oy = (i - 1) * 2.54
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-18.8, oy, 0),
+      new THREE.Vector3(-6, oy + 1.4, 1.5),
+      new THREE.Vector3(6, oy - 1.4, -1.2),
+      new THREE.Vector3(18.8, oy, 0),
+    ])
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 32, 0.88, 10, false), stdMat(col, 0.45, 0.04)))
+  })
+  return group
+}
+
 // ---------- Public Builder Registry ----------
 
 const builders = {
@@ -1875,10 +2100,12 @@ const builders = {
   ldr01: buildLdr01,
   soil01: buildSoil01,
   water_pump: buildWaterPump,
+  relay01: buildRelay01,
   dht11: buildDht11,
   ds18b20: buildDs18b20,
   ir_sensor: buildIrSensor,
   jst_cable: buildJstCable,
+  servo_cable: buildServoCable,
   usb_c_cable: buildUsbCCable,
 }
 
