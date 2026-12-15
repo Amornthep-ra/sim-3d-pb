@@ -2091,9 +2091,9 @@ function placeUnitInView(unit, zoomOutAttempts = 0) {
   // The drawers overlay the world. Keep new models in the unobscured area.
   const view = world.closest('.world-wrap').getBoundingClientRect()
   const surface = world.getBoundingClientRect()
-  const left = view.left + (controlsFolded ? 0 : $('controls-panel').offsetWidth)
-  const right = view.right - (editorExpanded ? $('code-panel').offsetWidth : 0)
-  if (right - left >= 320) {
+  const left = view.left + (controlsFolded ? 0 : ($('controls-panel')?.offsetWidth ?? 0))
+  const right = view.right - (editorExpanded ? ($('code-panel')?.offsetWidth ?? 0) : 0)
+  if (right - left >= 120) {
     bounds.left = Math.max(bounds.left, (left - surface.left) / zoom)
     bounds.right = Math.min(bounds.right, (right - surface.left) / zoom)
   }

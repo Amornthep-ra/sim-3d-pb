@@ -2047,18 +2047,20 @@ function buildRelay01() {
   }
 
   group.userData.updateSim = ({ active = false, powered = false }) => {
+    const lensMat = statusLed.userData.lensMat
+    if (!lensMat) return
     if (active) {
-      statusLed.material.color.set('#34d399')
-      statusLed.material.emissive.set('#22c55e')
-      statusLed.material.emissiveIntensity = 2.4
+      lensMat.color.set('#34d399')
+      lensMat.emissive.set('#22c55e')
+      lensMat.emissiveIntensity = 2.4
     } else if (powered) {
-      statusLed.material.color.set('#f59e0b')
-      statusLed.material.emissive.set('#b45309')
-      statusLed.material.emissiveIntensity = 0.45
+      lensMat.color.set('#f59e0b')
+      lensMat.emissive.set('#b45309')
+      lensMat.emissiveIntensity = 0.45
     } else {
-      statusLed.material.color.set('#475569')
-      statusLed.material.emissive.set('#000000')
-      statusLed.material.emissiveIntensity = 0
+      lensMat.color.set('#475569')
+      lensMat.emissive.set('#000000')
+      lensMat.emissiveIntensity = 0
     }
   }
 
