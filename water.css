@@ -2,7 +2,6 @@
 #drawer-pane-environment > * { flex-shrink:0 }
 .water-art { background:radial-gradient(ellipse at 50% 50%,#19496a,#122337 78%); border-color:#285074 }
 .water-art svg { height:102px }
-#kit-ds18b20 { color:#062322; background:#57dfbd; border-color:#57dfbd }
 .water-presets { display:grid; grid-template-columns:repeat(3,1fr); gap:5px }
 .water-presets button:first-child { color:#7dd3fc }
 .water-presets button:last-child { color:#fdba74 }

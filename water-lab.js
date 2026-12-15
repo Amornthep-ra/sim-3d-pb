@@ -31,11 +31,21 @@ export function buildWaterLab() {
     new RoundedBoxGeometry(w, h, d, 2, r).translate(x, y, z)
 
   // Glass bath with a heavy base, rolled lip and two side grips.
-  add(cylinder(84, 6, 3), '#345976')
+  const base = add(cylinder(84, 6, 3), '#345976')
+  base.material.metalness = 0.48
+  add(combine([66, 70, 74].map(r => rim(r, 0.65, 6))), '#7094ab')
   add(rim(81, 3, 5), '#98cbe1')
   const glass = add(cylinder(85, 86, 49, true), '#bcecff', 0.18, 3)
   glass.material.side = THREE.DoubleSide
   add(rim(85, 3, 91), '#b4ecff', 0.76, 5)
+  // Narrow specular strips follow the curved glass instead of facing the camera.
+  const streaks = [[0.52, 0.06], [0.63, 0.15], [-0.94, 0.035], [-0.86, 0.09]]
+    .map(([angle, arc]) => new THREE.CylinderGeometry(85.2, 85.2, 79, 8, 1, true, angle, arc)
+      .rotateX(Math.PI / 2).translate(0, 0, 49))
+  add(combine(streaks), '#edffff', 0.32, 4)
+  const gripCollars = [-1, 1].flatMap(side => [-1, 1].map(end =>
+    block(14, 4, 10, 1.8, side * 94, end * 20, 86)))
+  add(combine(gripCollars), '#a6b9c9').material.metalness = 0.65
   add(combine([-1, 1].map(side => block(26, 48, 8, 4, side * 92, 0, 86))), '#284665')
   add(combine([-1, 1].map(side => block(8, 34, 2, 1, side * 98, 0, 90))), '#67dacc')
   const ticks = []
@@ -68,6 +78,30 @@ export function buildWaterLab() {
   const mercury = add(block(4, 100, 2, 1, -51, 50, 102), '#e52f36')
   mercury.position.y = -49
 
+  // Clip a waterproof digital readout to the front rim, away from the probe.
+  add(block(89, 32, 10, 4, 9, -71, 96), '#1b3446')
+  add(block(83, 27, 3, 1.5, 9, -71, 101), '#587487').material.metalness = 0.42
+  const display = document.createElement('canvas')
+  display.width = 512
+  display.height = 160
+  const ctx = display.getContext('2d')
+  const texture = new THREE.CanvasTexture(display)
+  texture.colorSpace = THREE.SRGBColorSpace
+  const screen = new THREE.Mesh(new THREE.PlaneGeometry(79, 24),
+    new THREE.MeshBasicMaterial({ map:texture, toneMapped:false }))
+  screen.position.set(9, -71, 102.6)
+  group.add(screen)
+  function drawTemperature(t) {
+    ctx.fillStyle = '#041a24'
+    ctx.fillRect(0, 0, display.width, display.height)
+    ctx.fillStyle = t >= 50 ? '#ffa577' : t < 10 ? '#89e6ff' : '#68ffdf'
+    ctx.font = 'bold 118px monospace'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText(t.toFixed(1) + '°C', 256, 85, 484)
+    texture.needsUpdate = true
+  }
+
   const cubes = [[-13, 25, 29, 0.32], [4, -13, 26, -0.46], [23, 42, 18, 0.78]].map(
     ([x, y, size, angle]) => {
       const cube = add(new RoundedBoxGeometry(size, size, size, 3, 4), '#defbff', 0.88, 2)
@@ -83,6 +117,13 @@ export function buildWaterLab() {
     })
     return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(path), 24, 2, 7, false)
   }))
+  // Fine bubbles collect near the base and on the side walls as the bath heats up.
+  const bubbles = add(combine(Array.from({length: 38}, (_, i) => {
+    const angle = i * 2.4
+    const radius = 58 + 16 * Math.sin(i * 1.65) ** 2
+    return new THREE.SphereGeometry(0.7 + i % 5 * 0.45, 10, 8)
+      .translate(Math.cos(angle) * radius, Math.sin(angle) * radius, 10 + i * 17 % 61)
+  })), '#e8faff', 0.5, 2)
   const steam = add(vapor, '#ffffff', 0.46, 4)
   const cold = new THREE.Color('#64dfff')
   const ambient = new THREE.Color('#167fca')
@@ -93,6 +134,9 @@ export function buildWaterLab() {
     const t = THREE.MathUtils.clamp(waterTemp, 0, 100)
     if (last === t) return
     last = t
+    drawTemperature(t)
+    bubbles.visible = t > 60
+    bubbles.material.opacity = 0.76 * THREE.MathUtils.smoothstep(t, 60, 98)
     mercury.scale.y = (t + 4) / 100
     water.material.color.copy(cold).lerp(ambient, THREE.MathUtils.smoothstep(t, 0, 26))
       .lerp(hot, THREE.MathUtils.smoothstep(t, 30, 92))
@@ -107,6 +151,7 @@ export function buildWaterLab() {
   return {
     group, setSimState, tick: () => false,
     dispose() {
+      texture.dispose()
       for (const child of group.children) {
         child.geometry.dispose()
         child.material.dispose()

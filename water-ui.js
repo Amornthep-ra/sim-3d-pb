@@ -33,27 +33,8 @@ export function createWaterLab({ all, range, changed, save, syncPanel }) {
   }
 
   function refresh() {
-    const list = tanks()
-    for (const tank of list) {
-      const probe = owner(tank)
-      tank.status.textContent = probe ? 'จุ่ม DS18B20 #' + probe.id + ' แล้ว' : 'ยังไม่มีหัววัดในน้ำ'
-      if (tank.controlCard) tank.controlCard.hidden = false
-    }
     for (const probe of probes()) {
-      if (!list.includes(probe.boundTank)) probe.boundTank = null
-      const menu = probe.source
-      menu.replaceChildren(new Option('กำหนดเอง', ''))
-      for (const tank of list) {
-        const option = new Option(name(tank), String(tank.id))
-        option.disabled = !!owner(tank) && owner(tank) !== probe
-        menu.add(option)
-      }
-      menu.value = String(probe.boundTank?.id ?? '')
-      if (probe.titleEl) {
-        probe.titleEl.textContent = `DS18B20 #${probe.id} · อุณหภูมิน้ำ`
-      }
-      if (probe.detach) probe.detach.hidden = !probe.boundTank
-      probe.slider.input.disabled = false
+      if (!all().includes(probe.boundTank)) probe.boundTank = null
       probe.element.classList.toggle('in-water', !!probe.boundTank)
       update(probe)
     }
@@ -82,13 +63,9 @@ export function createWaterLab({ all, range, changed, save, syncPanel }) {
     const t = unit.sim.waterTemp
     unit.sim.waterTemp = Number.isFinite(t) ? Math.min(100, Math.max(0, Math.round(t*2)/2)) : 26.5
     function setTemp(value) {
-      if (unit.type === 'ds18b20' && unit.boundTank) {
-        unit.boundTank.sim.waterTemp = value
-        update(unit.boundTank)
-      } else {
-        unit.sim.waterTemp = value
-        update(unit)
-      }
+      if (unit.boundTank) return
+      unit.sim.waterTemp = value
+      update(unit)
       changed()
       save()
     }
@@ -96,7 +73,6 @@ export function createWaterLab({ all, range, changed, save, syncPanel }) {
     box.classList.add('soil-controls')
     if (unit.type === 'tank') {
       title.textContent = name(unit)
-      unit.status = document.createElement('small')
       const actions = document.createElement('div')
       actions.className = 'water-presets'
       for (const [label, value] of [['เย็น',5], ['ปกติ',26.5], ['ร้อน',75]]) {
@@ -108,22 +84,11 @@ export function createWaterLab({ all, range, changed, save, syncPanel }) {
         button.onclick = () => setTemp(value)
         actions.append(button)
       }
-      box.append(unit.status, unit.slider.row, actions)
+      box.append(unit.slider.row, actions)
       update(unit)
     } else {
       title.textContent = 'DS18B20 #' + unit.id + ' · อุณหภูมิน้ำ'
-      unit.source = document.createElement('select')
-      unit.source.className = 'lab-source'
-      unit.source.setAttribute('aria-label', 'แหล่งอุณหภูมิ ' + title.textContent)
-      unit.source.onchange = () => bind(unit, tanks().find(t => String(t.id) === unit.source.value) ?? null)
-      const detach = document.createElement('button')
-      detach.type = 'button'
-      detach.className = 'soil-action'
-      detach.textContent = 'ถอดหัววัด'
-      detach.hidden = true
-      detach.onclick = () => bind(unit, null)
-      unit.detach = detach
-      box.append(unit.source, unit.slider.row, detach)
+      box.append(unit.slider.row)
     }
     refresh()
   }

@@ -8,7 +8,7 @@
 .soil-action,.soil-controls select { font:600 12px/1.4 system-ui; background:#15253b; color:#e2e8f0; border:1px solid #324860; border-radius:7px; padding:8px; width:100% }
 .soil-action:hover { border-color:#57dfbd }
 .soil-action:disabled { opacity:.55 }
-#add-soil-kit,.soil-actions button:first-child { color:#062322; background:#57dfbd; border-color:#57dfbd }
+.soil-actions button:first-child { color:#062322; background:#57dfbd; border-color:#57dfbd }
 .soil-actions { display:grid; grid-template-columns:1.45fr 1fr; gap:6px }
 .soil-controls { display:grid; gap:8px; min-width:0 }
 .soil-controls input:disabled { opacity:.65 }
