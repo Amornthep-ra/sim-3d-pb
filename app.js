@@ -580,8 +580,7 @@ $('expand-oled-inline')?.addEventListener('click', openLargeOled)
 $('oled-mini-canvas')?.addEventListener('click', openLargeOled)
 
 let activeOutputTab = 'console'
-const serialRxLines = []
-let serialRxChars = ''
+let serialRxBuffer = ''
 const PLOTTER_COLORS = ['#57dfbd', '#38bdf8', '#facc15', '#fb7185', '#c084fc', '#fb923c']
 const PLOTTER_MAX_POINTS = 80
 const plotterSeries = new Map()
@@ -675,23 +674,24 @@ function drawPlotter() {
     ctx.fillText(Math.abs(val) >= 100 ? String(Math.round(val)) : val.toFixed(1), padL - 6, y)
   }
 
-  // Draw series lines & latest value dot
+  // Draw series lines & latest value dot (right-aligned to live edge)
   for (const s of plotterSeries.values()) {
     const vals = s.values
     if (!vals.length) continue
+    const offset = maxLen - vals.length
     ctx.strokeStyle = s.color
     ctx.lineWidth = 2.4
     ctx.lineJoin = 'round'
     ctx.beginPath()
     vals.forEach((v, idx) => {
-      const x = padL + (vals.length === 1 ? plotW : (idx / Math.max(1, maxLen - 1)) * plotW)
+      const x = padL + (maxLen === 1 ? plotW : ((offset + idx) / (maxLen - 1)) * plotW)
       const y = padT + (1 - (v - minVal) / (maxVal - minVal)) * plotH
       if (idx === 0) ctx.moveTo(x, y)
       else ctx.lineTo(x, y)
     })
     ctx.stroke()
     const lastV = vals[vals.length - 1]
-    const lastX = padL + (vals.length === 1 ? plotW : ((vals.length - 1) / Math.max(1, maxLen - 1)) * plotW)
+    const lastX = padL + plotW
     const lastY = padT + (1 - (lastV - minVal) / (maxVal - minVal)) * plotH
     ctx.fillStyle = s.color
     ctx.beginPath()
@@ -722,8 +722,7 @@ function sendSerialInput() {
   const text = input.value
   if (!text.length) return
   input.value = ''
-  serialRxLines.push(text)
-  serialRxChars += text + '\n'
+  serialRxBuffer += text + '\n'
   const output = $('console')
   if (output) {
     output.textContent = [...output.textContent.split('\n').slice(-24), '> ' + text].join('\n')
@@ -4241,8 +4240,8 @@ function start() {
   oledBuffer = []
   oledExplicitlyUsed = false
   ioWaitConsoleShown = false
-  serialRxLines.length = 0
-  serialRxChars = ''
+  serialRxBuffer = ''
+  let serialLineBuf = ''
   clearPlotter()
   const simStartTime = performance.now()
   const globalEnv = {}
@@ -4321,38 +4320,33 @@ function start() {
   }
 
   function readSerialMethod(method, args) {
-    if (method === 'available') return serialRxChars.length
+    if (method === 'available') return serialRxBuffer.length
     if (method === 'read') {
-      if (!serialRxChars.length) return -1
-      const code = serialRxChars.charCodeAt(0)
-      serialRxChars = serialRxChars.slice(1)
-      if (serialRxChars.length === 0) serialRxLines.length = 0
+      if (!serialRxBuffer.length) return -1
+      const code = serialRxBuffer.charCodeAt(0)
+      serialRxBuffer = serialRxBuffer.slice(1)
       return code
     }
     if (method === 'readString' || method === 'readStringUntil') {
-      if (serialRxLines.length) {
-        const line = serialRxLines.shift()
-        serialRxChars = serialRxLines.length ? serialRxLines.join('\n') + '\n' : ''
-        return line
-      }
-      if (serialRxChars.length) {
-        const delim = method === 'readStringUntil' && args.length ? String(evalExpr(args[0])) : '\n'
-        const idx = serialRxChars.indexOf(delim)
-        if (idx >= 0) {
-          const out = serialRxChars.slice(0, idx)
-          serialRxChars = serialRxChars.slice(idx + delim.length)
-          return out
-        }
-        const out = serialRxChars
-        serialRxChars = ''
+      if (!serialRxBuffer.length) return ''
+      const delim = method === 'readStringUntil' && args.length ? String(evalExpr(args[0])) : '\n'
+      const idx = serialRxBuffer.indexOf(delim)
+      if (idx >= 0) {
+        const out = serialRxBuffer.slice(0, idx)
+        serialRxBuffer = serialRxBuffer.slice(idx + delim.length)
         return out
       }
-      return ''
+      const out = serialRxBuffer
+      serialRxBuffer = ''
+      return out
     }
     if (method === 'parseInt' || method === 'parseFloat') {
-      const str = readSerialMethod('readString', [])
-      const m = String(str).match(/-?\d+(?:\.\d+)?/)
-      if (!m) return 0
+      const m = serialRxBuffer.match(/-?\d+(?:\.\d+)?/)
+      if (!m) {
+        serialRxBuffer = ''
+        return 0
+      }
+      serialRxBuffer = serialRxBuffer.slice(m.index + m[0].length)
       return method === 'parseInt' ? parseInt(m[0], 10) : parseFloat(m[0])
     }
     return 0
@@ -4381,8 +4375,11 @@ function start() {
     }
     if (fn === 'analogRead') {
       const rawArg = args[0]
-      const maybe36 = rawArg?.kind === 'lit' ? String(rawArg.value) : rawArg?.kind === 'var' ? rawArg.name : null
-      if (maybe36 === '36' || maybe36 === 'GPIO36') return knobValue
+      const rawVal = rawArg?.kind === 'lit' ? String(rawArg.value)
+        : rawArg?.kind === 'var' && !Object.hasOwn(portAliases, rawArg.name) && !Object.hasOwn(board.pins, rawArg.name)
+          ? String(readVar(rawArg.name))
+          : rawArg?.kind === 'var' ? rawArg.name : null
+      if (rawVal === '36' || rawVal === 'GPIO36') return knobValue
       const pin = resolveExprPin(rawArg)
       const analogSensor = findJstSensorOnPin(pin)
       const boardPin = units[0]?.pins[pin]
@@ -4411,8 +4408,11 @@ function start() {
     }
     if (fn === 'digitalRead') {
       const rawArg = args[0]
-      const maybe15 = rawArg?.kind === 'lit' ? String(rawArg.value) : rawArg?.kind === 'var' ? rawArg.name : null
-      if (maybe15 === '15' || maybe15 === 'GPIO15') return sw1Pressed ? 0 : 1
+      const rawVal = rawArg?.kind === 'lit' ? String(rawArg.value)
+        : rawArg?.kind === 'var' && !Object.hasOwn(portAliases, rawArg.name) && !Object.hasOwn(board.pins, rawArg.name)
+          ? String(readVar(rawArg.name))
+          : rawArg?.kind === 'var' ? rawArg.name : null
+      if (rawVal === '15' || rawVal === 'GPIO15') return sw1Pressed ? 0 : 1
       const pin = resolveExprPin(rawArg)
       return signalNetwork()(units[0].pins[pin]) ?? 0
     }
@@ -4642,14 +4642,10 @@ function start() {
       while (stack.length && guard++ < 500) {
         const frame = stack[stack.length - 1]
         if (frame.i >= frame.stmts.length) {
-          popFrame()
-          if (frame.loopKind === 'while') {
+          if (frame.loopKind === 'while' || frame.loopKind === 'doWhile') {
             if (evalExpr(frame.loopNode.cond)) {
-              stack.push({ stmts: frame.loopNode.body, i: 0, loopKind: 'while', loopNode: frame.loopNode })
-            }
-          } else if (frame.loopKind === 'doWhile') {
-            if (evalExpr(frame.loopNode.cond)) {
-              stack.push({ stmts: frame.loopNode.body, i: 0, loopKind: 'doWhile', loopNode: frame.loopNode })
+              frame.i = 0
+              continue
             }
           } else if (frame.loopKind === 'for') {
             if (frame.loopNode.step) {
@@ -4662,9 +4658,11 @@ function start() {
               }
             }
             if (evalExpr(frame.loopNode.cond)) {
-              stack.push({ stmts: frame.loopNode.body, i: 0, loopKind: 'for', loopNode: frame.loopNode })
+              frame.i = 0
+              continue
             }
           }
+          popFrame()
           continue
         }
         const stmt = frame.stmts[frame.i++]
@@ -4775,7 +4773,13 @@ function start() {
           const dur = Number(evalExpr(stmt.durExpr)) || 140
           playBeepSound(freq, dur)
         } else if (stmt.kind === 'print') {
-          log(String(evalExpr(stmt.expr)))
+          const chunk = String(evalExpr(stmt.expr))
+          if (stmt.newline === false) {
+            serialLineBuf += chunk
+          } else {
+            log(serialLineBuf + chunk)
+            serialLineBuf = ''
+          }
         } else if (stmt.kind === 'oledPrint') {
           oledPrintLine(String(evalExpr(stmt.expr)))
         } else if (stmt.kind === 'oledClear') {
@@ -4795,12 +4799,16 @@ function start() {
             stack.push({ stmts: stmt.body, i: 0, loopKind: 'doWhile', loopNode: stmt })
           }
         } else if (stmt.kind === 'for') {
+          const ownsScope = stmt.init?.kind === 'decl'
+          if (ownsScope) scopeStack.push({})
           if (stmt.init) {
             if (stmt.init.kind === 'decl') writeVar(stmt.init.name, evalExpr(stmt.init.expr), true)
             else if (stmt.init.kind === 'assign') writeVar(stmt.init.name, evalExpr(stmt.init.expr), false)
           }
           if (evalExpr(stmt.cond) && stmt.body.length) {
-            stack.push({ stmts: stmt.body, i: 0, loopKind: 'for', loopNode: stmt })
+            stack.push({ stmts: stmt.body, i: 0, loopKind: 'for', loopNode: stmt, ownsScope })
+          } else if (ownsScope) {
+            scopeStack.pop()
           }
         } else if (stmt.kind === 'break') {
           while (stack.length) {
