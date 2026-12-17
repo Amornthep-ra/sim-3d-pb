@@ -116,6 +116,56 @@ export const PRINCEBOT_PARTS = {
     ],
     description: 'โมดูลรีเลย์ 1 ช่อง PrinceBot RM01 (HKE HRS4H-S-DC3V) หัวต่อ JST 2.0 3-pin พร้อมขั้วสกรู NO / C / NC สำหรับตัดต่อปั๊มน้ำหรือโหลดได้จริง',
   },
+  buzzer: {
+    label: 'Buzzer ลำโพงเสียงเตือน',
+    shortLabel: 'Buzzer',
+    category: 'Actuator (Audio)',
+    connector: 'header',
+    pins: ['+', '-'],
+    pinDetails: [
+      ['+ (บวก)', 'ต่อเข้าพินเอาต์พุต (เช่น GPIO23 / M1 / Relay NO)'],
+      ['- (ลบ)', 'ต่อเข้า GND'],
+    ],
+    description: 'ลำโพง Buzzer แจ้งเตือน ส่งเสียงปิ๊บจริงผ่านเบราว์เซอร์พร้อมวงคลื่นเสียง 3D ปรับความถี่เสียง (Hz) ได้',
+  },
+  ultrasonic: {
+    label: 'Ultrasonic HC-SR04 วัดระยะ',
+    shortLabel: 'HC-SR04',
+    category: 'Sensor (4-Pin)',
+    connector: 'header',
+    pins: ['VCC', 'TRIG', 'ECHO', 'GND'],
+    pinDetails: [
+      ['VCC', 'ไฟเลี้ยง 5V'],
+      ['TRIG', 'ขาส่งคลื่นอัลตราโซนิก (ต่อ GPIO ใดก็ได้)'],
+      ['ECHO', 'ขารับคลื่นสะท้อน (อ่านระยะด้วย ultrasonicRead(trig, echo))'],
+      ['GND', 'กราวด์ร่วม'],
+    ],
+    description: 'เซนเซอร์วัดระยะอัลตราโซนิก HC-SR04 วัดระยะสิ่งกีดขวาง 2–400 cm พร้อมคลื่นโซนาร์ 3D และสไลเดอร์ปรับระยะจำลอง',
+  },
+  dc_motor: {
+    label: 'DC Gear Motor + ล้อเหลือง',
+    shortLabel: 'DC Motor',
+    category: 'Actuator (DC 3–6V)',
+    connector: 'wires',
+    pins: ['+', '-'],
+    pinDetails: [
+      ['+ (แดง)', 'ขั้วบวก ต่อ M1 / M2 หรือ Relay NO (หมุนเดินหน้า)'],
+      ['- (ดำ)', 'ขั้วลบ ต่อ GND (สลับขั้วเพื่อหมุนถอยหลังได้จริง)'],
+    ],
+    description: 'มอเตอร์เกียร์ DC TT สีเหลืองพร้อมล้อยาง 5 ก้าน หมุนเดินหน้า–ถอยหลังจริงตามขั้วไฟและความเร็ว PWM / motor()',
+  },
+  mini_fan: {
+    label: 'พัดลม 5V จิ๋ว (Cooling Fan)',
+    shortLabel: 'Mini Fan 5V',
+    category: 'Actuator (DC 5V)',
+    connector: 'wires',
+    pins: ['+', '-'],
+    pinDetails: [
+      ['+ (แดง)', 'ขั้วบวก ต่อ M1 / M2 หรือขั้ว NO ของ Relay RM01'],
+      ['- (ดำ)', 'ขั้วลบ ต่อ GND'],
+    ],
+    description: 'พัดลมระบายความร้อน 5V ขนาดจิ๋ว ใบพัดหมุนจริงพร้อมแนวลม 3D เหมาะใช้คู่กับ Relay RM01 หรือระบบ Smart Farm',
+  },
 }
 
 export const PRINCEBOT_CABLES = {
@@ -2093,6 +2143,469 @@ function buildServoCable() {
   return group
 }
 
+// ---------- 10. Active Buzzer Module (3D Sound Wave Rings + Live Audio!) ----------
+
+function buildBuzzer() {
+  const group = new THREE.Group()
+  const W = 24
+  const H = 28
+  const T = 1.6
+  const holes = [[-8.6, 10.5], [8.6, 10.5]]
+
+  addChamferedPcb(group, W, H, T, 2.2, '#14171c', holes, 1.55)
+
+  const frontTex = makeCanvasTexture(512, 600, (ctx, cw, ch) => {
+    ctx.clearRect(0, 0, cw, ch)
+    const sx = cw / W
+    const sy = ch / H
+    const px = x => (x + W / 2) * sx
+    const py = y => (H / 2 - y) * sy
+
+    ctx.fillStyle = '#f2f5f7'
+    ctx.textAlign = 'center'
+    ctx.font = 'bold 34px Arial, sans-serif'
+    ctx.fillText('BZ01', px(0), py(10.8))
+    ctx.font = 'bold 36px monospace'
+    ctx.fillStyle = '#f87171'
+    ctx.fillText('+', px(-4.0), py(-9.6))
+    ctx.fillStyle = '#cbd5e1'
+    ctx.fillText('-', px(4.0), py(-9.6))
+  })
+  addPlane(group, W, H, 0, 0, T / 2 + 0.04, new THREE.MeshBasicMaterial({ map: frontTex, transparent: true }))
+
+  // Cylindrical black piezo buzzer housing + top acoustic aperture
+  const buzzerMat = stdMat('#181c22', 0.34, 0.1)
+  addCyl(group, 8.2, 8.2, 9.6, 0, 1.5, T / 2 + 4.8, buzzerMat, 'z', 32)
+  addCyl(group, 2.3, 2.3, 1.0, 0, 1.5, T / 2 + 9.4, stdMat('#090b0f', 0.9), 'z', 20)
+  addCyl(group, 1.2, 1.2, 0.5, 0, 1.5, T / 2 + 9.1, stdMat('#d4af37', 0.25, 0.88), 'z', 16)
+
+  // Crisp top buzzer ring sticker
+  const topTex = makeCanvasTexture(256, 256, (ctx, cw, ch) => {
+    ctx.clearRect(0, 0, cw, ch)
+    ctx.strokeStyle = '#64748b'
+    ctx.lineWidth = 6
+    ctx.beginPath()
+    ctx.arc(cw / 2, ch / 2, 108, 0, Math.PI * 2)
+    ctx.stroke()
+    ctx.fillStyle = '#e2e8f0'
+    ctx.font = 'bold 42px Arial, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('+', cw * 0.26, ch * 0.34)
+    ctx.font = 'bold 26px monospace'
+    ctx.fillText('5V BUZZER', cw / 2, ch * 0.84)
+  })
+  addPlane(group, 15.6, 15.6, 0, 1.5, T / 2 + 9.65, new THREE.MeshBasicMaterial({ map: topTex, transparent: true }))
+
+  const activeLed = addSmdLed(group, 8.2, -9.2, T / 2, 0, '#facc15', 1.2)
+
+  // Two bottom male pins: + (red base) and - (black base)
+  addBox(group, 4.0, 3.6, 2.8, -4.0, -12.6, T / 2 + 1.4, stdMat('#dc2626', 0.4), 0.3)
+  addBox(group, 4.0, 3.6, 2.8, 4.0, -12.6, T / 2 + 1.4, stdMat('#1f2937', 0.4), 0.3)
+  addCyl(group, 0.45, 0.45, 5.4, -4.0, -16.6, T / 2 + 1.4, stdMat('#d6dce2', 0.22, 0.88), 'y', 10)
+  addCyl(group, 0.45, 0.45, 5.4, 4.0, -16.6, T / 2 + 1.4, stdMat('#d6dce2', 0.22, 0.88), 'y', 10)
+  addPinAnchor(group, '+', -4.0, -19.2, T / 2 + 1.4, { exitDir: [0, -1, 0], rowAxis: [1, 0, 0], sideEntry: true, pinPitch: 0 })
+  addPinAnchor(group, '-', 4.0, -19.2, T / 2 + 1.4, { exitDir: [0, -1, 0], rowAxis: [1, 0, 0], sideEntry: true, pinPitch: 0 })
+
+  // 3 expanding translucent 3D sound wave rings
+  const waveGroup = new THREE.Group()
+  waveGroup.position.set(0, 1.5, T / 2 + 10.6)
+  waveGroup.visible = false
+  const waves = []
+  for (let i = 0; i < 3; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: '#facc15',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.75,
+      depthWrite: false,
+    })
+    const ring = new THREE.Mesh(new THREE.RingGeometry(4.2, 5.4, 32), mat)
+    waveGroup.add(ring)
+    waves.push(ring)
+  }
+  group.add(waveGroup)
+
+  group.userData.updateSim = ({ active = false, phase = 0 }) => {
+    waveGroup.visible = active
+    const lensMat = activeLed.userData.lensMat
+    if (lensMat) {
+      lensMat.emissive.set(active ? '#facc15' : '#000000')
+      lensMat.emissiveIntensity = active ? 2.4 : 0
+    }
+    if (active) {
+      waves.forEach((ring, i) => {
+        const u = (phase * 1.1 + i / waves.length) % 1
+        ring.scale.setScalar(0.55 + u * 2.15)
+        ring.position.z = u * 11
+        ring.material.opacity = (1 - u) * 0.82
+      })
+    }
+  }
+  return group
+}
+
+// ---------- 11. Ultrasonic Distance Sensor HC-SR04 (2–400 cm + 3D Sonar Pulses!) ----------
+
+function buildUltrasonic() {
+  const group = new THREE.Group()
+  const W = 45
+  const H = 20
+  const T = 1.6
+  const holes = [[-20.5, -8.0], [20.5, -8.0], [-20.5, 8.0], [20.5, 8.0]]
+
+  addChamferedPcb(group, W, H, T, 1.6, '#1554a6', holes, 1.1)
+
+  const frontTex = makeCanvasTexture(1024, 460, (ctx, cw, ch) => {
+    ctx.clearRect(0, 0, cw, ch)
+    const sx = cw / W
+    const sy = ch / H
+    const px = x => (x + W / 2) * sx
+    const py = y => (H / 2 - y) * sy
+
+    ctx.fillStyle = '#f8fafc'
+    ctx.textAlign = 'center'
+    ctx.font = 'bold 40px Arial, sans-serif'
+    ctx.fillText('HC-SR04', px(0), py(-2.5))
+    ctx.font = 'bold 34px monospace'
+    ctx.fillText('T', px(-19.5), py(0))
+    ctx.fillText('R', px(19.5), py(0))
+
+    ctx.font = 'bold 24px monospace'
+    ctx.fillText('VCC', px(-5.7), py(-8.2))
+    ctx.fillText('Trig', px(-1.9), py(-8.2))
+    ctx.fillText('Echo', px(1.9), py(-8.2))
+    ctx.fillText('GND', px(5.7), py(-8.2))
+  })
+  addPlane(group, W, H, 0, 0, T / 2 + 0.04, new THREE.MeshBasicMaterial({ map: frontTex, transparent: true }))
+
+  // Twin brushed silver metallic ultrasonic transducer cans
+  const metalMat = stdMat('#d5dde6', 0.24, 0.85)
+  const meshDark = stdMat('#1c2430', 0.72, 0.35)
+  const meshGrid = stdMat('#94a3b8', 0.35, 0.75)
+  for (const cx of [-13.0, 13.0]) {
+    addCyl(group, 7.6, 7.6, 11.4, cx, 0.4, T / 2 + 5.7, metalMat, 'z', 32)
+    addCyl(group, 6.4, 6.4, 0.8, cx, 0.4, T / 2 + 11.2, meshDark, 'z', 28)
+    // Cross-hatch protective grille
+    for (let g = -4.2; g <= 4.2; g += 2.1) {
+      addBox(group, 11.0, 0.45, 0.35, cx, 0.4 + g, T / 2 + 11.65, meshGrid, 0.05)
+      addBox(group, 0.45, 11.0, 0.35, cx + g, 0.4, T / 2 + 11.65, meshGrid, 0.05)
+    }
+    addCyl(group, 2.2, 2.2, 0.5, cx, 0.4, T / 2 + 11.55, stdMat('#64748b', 0.3, 0.8), 'z', 16)
+  }
+
+  // Top metallic quartz crystal oscillator (4.000 MHz)
+  addBox(group, 8.8, 3.6, 3.2, 0, 6.4, T / 2 + 1.6, metalMat, 1.2)
+
+  // Bottom 4-pin right-angle header: VCC, TRIG, ECHO, GND
+  const headerBlack = stdMat('#1a1f28', 0.48, 0.06)
+  const pinMetal = stdMat('#d8dee6', 0.22, 0.88)
+  addBox(group, 15.6, 3.0, 2.8, 0, -10.8, T / 2 + 1.4, headerBlack, 0.25)
+  for (const [name, hx] of [['VCC', -5.7], ['TRIG', -1.9], ['ECHO', 1.9], ['GND', 5.7]]) {
+    addBox(group, 0.65, 6.2, 0.65, hx, -14.2, T / 2 + 1.4, pinMetal, 0.08)
+    addPinAnchor(group, name, hx, -17.4, T / 2 + 1.4, { exitDir: [0, -1, 0], rowAxis: [1, 0, 0], sideEntry: true, pinPitch: 0 })
+  }
+
+  // Animated cyan 3D sonar pulse rings radiating forward from Transmitter (T)
+  const sonarGroup = new THREE.Group()
+  sonarGroup.position.set(-13.0, 0.4, T / 2 + 12.2)
+  sonarGroup.visible = false
+  const pulses = []
+  for (let i = 0; i < 3; i++) {
+    const mat = new THREE.MeshBasicMaterial({
+      color: '#38bdf8',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    })
+    const ring = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.8, 32), mat)
+    sonarGroup.add(ring)
+    pulses.push(ring)
+  }
+  group.add(sonarGroup)
+
+  group.userData.updateSim = ({ powered = false, distance = 45, phase = 0 }) => {
+    sonarGroup.visible = powered
+    if (powered) {
+      const reach = THREE.MathUtils.clamp(distance / 120, 0.35, 1.5)
+      pulses.forEach((ring, i) => {
+        const u = (phase * 0.85 + i / pulses.length) % 1
+        ring.scale.setScalar(0.6 + u * 1.9)
+        ring.position.z = u * 18 * reach
+        ring.material.opacity = (1 - u) * 0.78
+      })
+    }
+  }
+  return group
+}
+
+// ---------- 12. Yellow TT DC Gear Motor + 5-Spoke Wheel (Spins Forward/Reverse!) ----------
+
+function buildDcMotor() {
+  const group = new THREE.Group()
+  const yellowGear = stdMat('#eab308', 0.36, 0.05)
+  const yellowDark = stdMat('#ca8a04', 0.48, 0.06)
+  const metalCan = stdMat('#cfd6de', 0.28, 0.84)
+  const whiteCap = stdMat('#ecefe8', 0.44, 0.04)
+  const tireMat = stdMat('#1c2026', 0.78, 0.04)
+  const hubMat = stdMat('#facc15', 0.34, 0.08)
+  const wireRed = stdMat('#dc2626', 0.42, 0.04)
+  const wireBlk = stdMat('#191d24', 0.42, 0.04)
+  const copperMat = stdMat('#d4955e', 0.28, 0.86)
+
+  // Yellow TT rectangular gearbox body
+  addBox(group, 34, 21, 18.5, 4, 0, 0, yellowGear, 1.6)
+  addBox(group, 7.5, 14, 15, 22.5, 0, 0, yellowDark, 1.0)
+  // Mounting tabs with holes
+  addBox(group, 5, 27, 4.5, -2, 0, 0, yellowGear, 0.6)
+  addCyl(group, 2.6, 2.6, 21, 11, 0, 0, whiteCap, 'z', 18)
+
+  // Rear brushed DC motor cylindrical metal can (-X)
+  addCyl(group, 8.6, 8.6, 17, -21, 0, 0, metalCan, 'x', 28)
+  addCyl(group, 8.4, 8.4, 3.0, -30.5, 0, 0, whiteCap, 'x', 24)
+  addBox(group, 2.4, 2.4, 1.4, -32.2, 4.6, 0, copperMat, 0.1)
+  addBox(group, 2.4, 2.4, 1.4, -32.2, -4.6, 0, copperMat, 0.1)
+
+  // Clean Red (+) and Black (-) lead wires exiting -X
+  const redLead = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-32.2, 4.6, 0),
+    new THREE.Vector3(-37.5, 5.2, 0),
+    new THREE.Vector3(-42.5, 5.2, 0),
+  ])
+  const blkLead = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-32.2, -4.6, 0),
+    new THREE.Vector3(-37.5, -5.2, 0),
+    new THREE.Vector3(-42.5, -5.2, 0),
+  ])
+  group.add(new THREE.Mesh(new THREE.TubeGeometry(redLead, 12, 0.72, 8, false), wireRed))
+  group.add(new THREE.Mesh(new THREE.TubeGeometry(blkLead, 12, 0.72, 8, false), wireBlk))
+  addCyl(group, 0.38, 0.38, 3.0, -44.0, 5.2, 0, copperMat, 'x', 8)
+  addCyl(group, 0.38, 0.38, 3.0, -44.0, -5.2, 0, copperMat, 'x', 8)
+  addPinAnchor(group, '+', -45.2, 5.2, 0, { exitDir: [-1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 0 })
+  addPinAnchor(group, '-', -45.2, -5.2, 0, { exitDir: [-1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 0 })
+
+  // Spinning 3D Yellow 5-Spoke Wheel with Black Rubber Tire on top shaft (+Z)
+  const wheel = new THREE.Group()
+  wheel.position.set(11, 0, 13.5)
+  addCyl(wheel, 16.5, 16.5, 7.2, 0, 0, 0, tireMat, 'z', 36)
+  // Tire tread ribs for super clear visible rotation!
+  for (let i = 0; i < 16; i++) {
+    const a = (i / 16) * Math.PI * 2
+    const tread = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.3, 7.6), stdMat('#111418', 0.9))
+    tread.position.set(Math.cos(a) * 16.5, Math.sin(a) * 16.5, 0)
+    tread.rotation.z = a
+    wheel.add(tread)
+  }
+  addCyl(wheel, 12.2, 12.2, 7.5, 0, 0, 0, hubMat, 'z', 32)
+  addCyl(wheel, 10.2, 10.2, 7.7, 0, 0, 0, stdMat('#1b212a', 0.6), 'z', 28)
+  // 5 yellow spokes
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2
+    const spoke = new THREE.Mesh(new THREE.BoxGeometry(11.2, 2.6, 7.85), hubMat)
+    spoke.position.set(Math.cos(a) * 5.2, Math.sin(a) * 5.2, 0)
+    spoke.rotation.z = a
+    wheel.add(spoke)
+  }
+  addCyl(wheel, 3.4, 3.4, 8.2, 0, 0, 0, whiteCap, 'z', 18)
+  group.add(wheel)
+
+  let lastPhase = null
+  group.userData.updateSim = ({ active = false, dir = 1, speed = 1, phase = 0 }) => {
+    if (lastPhase === null) lastPhase = phase
+    const dp = Math.min(0.25, Math.max(0, phase - lastPhase))
+    lastPhase = phase
+    if (active) {
+      wheel.rotation.z -= dir * dp * (2.5 + speed * 7.5)
+    }
+  }
+  return group
+}
+
+// ---------- 13. Mini 5V Cooling Fan (True Hollow Shroud + 7 Swept Blades + Airflow!) ----------
+
+function buildMiniFan() {
+  const group = new THREE.Group()
+  const frameMat = stdMat('#1c2431', 0.42, 0.16)
+  const rimAccent = stdMat('#334155', 0.34, 0.35)
+  const strutMat = stdMat('#263244', 0.48, 0.15)
+  const bladeMat = physMat('#38bdf8', {
+    roughness: 0.2,
+    metalness: 0.08,
+    clearcoat: 0.9,
+    emissive: new THREE.Color('#0369a1'),
+    emissiveIntensity: 0.18,
+  })
+  const hubMat = stdMat('#141c28', 0.32, 0.28)
+  const accentRing = stdMat('#57dfbd', 0.25, 0.3)
+  const wireRed = stdMat('#dc2626', 0.42, 0.04)
+  const wireBlk = stdMat('#191d24', 0.42, 0.04)
+  const copperMat = stdMat('#d4955e', 0.28, 0.86)
+
+  // True hollow rounded-square fan frame with real circular through-hole & 4 corner screw holes!
+  const S = 36
+  const hs = S / 2
+  const rCorner = 3.6
+  const frameShape = new THREE.Shape()
+  frameShape.moveTo(-hs + rCorner, -hs)
+  frameShape.lineTo(hs - rCorner, -hs)
+  frameShape.quadraticCurveTo(hs, -hs, hs, -hs + rCorner)
+  frameShape.lineTo(hs, hs - rCorner)
+  frameShape.quadraticCurveTo(hs, hs, hs - rCorner, hs)
+  frameShape.lineTo(-hs + rCorner, hs)
+  frameShape.quadraticCurveTo(-hs, hs, -hs, hs - rCorner)
+  frameShape.lineTo(-hs, -hs + rCorner)
+  frameShape.quadraticCurveTo(-hs, -hs, -hs + rCorner, -hs)
+
+  // Large central circular aperture cut all the way through
+  const centerHole = new THREE.Path()
+  centerHole.absarc(0, 0, 15.2, 0, Math.PI * 2, true)
+  frameShape.holes.push(centerHole)
+
+  // 4 corner mounting holes
+  for (const [hx, hy] of [[-14.2, -14.2], [14.2, -14.2], [-14.2, 14.2], [14.2, 14.2]]) {
+    const hole = new THREE.Path()
+    hole.absarc(hx, hy, 1.65, 0, Math.PI * 2, true)
+    frameShape.holes.push(hole)
+  }
+
+  const frameGeo = new THREE.ExtrudeGeometry(frameShape, {
+    depth: 9.6,
+    bevelEnabled: true,
+    bevelThickness: 0.45,
+    bevelSize: 0.45,
+    bevelSegments: 2,
+    curveSegments: 36,
+  })
+  frameGeo.translate(0, 0, -4.8)
+  const frameMesh = new THREE.Mesh(frameGeo, frameMat)
+  frameMesh.castShadow = true
+  frameMesh.receiveShadow = true
+  group.add(frameMesh)
+
+  // Metallic circular shroud rim on front & back so the circular opening pops crisply
+  for (const rz of [5.1, -5.1]) {
+    const bezel = new THREE.Mesh(new THREE.TorusGeometry(15.3, 0.55, 10, 48), rimAccent)
+    bezel.position.z = rz
+    group.add(bezel)
+  }
+
+  // Rear 4-spoke stator support struts holding the motor hub (authentic PC/5V fan back!)
+  addCyl(group, 6.0, 6.0, 1.8, 0, 0, -4.2, strutMat, 'z', 24)
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(10.8, 1.8, 1.2), strutMat)
+    strut.position.set(Math.cos(a) * 10.4, Math.sin(a) * 10.4, -4.4)
+    strut.rotation.z = a + 0.16
+    group.add(strut)
+  }
+
+  // Sculpted curved airfoil fan blade shape (shared across 7 blades)
+  const bladeShape = new THREE.Shape()
+  bladeShape.moveTo(4.2, -1.6)
+  bladeShape.quadraticCurveTo(9.8, -3.4, 14.2, -0.6)
+  bladeShape.quadraticCurveTo(14.7, 1.6, 13.4, 3.4)
+  bladeShape.quadraticCurveTo(8.8, 3.8, 4.2, 1.7)
+  bladeShape.closePath()
+  const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, {
+    depth: 0.85,
+    bevelEnabled: true,
+    bevelThickness: 0.15,
+    bevelSize: 0.12,
+    bevelSegments: 2,
+    curveSegments: 12,
+  })
+  bladeGeo.translate(0, 0, -0.425)
+
+  // Spinning 7-blade rotor sitting prominently inside the open hollow circular shroud
+  const rotor = new THREE.Group()
+  rotor.position.set(0, 0, 0.8)
+  addCyl(rotor, 5.4, 5.4, 6.8, 0, 0, 0, hubMat, 'z', 28)
+  const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.42, 8, 28), accentRing)
+  ringMesh.position.z = 3.55
+  rotor.add(ringMesh)
+
+  // Crisp center hub label ("5V FAN")
+  const hubTex = makeCanvasTexture(192, 192, (ctx, cw, ch) => {
+    ctx.clearRect(0, 0, cw, ch)
+    ctx.fillStyle = '#0f172a'
+    ctx.beginPath()
+    ctx.arc(cw / 2, ch / 2, 84, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#e0f2fe'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = 'bold 42px Arial, sans-serif'
+    ctx.fillText('5V', cw / 2, ch * 0.42)
+    ctx.fillStyle = '#57dfbd'
+    ctx.font = 'bold 30px monospace'
+    ctx.fillText('FAN', cw / 2, ch * 0.68)
+  })
+  addPlane(rotor, 7.6, 7.6, 0, 0, 3.52, new THREE.MeshBasicMaterial({ map: hubTex, transparent: true }))
+
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2
+    const holder = new THREE.Group()
+    holder.rotation.z = a
+    const blade = new THREE.Mesh(bladeGeo, bladeMat)
+    blade.rotation.x = 0.52 // Real angled fan pitch so blades catch the light!
+    blade.position.z = 0.2
+    holder.add(blade)
+    rotor.add(holder)
+  }
+  group.add(rotor)
+
+  // Translucent swirling airflow streaks in front of the fan when ON
+  const windGroup = new THREE.Group()
+  windGroup.position.set(0, 0, 7.5)
+  windGroup.visible = false
+  const windMat = new THREE.MeshBasicMaterial({
+    color: '#bae6fd',
+    transparent: true,
+    opacity: 0.68,
+    depthWrite: false,
+  })
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(8.2 + (i % 2) * 3.2, 0.55, 6, 18, Math.PI * 0.52), windMat)
+    arc.rotation.z = a
+    arc.position.z = (i % 2) * 3.2
+    windGroup.add(arc)
+  }
+  group.add(windGroup)
+
+  // Clean Red (+) and Black (-) lead wires exiting -X
+  const redLead = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-18.0, 3.2, 0),
+    new THREE.Vector3(-23.5, 4.2, 0),
+    new THREE.Vector3(-29.0, 4.2, 0),
+  ])
+  const blkLead = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-18.0, -3.2, 0),
+    new THREE.Vector3(-23.5, -4.2, 0),
+    new THREE.Vector3(-29.0, -4.2, 0),
+  ])
+  group.add(new THREE.Mesh(new THREE.TubeGeometry(redLead, 12, 0.72, 8, false), wireRed))
+  group.add(new THREE.Mesh(new THREE.TubeGeometry(blkLead, 12, 0.72, 8, false), wireBlk))
+  addCyl(group, 0.38, 0.38, 3.0, -30.5, 4.2, 0, copperMat, 'x', 8)
+  addCyl(group, 0.38, 0.38, 3.0, -30.5, -4.2, 0, copperMat, 'x', 8)
+  addPinAnchor(group, '+', -31.8, 4.2, 0, { exitDir: [-1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 0 })
+  addPinAnchor(group, '-', -31.8, -4.2, 0, { exitDir: [-1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 0 })
+
+  let lastPhase = null
+  group.userData.updateSim = ({ active = false, speed = 1, phase = 0 }) => {
+    windGroup.visible = active
+    if (lastPhase === null) lastPhase = phase
+    const dp = Math.min(0.25, Math.max(0, phase - lastPhase))
+    lastPhase = phase
+    if (active) {
+      rotor.rotation.z -= dp * (6 + speed * 14)
+      windGroup.rotation.z -= dp * 5.5
+      windMat.opacity = 0.42 + Math.sin(phase * 8) * 0.2
+    }
+  }
+  return group
+}
+
 // ---------- Public Builder Registry ----------
 
 const builders = {
@@ -2103,6 +2616,10 @@ const builders = {
   soil01: buildSoil01,
   water_pump: buildWaterPump,
   relay01: buildRelay01,
+  buzzer: buildBuzzer,
+  ultrasonic: buildUltrasonic,
+  dc_motor: buildDcMotor,
+  mini_fan: buildMiniFan,
   dht11: buildDht11,
   ds18b20: buildDs18b20,
   ir_sensor: buildIrSensor,

@@ -229,4 +229,125 @@ void loop() {
   delay(500);
 }`,
   },
+  {
+    name: 'ตัวอย่างโค้ด: คำสั่ง NKP_ONE แท้ (knob + servo + for + beep)',
+    code: `#include <NKP_ONE.h>
+#define SERVO_CH 1
+
+void sweepServo(int stepDeg) {
+  for (int deg = 0; deg <= 180; deg += stepDeg) {
+    servo(SERVO_CH, deg);
+    oled.clear();
+    oled.println("NKP_ONE Sweep");
+    oled.println("Angle: " + deg);
+    oled.println("Knob : " + knob(100) + "%");
+    Serial.println("Angle:" + deg + " Knob:" + knob(100));
+    delay(250);
+  }
+}
+
+void setup() {
+  NKP_ONE();
+  beep(880, 120);
+}
+
+void loop() {
+  int val = knob(180);
+  servo(SERVO_CH, val);
+  oled.clear();
+  oled.println("Knob -> Servo1");
+  oled.println("Angle: " + val + " deg");
+  oled.println("Press SW1 to Sweep");
+  Serial.println("Knob:" + knob() + " Angle:" + val);
+  if (SW1() == 1) {
+    beep(1200, 100);
+    sweepServo(45);
+  }
+  delay(200);
+}`,
+  },
+  {
+    name: 'ตัวอย่างโค้ด: Serial Monitor 2 ทาง + กราฟสด (Plotter)',
+    code: `// พิมพ์ ON หรือ OFF ในช่องส่งข้อความใต้ Serial Monitor
+// แล้วสลับไปแท็บ "กราฟสด" เพื่อดูกราฟค่า A0 และ Knob แบบเรียลไทม์
+void setup() {
+  Serial.begin(115200);
+  pinMode(M1, OUTPUT);
+  Serial.println("พิมพ์ ON / OFF หรือ BEEP เพื่อสั่งบอร์ด");
+}
+
+void loop() {
+  if (Serial.available() > 0) {
+    String cmd = Serial.readString();
+    cmd.trim();
+    if (cmd == "ON" || cmd == "on") {
+      digitalWrite(M1, HIGH);
+      beep(1000, 120);
+      Serial.println("รับคำสั่ง ON -> เปิด M1 แล้ว");
+    } else if (cmd == "OFF" || cmd == "off") {
+      digitalWrite(M1, LOW);
+      beep(520, 120);
+      Serial.println("รับคำสั่ง OFF -> ปิด M1 แล้ว");
+    } else if (cmd == "BEEP" || cmd == "beep") {
+      beep(1320, 160);
+      Serial.println("BEEP!");
+    } else {
+      Serial.println("ได้รับข้อความ: " + cmd);
+    }
+  }
+  int a0 = analog(0);
+  int k = knob();
+  Serial.println("A0:" + a0 + " Knob:" + k);
+  delay(350);
+}`,
+  },
+  {
+    name: 'ตัวอย่างโค้ด: Ultrasonic HC-SR04 วัดระยะ + Buzzer แจ้งเตือน',
+    code: `// ต่อ HC-SR04: VCC -> 5V, GND -> GND, TRIG -> GPIO23, ECHO -> GPIO19
+// ต่อ Buzzer: (+) -> M1, (-) -> GND
+void setup() {
+  Serial.begin(115200);
+  pinMode(M1, OUTPUT);
+}
+
+void loop() {
+  int dist = ultrasonicRead(23, 19);
+  Serial.println("Distance:" + dist);
+  oled.clear();
+  oled.println("HC-SR04 SONAR");
+  oled.println("Dist: " + dist + " cm");
+  if (dist > 0 && dist < 25) {
+    digitalWrite(M1, HIGH);
+    oled.println("ALERT: ใกล้เกิน 25cm!");
+  } else {
+    digitalWrite(M1, LOW);
+    oled.println("STATUS: ปลอดภัย");
+  }
+  delay(350);
+}`,
+  },
+  {
+    name: 'ตัวอย่างโค้ด: Relay RM01 (A2) คุมพัดลม 5V / มอเตอร์ DC',
+    code: `// ต่อ Relay RM01 (JST 2.0) -> A2
+// ต่อไฟผ่านรีเลย์: 5V -> C, NO -> พัดลม 5V หรือ DC Motor (+), (-) -> GND
+void setup() {
+  Serial.begin(115200);
+  pinMode(A2, OUTPUT);
+}
+
+void loop() {
+  int k = knob(100);
+  oled.clear();
+  oled.println("Knob: " + k + "%");
+  if (k >= 50) {
+    digitalWrite(A2, HIGH);
+    oled.println("RELAY ON -> FAN/MOTOR");
+  } else {
+    digitalWrite(A2, LOW);
+    oled.println("RELAY OFF");
+  }
+  Serial.println("Knob:" + k);
+  delay(300);
+}`,
+  },
 ]

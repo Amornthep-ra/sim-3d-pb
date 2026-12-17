@@ -1,6 +1,7 @@
 import { compile } from './arduino/compiler.js'
 import { createInterpreter } from './arduino/interpreter.js'
 import { SKETCH_PRESETS } from './arduino/presets.js'
+import { parsePlotterLine, playBeepSound } from './arduino/extras.js'
 import { markSketchError } from './editor.js'
 import { createWaterLab, waterReading } from './water-ui.js'
 import { createSoilLab, soilReading } from './soil-ui.js'
@@ -303,16 +304,182 @@ $('open-oled-top')?.addEventListener('click', openLargeOled)
 $('expand-oled-inline')?.addEventListener('click', openLargeOled)
 $('oled-mini-canvas')?.addEventListener('click', openLargeOled)
 
+let activeOutputTab = 'console'
+let serialRxBuffer = ''
+const PLOTTER_COLORS = ['#57dfbd', '#38bdf8', '#facc15', '#fb7185', '#c084fc', '#fb923c']
+const PLOTTER_MAX_POINTS = 80
+const plotterSeries = new Map()
+
+function clearPlotter() {
+  plotterSeries.clear()
+  drawPlotter()
+}
+
+function pushPlotterSample(text) {
+  const sample = parsePlotterLine(text)
+  if (!sample) return
+  for (const [label, value] of Object.entries(sample)) {
+    if (!plotterSeries.has(label)) {
+      if (plotterSeries.size >= PLOTTER_COLORS.length) continue
+      plotterSeries.set(label, {
+        color: PLOTTER_COLORS[plotterSeries.size % PLOTTER_COLORS.length],
+        values: [],
+      })
+    }
+    const series = plotterSeries.get(label)
+    series.values.push(value)
+    if (series.values.length > PLOTTER_MAX_POINTS) series.values.shift()
+  }
+  if (activeOutputTab === 'plotter') drawPlotter()
+}
+
+function drawPlotter() {
+  const canvas = $('plotter-canvas')
+  const legend = $('plotter-legend')
+  if (!canvas) return
+  const ctx = canvas.getContext('2d')
+  const w = canvas.width
+  const h = canvas.height
+  ctx.clearRect(0, 0, w, h)
+  ctx.fillStyle = '#071322'
+  ctx.fillRect(0, 0, w, h)
+
+  if (!plotterSeries.size) {
+    if (legend) legend.textContent = 'รอข้อมูลตัวเลขจาก Serial.println(...)'
+    ctx.fillStyle = '#64748b'
+    ctx.font = 'bold 16px monospace'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('ยังไม่มีข้อมูลกราฟ · กด Run แล้วพิมพ์ค่าตัวเลขใน Serial', w / 2, h / 2)
+    return
+  }
+
+  let minVal = Infinity
+  let maxVal = -Infinity
+  let maxLen = 1
+  for (const s of plotterSeries.values()) {
+    maxLen = Math.max(maxLen, s.values.length)
+    for (const v of s.values) {
+      if (v < minVal) minVal = v
+      if (v > maxVal) maxVal = v
+    }
+  }
+  if (!Number.isFinite(minVal) || !Number.isFinite(maxVal)) return
+  if (minVal === maxVal) {
+    minVal -= 10
+    maxVal += 10
+  } else {
+    const pad = (maxVal - minVal) * 0.12
+    minVal -= pad
+    maxVal += pad
+  }
+
+  const padL = 52
+  const padR = 14
+  const padT = 14
+  const padB = 18
+  const plotW = w - padL - padR
+  const plotH = h - padT - padB
+
+  // Horizontal grid + Y-axis labels
+  ctx.strokeStyle = '#182b44'
+  ctx.lineWidth = 1
+  ctx.fillStyle = '#7b93b0'
+  ctx.font = 'bold 12px monospace'
+  ctx.textAlign = 'right'
+  ctx.textBaseline = 'middle'
+  for (let i = 0; i <= 4; i++) {
+    const frac = i / 4
+    const y = padT + frac * plotH
+    const val = maxVal - frac * (maxVal - minVal)
+    ctx.beginPath()
+    ctx.moveTo(padL, y)
+    ctx.lineTo(w - padR, y)
+    ctx.stroke()
+    ctx.fillText(Math.abs(val) >= 100 ? String(Math.round(val)) : val.toFixed(1), padL - 6, y)
+  }
+
+  // Draw series lines & latest value dot (right-aligned to live edge)
+  for (const s of plotterSeries.values()) {
+    const vals = s.values
+    if (!vals.length) continue
+    const offset = maxLen - vals.length
+    ctx.strokeStyle = s.color
+    ctx.lineWidth = 2.4
+    ctx.lineJoin = 'round'
+    ctx.beginPath()
+    vals.forEach((v, idx) => {
+      const x = padL + (maxLen === 1 ? plotW : ((offset + idx) / (maxLen - 1)) * plotW)
+      const y = padT + (1 - (v - minVal) / (maxVal - minVal)) * plotH
+      if (idx === 0) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
+    })
+    ctx.stroke()
+    const lastV = vals[vals.length - 1]
+    const lastX = padL + plotW
+    const lastY = padT + (1 - (lastV - minVal) / (maxVal - minVal)) * plotH
+    ctx.fillStyle = s.color
+    ctx.beginPath()
+    ctx.arc(lastX, lastY, 4, 0, Math.PI * 2)
+    ctx.fill()
+  }
+
+  if (legend) {
+    legend.replaceChildren()
+    for (const [label, s] of plotterSeries.entries()) {
+      const last = s.values.at(-1)
+      const tag = document.createElement('span')
+      tag.className = 'plotter-tag'
+      const sw = document.createElement('span')
+      sw.className = 'plotter-swatch'
+      sw.style.background = s.color
+      const txt = document.createElement('span')
+      txt.textContent = `${label}: ${Number.isInteger(last) ? last : last.toFixed(1)}`
+      tag.append(sw, txt)
+      legend.append(tag)
+    }
+  }
+}
+
+function sendSerialInput() {
+  const input = $('serial-input')
+  if (!input) return
+  const text = input.value
+  if (!text.length) return
+  input.value = ''
+  serialRxBuffer += text + '\n'
+  const output = $('console')
+  if (output) {
+    output.textContent = [...output.textContent.split('\n').slice(-24), '> ' + text].join('\n')
+    output.scrollTop = output.scrollHeight
+  }
+}
+$('serial-send')?.addEventListener('click', sendSerialInput)
+$('serial-input')?.addEventListener('keydown', event => {
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    sendSerialInput()
+  }
+})
+$('plotter-clear')?.addEventListener('click', clearPlotter)
+
 function setOutputTab(tab) {
+  activeOutputTab = tab
+  const isConsole = tab === 'console'
   const isOled = tab === 'oled'
-  $('out-tab-console')?.setAttribute('aria-selected', String(!isOled))
+  const isPlotter = tab === 'plotter'
+  $('out-tab-console')?.setAttribute('aria-selected', String(isConsole))
   $('out-tab-oled')?.setAttribute('aria-selected', String(isOled))
-  if ($('out-pane-console')) $('out-pane-console').hidden = isOled
+  $('out-tab-plotter')?.setAttribute('aria-selected', String(isPlotter))
+  if ($('out-pane-console')) $('out-pane-console').hidden = !isConsole
   if ($('out-pane-oled')) $('out-pane-oled').hidden = !isOled
+  if ($('out-pane-plotter')) $('out-pane-plotter').hidden = !isPlotter
   if (isOled) updateOledPopup()
+  if (isPlotter) drawPlotter()
 }
 $('out-tab-console')?.addEventListener('click', () => setOutputTab('console'))
 $('out-tab-oled')?.addEventListener('click', () => setOutputTab('oled'))
+$('out-tab-plotter')?.addEventListener('click', () => setOutputTab('plotter'))
 let restoringState = false
 let editorExpanded = true
 let saveTimer = null
@@ -1595,7 +1762,7 @@ function syncControlsPanel() {
 
 function attachSensorControls(unit) {
   const type = unit.type
-  const hasControls = ['tank', 'pot', 'light_source', 'climate_chamber', 'ir_object', 'ldr01', 'soil01', 'dht11', 'sensor', 'ds18b20', 'ir_sensor', 'water_pump', 'relay01', 'switch'].includes(type)
+  const hasControls = ['tank', 'pot', 'light_source', 'climate_chamber', 'ir_object', 'ldr01', 'soil01', 'dht11', 'sensor', 'ds18b20', 'ir_sensor', 'water_pump', 'relay01', 'buzzer', 'ultrasonic', 'dc_motor', 'mini_fan', 'switch'].includes(type)
   if (!hasControls) return
 
   const card = document.createElement('div')
@@ -1622,7 +1789,7 @@ function attachSensorControls(unit) {
   card.append(head)
   const box = document.createElement('div')
   box.className = 'sensor-controls'
-  const foldable = type !== 'water_pump' && type !== 'relay01' && type !== 'switch'
+  const foldable = !['water_pump', 'relay01', 'buzzer', 'dc_motor', 'mini_fan', 'switch'].includes(type)
   if (foldable) {
     box.id = 'sensor-settings-' + unit.id
     box.hidden = true
@@ -1719,6 +1886,58 @@ function attachSensorControls(unit) {
     status.textContent = 'ปิด (OFF · C↔NC)'
     unit.statusEl = status
     box.append(toggle, status)
+  } else if (type === 'buzzer') {
+    unit.sim.freq = clampEnvValue(unit.sim.freq, 300, 3000, 1000)
+    const freqRow = createRangeRow('ความถี่เสียง', 300, 3000, 50, unit.sim.freq, v => `${v} Hz`, v => {
+      unit.sim.freq = v
+      scheduleSave()
+    })
+    const status = document.createElement('div')
+    status.className = 'pump-status'
+    status.textContent = 'เงียบ (OFF)'
+    unit.statusEl = status
+    box.append(freqRow.row, status)
+  } else if (type === 'ultrasonic') {
+    title.textContent = `HC-SR04 #${unit.id} · วัดระยะ`
+    unit.sim.distance = clampEnvValue(unit.sim.distance, 2, 400, 45)
+    const distRow = createRangeRow('ระยะสิ่งกีดขวาง', 2, 400, 1, unit.sim.distance, v => `${v} cm`, v => {
+      unit.sim.distance = v
+      renderSignals()
+      scheduleSave()
+    })
+    const presets = document.createElement('div')
+    presets.className = 'water-presets'
+    for (const [label, val] of [['ใกล้ 10', 10], ['กลาง 50', 50], ['ไกล 200', 200]]) {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'soil-action'
+      btn.textContent = label
+      btn.onclick = () => {
+        unit.sim.distance = val
+        distRow.input.value = String(val)
+        distRow.valEl.textContent = `${val} cm`
+        renderSignals()
+        scheduleSave()
+      }
+      presets.append(btn)
+    }
+    const status = document.createElement('div')
+    status.className = 'pump-status'
+    status.textContent = `ระยะ: ${unit.sim.distance} cm`
+    unit.statusEl = status
+    box.append(distRow.row, presets, status)
+  } else if (type === 'dc_motor') {
+    const status = document.createElement('div')
+    status.className = 'pump-status'
+    status.textContent = 'หยุดหมุน (OFF)'
+    unit.statusEl = status
+    box.append(status)
+  } else if (type === 'mini_fan') {
+    const status = document.createElement('div')
+    status.className = 'pump-status'
+    status.textContent = 'หยุดหมุน (OFF)'
+    unit.statusEl = status
+    box.append(status)
   } else if (type === 'switch') {
     const toggle = document.createElement('button')
     toggle.className = 'switch-control'
@@ -3491,12 +3710,12 @@ function diagnoseCircuit(level) {
           unit,
         })
       }
-    } else if (unit.type === 'water_pump') {
+    } else if (unit.type === 'water_pump' || unit.type === 'buzzer' || unit.type === 'mini_fan') {
       if (level(unit.pins['+']) === 0 && level(unit.pins['-']) === 1) {
         unit.element.classList.add('diag-warn-unit')
         issues.push({
           severity: 'warn',
-          title: '💧 ปั๊มน้ำ 3–6V ต่อขั้วกลับด้าน (+ / -)',
+          title: `⚠ ${components[unit.type].shortLabel} ต่อขั้วกลับด้าน (+ / -)`,
           detail: 'สลับสายให้ขั้ว + (แดง) รับไฟบวก/M1 และขั้ว - (ดำ) ต่อ GND',
           unit,
         })
@@ -3523,7 +3742,7 @@ function diagnoseCircuit(level) {
           unit,
         })
       }
-    } else if (['ir_sensor', 'sensor', 'ic'].includes(unit.type)) {
+    } else if (['ir_sensor', 'sensor', 'ic', 'ultrasonic'].includes(unit.type)) {
       const anyConnected = Object.values(unit.pins).some(hasWireOnPin)
       const vccOk = level(unit.pins.VCC) === 1
       const gndOk = level(unit.pins.GND) === 0
@@ -3668,6 +3887,74 @@ function renderSignals() {
             : 'พร้อมใช้งาน (OFF · C↔NC)'
       }
       unit.model.setSimState?.({ active, powered })
+    } else if (unit.type === 'buzzer') {
+      const active = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
+      const freq = unit.sim.freq ?? 1000
+      unit.element.classList.toggle('pump-active', active)
+      unit.controlCard?.classList.toggle('pump-active', active)
+      if (unit.statusEl) {
+        unit.statusEl.textContent = active ? `🔊 กำลังส่งเสียง (${freq} Hz)` : 'เงียบ (OFF)'
+      }
+      const now = performance.now()
+      if (active && (!unit._wasBuzzerActive || now - (unit._lastBeepMs ?? 0) >= 650)) {
+        unit._lastBeepMs = now
+        playBeepSound(freq, 150)
+      }
+      unit._wasBuzzerActive = active
+      unit.model.setSimState?.({ active })
+    } else if (unit.type === 'ultrasonic') {
+      const powered = usbConnected && level(unit.pins.VCC) === 1 && level(unit.pins.GND) === 0
+      const dist = unit.sim.distance ?? 45
+      unit.element.classList.toggle('powered', powered)
+      unit.controlCard?.classList.toggle('powered', powered)
+      if (unit.statusEl) {
+        unit.statusEl.textContent = powered ? `📡 กำลังวัดระยะ: ${dist} cm` : `ยังไม่จ่ายไฟ 5V/GND (${dist} cm)`
+      }
+      unit.model.setSimState?.({ powered, distance: dist })
+    } else if (unit.type === 'dc_motor') {
+      const fwd = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
+      const rev = usbConnected && level(unit.pins['+']) === 0 && level(unit.pins['-']) === 1
+      const active = fwd || rev
+      let dir = rev ? -1 : 1
+      let speed = active ? 1 : 0
+      if (active) {
+        const board = units[0]
+        const hotPin = fwd ? unit.pins['+'] : unit.pins['-']
+        for (const [bName, bPin] of Object.entries(board?.pins ?? {})) {
+          if (pwmOutputs[bName] !== undefined && pwmOutputs[bName] > 0 && directlyConnected(bPin, hotPin)) {
+            speed = pwmOutputs[bName]
+            if (motorDirs[bName] === -1) dir *= -1
+            break
+          }
+        }
+      }
+      unit.element.classList.toggle('pump-active', active)
+      unit.controlCard?.classList.toggle('pump-active', active)
+      if (unit.statusEl) {
+        const pct = Math.round(speed * 100)
+        unit.statusEl.textContent = !active
+          ? 'หยุดหมุน (OFF)'
+          : dir > 0 ? `⚙️ หมุนเดินหน้า (${pct}%)` : `⚙️ หมุนถอยหลัง (${pct}%)`
+      }
+      unit.model.setSimState?.({ active, dir, speed })
+    } else if (unit.type === 'mini_fan') {
+      const active = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
+      let speed = active ? 1 : 0
+      if (active) {
+        const board = units[0]
+        for (const [bName, bPin] of Object.entries(board?.pins ?? {})) {
+          if (pwmOutputs[bName] !== undefined && pwmOutputs[bName] > 0 && directlyConnected(bPin, unit.pins['+'])) {
+            speed = pwmOutputs[bName]
+            break
+          }
+        }
+      }
+      unit.element.classList.toggle('pump-active', active)
+      unit.controlCard?.classList.toggle('pump-active', active)
+      if (unit.statusEl) {
+        unit.statusEl.textContent = active ? `🌀 กำลังหมุน (${Math.round(speed * 100)}%)` : 'หยุดหมุน (OFF)'
+      }
+      unit.model.setSimState?.({ active, speed })
     } else if (unit.type === 'light_source') {
       unit.model.setSimState?.({ light: unit.sim.light ?? 55 })
     } else if (unit.type === 'climate_chamber') {
@@ -3725,22 +4012,33 @@ function renderSignals() {
 }
 
 // Arduino runtime bridge. Keep live circuit and UI state outside the interpreter.
+let oledExplicitlyUsed = false
+let pwmOutputs = {}
+let motorDirs = {}
+
 function reportSketchError(error) {
   setOutputTab('console')
   $('console').textContent = error.message
   markSketchError(error.line)
 }
 
-function log(message) {
+function log(message, { mirrorOled = true, plot = true } = {}) {
+  const str = String(message)
   const output = $('console')
-  output.textContent = [...output.textContent.split('\n').slice(-14), message].join('\n')
-  output.scrollTop = output.scrollHeight
-  oledBuffer = [...oledBuffer.slice(-2), String(message)]
-  units[0]?.model.setOledLines?.(oledBuffer)
-  updateOledPopup()
+  if (output) {
+    output.textContent = [...output.textContent.split('\n').slice(-24), str].join('\n')
+    output.scrollTop = output.scrollHeight
+  }
+  if (plot) pushPlotterSample(str)
+  if (mirrorOled && !oledExplicitlyUsed) {
+    oledBuffer = [...oledBuffer.slice(-2), str]
+    units[0]?.model.setOledLines?.(oledBuffer)
+    updateOledPopup()
+  }
 }
 
 function oledPrintLine(message) {
+  oledExplicitlyUsed = true
   oledBuffer = [...oledBuffer.slice(-2), String(message)]
   units[0]?.model.setOledLines?.(oledBuffer)
   updateOledPopup()
@@ -3752,6 +4050,9 @@ function stop() {
   running = false
   modes = {}
   outputs = {}
+  pwmOutputs = {}
+  motorDirs = {}
+  oledExplicitlyUsed = false
   $('run-state').classList.remove('running')
   $('run-state').textContent = 'พร้อมทดลอง'
   $('run').textContent = '▷  Run'
@@ -3777,40 +4078,116 @@ function start() {
     $('diag-menu').open = true
     return
   }
+  const board = boards[openedBoard]
   let program
   try {
-    program = compile($('code').value, boards[openedBoard])
+    program = compile($('code').value, board)
   } catch (error) {
     reportSketchError(error)
     return
   }
   modes = {}
   outputs = {}
+  pwmOutputs = {}
+  motorDirs = {}
   ledSafetyWarningShown = false
   oledBuffer = []
+  oledExplicitlyUsed = false
   let ioWaitConsoleShown = false
+  serialRxBuffer = ''
+  let serialLineBuf = ''
+  clearPlotter()
   running = true
   soilLab.clock.start()
   $('run-state').classList.add('running')
   $('run-state').textContent = 'กำลังรัน'
   $('run').textContent = '■  Stop'
-  $('console').textContent = 'อัปโหลดผ่าน USB-C และเริ่มจำลอง ' + boards[openedBoard].title
+  $('console').textContent = 'อัปโหลดผ่าน USB-C และเริ่มจำลอง ' + board.title
   units[0]?.model.setOledLines?.(['RUNNING...'])
   updateOledPopup()
+
   const servoAttachments = new Map()
   const servoWarnings = new Set()
   const sensorWarnings = new Set()
+  const SERVO_CHANNEL_PINS = ['GPIO23', 'GPIO19', 'GPIO18', 'GPIO5']
 
   function warnServoOnce(name, message) {
     if (servoWarnings.has(name)) return
     servoWarnings.add(name)
-    log(message)
+    log(message, { mirrorOled: false, plot: false })
   }
 
   function warnSensorOnce(name, message) {
     if (sensorWarnings.has(name)) return
     sensorWarnings.add(name)
-    log(message)
+    log(message, { mirrorOled: false, plot: false })
+  }
+
+  function driveServoOnPin(pinName, angle, warnKey) {
+    const boardPin = units[0]?.pins[pinName]
+    const servo = units.find(unit => unit.type === 'servo' && (
+      connections.some(c => c.kind === 'servo' &&
+        ((c.a === boardPin && c.b.unit === unit) || (c.b === boardPin && c.a.unit === unit))) ||
+      directlyConnected(boardPin, unit.pins.SIG)
+    ))
+    if (servo) {
+      setServoAngle(servo, Math.round(Math.max(0, Math.min(180, Number(angle) || 0))))
+    } else {
+      warnServoOnce(warnKey, `เสียบสาย Servo จาก ${pinName} (SERVO 1–4) เข้ากับ Servo Motor ก่อน`)
+    }
+  }
+
+  function serialRead(method, args) {
+    if (method === 'available') return serialRxBuffer.length
+    if (method === 'read') {
+      if (!serialRxBuffer.length) return -1
+      const code = serialRxBuffer.charCodeAt(0)
+      serialRxBuffer = serialRxBuffer.slice(1)
+      return code
+    }
+    if (method === 'readString' || method === 'readStringUntil') {
+      if (!serialRxBuffer.length) return ''
+      const delim = method === 'readStringUntil' && args.length ? String(args[0]) : '\n'
+      const idx = serialRxBuffer.indexOf(delim)
+      if (idx >= 0) {
+        const out = serialRxBuffer.slice(0, idx)
+        serialRxBuffer = serialRxBuffer.slice(idx + delim.length)
+        return out
+      }
+      const out = serialRxBuffer
+      serialRxBuffer = ''
+      return out
+    }
+    if (method === 'parseInt' || method === 'parseFloat') {
+      const m = serialRxBuffer.match(/-?\d+(?:\.\d+)?/)
+      if (!m) {
+        serialRxBuffer = ''
+        return 0
+      }
+      serialRxBuffer = serialRxBuffer.slice(m.index + m[0].length)
+      return method === 'parseInt' ? parseInt(m[0], 10) : parseFloat(m[0])
+    }
+    return 0
+  }
+
+  function ultrasonicRead(trigPinName, echoPinName) {
+    const trigPin = units[0]?.pins[trigPinName]
+    const echoPin = units[0]?.pins[echoPinName]
+    const signalLevel = signalNetwork()
+    const sensor = units.find(unit => unit.type === 'ultrasonic' && (
+      trigPinName !== echoPinName
+        ? (directlyConnected(trigPin, unit.pins.TRIG) && directlyConnected(echoPin, unit.pins.ECHO))
+        : (directlyConnected(echoPin, unit.pins.ECHO) || directlyConnected(trigPin, unit.pins.TRIG))
+    ))
+    if (sensor && signalLevel(sensor.pins.VCC) === 1 && signalLevel(sensor.pins.GND) === 0) {
+      return Math.round(sensor.sim.distance ?? 45)
+    }
+    if (sensor) {
+      warnSensorOnce('ultrasonic:' + trigPinName, 'จ่ายไฟ VCC (5V) และ GND ให้ HC-SR04 ก่อนอ่าน ultrasonicRead()')
+    } else {
+      warnSensorOnce('ultrasonic:' + trigPinName, `ต่อขา TRIG (${trigPinName}) และ ECHO (${echoPinName}) ของ HC-SR04 ก่อนเรียก ultrasonicRead()`)
+    }
+    return 0
   }
 
   function read(fn, pin) {
@@ -3890,32 +4267,61 @@ function start() {
       warnServoOnce(name, `เรียก ${name}.attach(pin) ก่อน write()`)
       return
     }
-    const boardPin = units[0]?.pins[pinName]
-    const servo = units.find(unit => unit.type === 'servo' && (
-      connections.some(c => c.kind === 'servo' &&
-        ((c.a === boardPin && c.b.unit === unit) || (c.b === boardPin && c.a.unit === unit))) ||
-      directlyConnected(boardPin, unit.pins.SIG)
-    ))
-    if (servo) setServoAngle(servo, angle)
-    else warnServoOnce(name, `เสียบสาย Servo จาก ${pinName} (SERVO 1–4) เข้ากับ Servo Motor ก่อน`)
+    driveServoOnPin(pinName, angle, name)
   }
 
   function oledClear() {
+    oledExplicitlyUsed = true
     oledBuffer = []
     units[0]?.model.setOledLines?.([])
     updateOledPopup()
   }
 
   const hardware = {
-    read, servoWrite, oledClear,
+    read, ultrasonicRead, serialRead, servoWrite, oledClear,
     isRunning: () => running,
     render: renderSignals,
     mode(pin, value) { modes[pin] = value },
-    write(pin, value) { outputs[pin] = value },
+    write(pin, value) {
+      outputs[pin] = value
+      pwmOutputs[pin] = value ? 1 : 0
+      motorDirs[pin] = 1
+    },
+    pwmWrite(pin, duty) {
+      modes[pin] = 'OUTPUT'
+      outputs[pin] = duty > 0 ? 1 : 0
+      pwmOutputs[pin] = duty / 255
+      motorDirs[pin] = 1
+    },
     servoAttach(name, pin) { servoAttachments.set(name, pin) },
-    print: log,
+    nkpServo(ch, angle) {
+      driveServoOnPin(SERVO_CHANNEL_PINS[ch - 1], angle, 'servo:' + ch)
+    },
+    nkpMotor(ch, spd) {
+      const pin = ch === 1 ? 'M1' : 'M2'
+      modes[pin] = 'OUTPUT'
+      outputs[pin] = spd !== 0 ? 1 : 0
+      pwmOutputs[pin] = Math.abs(spd) / 100
+      motorDirs[pin] = spd < 0 ? -1 : 1
+    },
+    nkpMotorStop(ch) {
+      const targets = ch === 1 ? ['M1'] : ch === 2 ? ['M2'] : ['M1', 'M2']
+      for (const pin of targets) {
+        modes[pin] = 'OUTPUT'
+        outputs[pin] = 0
+        pwmOutputs[pin] = 0
+        motorDirs[pin] = 1
+      }
+    },
+    beep(freq, dur) { playBeepSound(freq, dur) },
+    printRaw(chunk) { serialLineBuf += chunk },
+    print(chunk) {
+      log(serialLineBuf + chunk)
+      serialLineBuf = ''
+    },
     oledPrint: oledPrintLine,
     nkpInit() {
+      oledExplicitlyUsed = true
       oledBuffer = ['NKP_ONE READY', 'Serial 115200']
       units[0]?.model.setOledLines?.(oledBuffer)
       updateOledPopup()
@@ -3925,9 +4331,7 @@ function start() {
         if (!ioWaitConsoleShown) {
           ioWaitConsoleShown = true
           oledPrintLine('press sw1 to start')
-          const output = $('console')
-          output.textContent = [...output.textContent.split('\n').slice(-14), 'กำลังรอการกดปุ่มแดง SW1 (IO15)'].join('\n')
-          output.scrollTop = output.scrollHeight
+          log('กำลังรอการกดปุ่มแดง SW1 (IO15)', { mirrorOled: false, plot: false })
         }
         return false
       }
@@ -3941,12 +4345,12 @@ function start() {
   function advance() {
     if (!running) return
     try {
-      interpreter ??= createInterpreter(program, hardware)
+      interpreter ??= createInterpreter(program, hardware, board)
       const delay = interpreter.advance()
       if (!running) return // Circuit diagnostics may have stopped the sketch.
       if (delay === null) {
         stop()
-        log('จำลอง setup() เสร็จแล้ว')
+        log('จำลอง setup() เสร็จแล้ว', { plot: false })
         return
       }
       timer = setTimeout(advance, delay)

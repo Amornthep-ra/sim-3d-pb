@@ -344,17 +344,31 @@
     </div>
     <div class="output-panel">
       <div class="output-tabs" role="tablist" aria-label="ผลลัพธ์การจำลอง">
-        <button id="out-tab-console" class="output-tab" type="button" role="tab" aria-selected="true" aria-controls="out-pane-console">ผลการจำลอง</button>
+        <button id="out-tab-console" class="output-tab" type="button" role="tab" aria-selected="true" aria-controls="out-pane-console">Serial</button>
         <button id="out-tab-oled" class="output-tab" type="button" role="tab" aria-selected="false" aria-controls="out-pane-oled">จอ OLED สด</button>
+        <button id="out-tab-plotter" class="output-tab" type="button" role="tab" aria-selected="false" aria-controls="out-pane-plotter">กราฟสด</button>
         <button id="expand-oled-inline" class="outline output-expand-btn" type="button" title="ขยายจอ OLED เต็มหน้าต่าง">ขยาย ⤢</button>
       </div>
       <div id="out-pane-console" role="tabpanel" aria-labelledby="out-tab-console">
         <pre id="console" aria-live="polite">กด Run เพื่อเริ่มจำลอง</pre>
+        <div class="serial-send-row">
+          <input id="serial-input" type="text" placeholder="พิมพ์ข้อความส่งเข้า Serial (กด Enter)..." autocomplete="off" aria-label="ส่งข้อความเข้า Serial Monitor" />
+          <button id="serial-send" class="outline" type="button">ส่ง</button>
+        </div>
       </div>
       <div id="out-pane-oled" role="tabpanel" aria-labelledby="out-tab-oled" hidden>
         <div class="oled-inline-wrap">
           <canvas id="oled-mini-canvas" width="512" height="256"></canvas>
           <div class="oled-inline-meta" id="oled-inline-meta">Power: ON · USB: เสียบอยู่</div>
+        </div>
+      </div>
+      <div id="out-pane-plotter" role="tabpanel" aria-labelledby="out-tab-plotter" hidden>
+        <div class="plotter-wrap">
+          <div class="plotter-head">
+            <div id="plotter-legend" class="plotter-legend">รอข้อมูลตัวเลขจาก Serial.println(...)</div>
+            <button id="plotter-clear" class="outline" type="button">ล้างกราฟ</button>
+          </div>
+          <canvas id="plotter-canvas" width="512" height="210"></canvas>
         </div>
       </div>
     </div>

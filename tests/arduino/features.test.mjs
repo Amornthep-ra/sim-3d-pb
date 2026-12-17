@@ -1,0 +1,228 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { compile } from '../../arduino/compiler.js'
+import { createInterpreter } from '../../arduino/interpreter.js'
+import { parsePlotterLine } from '../../arduino/extras.js'
+
+function simulate(code, opts = {}) {
+  const events = []
+  let rx = opts.rx ?? ''
+  let lineBuf = ''
+  const record = type => (...args) => { events.push([type, ...args]) }
+  const runtime = createInterpreter(compile(code), {
+    read: opts.read ?? (() => 0),
+    ultrasonicRead: opts.ultrasonicRead ?? (() => 0),
+    mode: record('mode'),
+    write: record('write'),
+    pwmWrite: record('pwm'),
+    servoAttach: record('attach'),
+    servoWrite: record('servo'),
+    nkpServo: record('nkpServo'),
+    nkpMotor: record('nkpMotor'),
+    nkpMotorStop: record('nkpMotorStop'),
+    beep: record('beep'),
+    printRaw(chunk) { lineBuf += chunk },
+    print(chunk) {
+      events.push(['serial', lineBuf + chunk])
+      lineBuf = ''
+    },
+    oledPrint: record('oled'),
+    oledClear: record('clear'),
+    nkpInit: record('init'),
+    ioWait: opts.ioWait ?? (() => true),
+    serialRead(method, args) {
+      if (method === 'available') return rx.length
+      if (method === 'read') {
+        if (!rx.length) return -1
+        const c = rx.charCodeAt(0)
+        rx = rx.slice(1)
+        return c
+      }
+      if (method === 'readString' || method === 'readStringUntil') {
+        if (!rx.length) return ''
+        const delim = method === 'readStringUntil' && args.length ? String(args[0]) : '\n'
+        const idx = rx.indexOf(delim)
+        if (idx >= 0) {
+          const out = rx.slice(0, idx)
+          rx = rx.slice(idx + delim.length)
+          return out
+        }
+        const out = rx
+        rx = ''
+        return out
+      }
+      if (method === 'parseInt' || method === 'parseFloat') {
+        const m = rx.match(/-?\d+(?:\.\d+)?/)
+        if (!m) { rx = ''; return 0 }
+        rx = rx.slice(m.index + m[0].length)
+        return method === 'parseInt' ? parseInt(m[0], 10) : parseFloat(m[0])
+      }
+      return 0
+    },
+    render() {},
+  })
+  function step(count = 1) {
+    for (let i = 0; i < count; i++) {
+      const delay = runtime.advance()
+      if (delay === null) return null
+    }
+  }
+  const output = type => events.filter(([k]) => k === type).map(e => e.slice(1))
+  return { events, output, step }
+}
+
+test('for, do-while, break, continue, and compound assignments execute cleanly with block scoping', () => {
+  const sim = simulate(`
+    void setup() {
+      int sum = 0;
+      for (int i = 0; i < 10; i++) {
+        if (i % 2 == 0) continue;
+        if (i > 7) break;
+        sum += i;
+      }
+      Serial.println(sum);
+
+      int n = 0;
+      do {
+        n += 3;
+      } while (n < 6);
+      Serial.println(n);
+    }
+    void loop() {}
+  `)
+  sim.step(5)
+  assert.deepEqual(sim.output('serial').flat(), ['16', '6'])
+  // Loop init variable cannot escape for()
+  assert.throws(() => compile('void setup(){ for(int i=0;i<2;i++){} Serial.println(i); } void loop(){}'), /บรรทัด/)
+  // break/continue rejected outside loops
+  assert.throws(() => compile('void setup(){ break; } void loop(){}'), /บรรทัด/)
+})
+
+test('user-defined void and value-returning functions with parameters work and validate arity', () => {
+  const sim = simulate(`
+    int addDouble(int a, int b) {
+      int s = a + b;
+      return s * 2;
+    }
+    void emit(int v) {
+      Serial.println("R=" + v);
+    }
+    void setup() {
+      emit(addDouble(3, 4));
+    }
+    void loop() {}
+  `)
+  sim.step(5)
+  assert.deepEqual(sim.output('serial').flat(), ['R=14'])
+  assert.throws(() => compile('int f(int a){ return a; } void setup(){ f(1, 2); } void loop(){}'), /บรรทัด/)
+  assert.throws(() => compile('void setup(){ unknownFn(); } void loop(){}'), /บรรทัด/)
+})
+
+test('1D arrays, math builtins, and analogWrite PWM work', () => {
+  const sim = simulate(`
+    int vals[3] = {10, 20, 30};
+    void setup() {
+      vals[1] += 5;
+      Serial.println(vals[0] + vals[1] + vals[2]);
+      Serial.println(map(50, 0, 100, 0, 180));
+      Serial.println(constrain(250, 0, 180));
+      Serial.println(abs(-12));
+      Serial.println(min(4, 9));
+      Serial.println(max(4, 9));
+      analogWrite(23, 128);
+    }
+    void loop() {}
+  `)
+  sim.step(5)
+  assert.deepEqual(sim.output('serial').flat(), ['65', '90', '180', '12', '4', '9'])
+  assert.deepEqual(sim.output('pwm'), [['GPIO23', 128]])
+  // analogWrite still rejects input-only GPIO
+  assert.throws(() => compile('void setup(){ analogWrite(A0, 128); } void loop(){}'), /อินพุตเท่านั้น/)
+})
+
+test('NKP_ONE commands (knob, analog, servo, motor, ao, beep) and ultrasonicRead work', () => {
+  const sim = simulate(`
+    #include <NKP_ONE.h>
+    void setup() {
+      NKP_ONE();
+      beep(880, 100);
+      servo(1, knob(180));
+      motor(1, 80);
+      ao();
+      Serial.println("A0:" + analog(0));
+      Serial.println("D:" + ultrasonicRead(23, 19));
+    }
+    void loop() {}
+  `, {
+    read(fn, pin) {
+      if (fn === 'knobRead') return 4095
+      if (fn === 'analogRead' && pin === 'GPIO39') return 1234
+      return 0
+    },
+    ultrasonicRead(trig, echo) {
+      assert.equal(trig, 'GPIO23')
+      assert.equal(echo, 'GPIO19')
+      return 18
+    },
+  })
+  sim.step(5)
+  assert.deepEqual(sim.output('beep'), [[880, 100]])
+  assert.deepEqual(sim.output('nkpServo'), [[1, 180]])
+  assert.deepEqual(sim.output('nkpMotor'), [[1, 80]])
+  assert.deepEqual(sim.output('nkpMotorStop'), [[0]])
+  assert.deepEqual(sim.output('serial').flat(), ['A0:1234', 'D:18'])
+})
+
+test('2-way Serial Monitor, String methods, and Serial.print line buffering work', () => {
+  const sim = simulate(`
+    void setup() {
+      Serial.begin(115200);
+      if (Serial.available() > 0) {
+        String cmd = Serial.readStringUntil('\\n');
+        cmd.trim();
+        Serial.print("CMD=");
+        Serial.println(cmd.toUpperCase());
+        int n = Serial.parseInt();
+        Serial.println("NUM=" + n);
+      }
+    }
+    void loop() {}
+  `, { rx: '  on \n42\n' })
+  sim.step(5)
+  assert.deepEqual(sim.output('serial').flat(), ['CMD=ON', 'NUM=42'])
+})
+
+test('parsePlotterLine parses labeled, Thai, and CSV lines', () => {
+  assert.deepEqual(parsePlotterLine('A0:1420 Knob:2048'), { A0: 1420, Knob: 2048 })
+  assert.deepEqual(parsePlotterLine('อุณหภูมิ: 27.5'), { 'อุณหภูมิ': 27.5 })
+  assert.deepEqual(parsePlotterLine('100, 200, 300'), { CH1: 100, CH2: 200, CH3: 300 })
+  assert.equal(parsePlotterLine('Relay ON (C <-> NO)'), null)
+})
+
+test('return inside setup/loop and shadowing inside for-body work without re-running setup', () => {
+  const sim = simulate(`
+    int runs = 0;
+    void setup() {
+      Serial.println("SETUP");
+      return;
+      Serial.println("NEVER");
+    }
+    void loop() {
+      runs++;
+      Serial.println("LOOP" + runs);
+      for (int i = 0; i < 2; i++) {
+        int i = 99;
+        Serial.println(i);
+      }
+      if (runs < 2) return;
+      Serial.println("DONE");
+    }
+  `)
+  sim.step(6)
+  const lines = sim.output('serial').flat()
+  assert.equal(lines.filter(l => l === 'SETUP').length, 1)
+  assert.ok(!lines.includes('NEVER'))
+  assert.deepEqual(lines.slice(0, 8), ['SETUP', 'LOOP1', '99', '99', 'LOOP2', '99', '99', 'DONE'])
+  // Global variable cannot collide with previously declared function
+  assert.throws(() => compile('void foo(){} int foo = 1; void setup(){} void loop(){}'), /บรรทัด/)
+})

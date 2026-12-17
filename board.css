@@ -135,21 +135,31 @@
 .unit.webgl-part-unit[data-part="ir_sensor"],
 .unit.webgl-part-unit[data-part="soil01"],
 .unit.webgl-part-unit[data-part="ds18b20"],
-.unit.webgl-part-unit[data-part="water_pump"] {
+.unit.webgl-part-unit[data-part="water_pump"],
+.unit.webgl-part-unit[data-part="relay01"],
+.unit.webgl-part-unit[data-part="ultrasonic"],
+.unit.webgl-part-unit[data-part="dc_motor"],
+.unit.webgl-part-unit[data-part="mini_fan"] {
   width: 186px;
 }
 .unit.webgl-part-unit[data-part="ir_sensor"] .model-control,
 .unit.webgl-part-unit[data-part="soil01"] .model-control,
 .unit.webgl-part-unit[data-part="ds18b20"] .model-control,
-.unit.webgl-part-unit[data-part="water_pump"] .model-control {
+.unit.webgl-part-unit[data-part="water_pump"] .model-control,
+.unit.webgl-part-unit[data-part="relay01"] .model-control,
+.unit.webgl-part-unit[data-part="ultrasonic"] .model-control,
+.unit.webgl-part-unit[data-part="dc_motor"] .model-control,
+.unit.webgl-part-unit[data-part="mini_fan"] .model-control {
   height: 186px;
 }
 .unit.webgl-part-unit[data-part="ldr01"],
-.unit.webgl-part-unit[data-part="dht11"] {
+.unit.webgl-part-unit[data-part="dht11"],
+.unit.webgl-part-unit[data-part="buzzer"] {
   width: 158px;
 }
 .unit.webgl-part-unit[data-part="ldr01"] .model-control,
-.unit.webgl-part-unit[data-part="dht11"] .model-control {
+.unit.webgl-part-unit[data-part="dht11"] .model-control,
+.unit.webgl-part-unit[data-part="buzzer"] .model-control {
   height: 158px;
 }
 .unit.webgl-part-unit .model-control.webgl-model {
