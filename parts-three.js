@@ -2421,89 +2421,175 @@ function buildDcMotor() {
   return group
 }
 
-// ---------- 13. Mini 5V Cooling Fan (5-Blade Spinning Rotor + Airflow Streaks!) ----------
+// ---------- 13. Mini 5V Cooling Fan (True Hollow Shroud + 7 Swept Blades + Airflow!) ----------
 
 function buildMiniFan() {
   const group = new THREE.Group()
-  const frameMat = stdMat('#1e293b', 0.42, 0.14)
-  const shroudInner = stdMat('#0f172a', 0.55, 0.1)
+  const frameMat = stdMat('#1c2431', 0.42, 0.16)
+  const rimAccent = stdMat('#334155', 0.34, 0.35)
+  const strutMat = stdMat('#263244', 0.48, 0.15)
   const bladeMat = physMat('#38bdf8', {
-    roughness: 0.24,
-    metalness: 0.1,
-    clearcoat: 0.85,
+    roughness: 0.2,
+    metalness: 0.08,
+    clearcoat: 0.9,
+    emissive: new THREE.Color('#0369a1'),
+    emissiveIntensity: 0.18,
   })
-  const hubMat = stdMat('#0f172a', 0.35, 0.25)
-  const accentRing = stdMat('#57dfbd', 0.3, 0.2)
+  const hubMat = stdMat('#141c28', 0.32, 0.28)
+  const accentRing = stdMat('#57dfbd', 0.25, 0.3)
   const wireRed = stdMat('#dc2626', 0.42, 0.04)
   const wireBlk = stdMat('#191d24', 0.42, 0.04)
   const copperMat = stdMat('#d4955e', 0.28, 0.86)
 
-  // Square fan housing with circular cutout look
-  addBox(group, 34, 34, 10.5, 0, 0, 0, frameMat, 2.6)
-  addCyl(group, 14.8, 14.8, 10.9, 0, 0, 0, shroudInner, 'z', 36)
-  // 4 corner mounting screw rings
-  for (const [hx, hy] of [[-13.5, -13.5], [13.5, -13.5], [-13.5, 13.5], [13.5, 13.5]]) {
-    addCyl(group, 1.8, 1.8, 10.8, hx, hy, 0, stdMat('#64748b', 0.35, 0.7), 'z', 14)
+  // True hollow rounded-square fan frame with real circular through-hole & 4 corner screw holes!
+  const S = 36
+  const hs = S / 2
+  const rCorner = 3.6
+  const frameShape = new THREE.Shape()
+  frameShape.moveTo(-hs + rCorner, -hs)
+  frameShape.lineTo(hs - rCorner, -hs)
+  frameShape.quadraticCurveTo(hs, -hs, hs, -hs + rCorner)
+  frameShape.lineTo(hs, hs - rCorner)
+  frameShape.quadraticCurveTo(hs, hs, hs - rCorner, hs)
+  frameShape.lineTo(-hs + rCorner, hs)
+  frameShape.quadraticCurveTo(-hs, hs, -hs, hs - rCorner)
+  frameShape.lineTo(-hs, -hs + rCorner)
+  frameShape.quadraticCurveTo(-hs, -hs, -hs + rCorner, -hs)
+
+  // Large central circular aperture cut all the way through
+  const centerHole = new THREE.Path()
+  centerHole.absarc(0, 0, 15.2, 0, Math.PI * 2, true)
+  frameShape.holes.push(centerHole)
+
+  // 4 corner mounting holes
+  for (const [hx, hy] of [[-14.2, -14.2], [14.2, -14.2], [-14.2, 14.2], [14.2, 14.2]]) {
+    const hole = new THREE.Path()
+    hole.absarc(hx, hy, 1.65, 0, Math.PI * 2, true)
+    frameShape.holes.push(hole)
   }
 
-  // Spinning 5-blade rotor
+  const frameGeo = new THREE.ExtrudeGeometry(frameShape, {
+    depth: 9.6,
+    bevelEnabled: true,
+    bevelThickness: 0.45,
+    bevelSize: 0.45,
+    bevelSegments: 2,
+    curveSegments: 36,
+  })
+  frameGeo.translate(0, 0, -4.8)
+  const frameMesh = new THREE.Mesh(frameGeo, frameMat)
+  frameMesh.castShadow = true
+  frameMesh.receiveShadow = true
+  group.add(frameMesh)
+
+  // Metallic circular shroud rim on front & back so the circular opening pops crisply
+  for (const rz of [5.1, -5.1]) {
+    const bezel = new THREE.Mesh(new THREE.TorusGeometry(15.3, 0.55, 10, 48), rimAccent)
+    bezel.position.z = rz
+    group.add(bezel)
+  }
+
+  // Rear 4-spoke stator support struts holding the motor hub (authentic PC/5V fan back!)
+  addCyl(group, 6.0, 6.0, 1.8, 0, 0, -4.2, strutMat, 'z', 24)
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + Math.PI / 4
+    const strut = new THREE.Mesh(new THREE.BoxGeometry(10.8, 1.8, 1.2), strutMat)
+    strut.position.set(Math.cos(a) * 10.4, Math.sin(a) * 10.4, -4.4)
+    strut.rotation.z = a + 0.16
+    group.add(strut)
+  }
+
+  // Sculpted curved airfoil fan blade shape (shared across 7 blades)
+  const bladeShape = new THREE.Shape()
+  bladeShape.moveTo(4.2, -1.6)
+  bladeShape.quadraticCurveTo(9.8, -3.4, 14.2, -0.6)
+  bladeShape.quadraticCurveTo(14.7, 1.6, 13.4, 3.4)
+  bladeShape.quadraticCurveTo(8.8, 3.8, 4.2, 1.7)
+  bladeShape.closePath()
+  const bladeGeo = new THREE.ExtrudeGeometry(bladeShape, {
+    depth: 0.85,
+    bevelEnabled: true,
+    bevelThickness: 0.15,
+    bevelSize: 0.12,
+    bevelSegments: 2,
+    curveSegments: 12,
+  })
+  bladeGeo.translate(0, 0, -0.425)
+
+  // Spinning 7-blade rotor sitting prominently inside the open hollow circular shroud
   const rotor = new THREE.Group()
-  rotor.position.set(0, 0, 0.6)
-  addCyl(rotor, 5.2, 5.2, 6.2, 0, 0, 0, hubMat, 'z', 24)
-  const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(3.4, 0.45, 8, 24), accentRing)
-  ringMesh.position.z = 3.2
+  rotor.position.set(0, 0, 0.8)
+  addCyl(rotor, 5.4, 5.4, 6.8, 0, 0, 0, hubMat, 'z', 28)
+  const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.42, 8, 28), accentRing)
+  ringMesh.position.z = 3.55
   rotor.add(ringMesh)
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2
-    const bladeHolder = new THREE.Group()
-    bladeHolder.rotation.z = a
-    const blade = new THREE.Mesh(new THREE.BoxGeometry(9.2, 4.4, 0.9), bladeMat)
-    blade.position.set(8.6, 0.8, 0)
-    blade.rotation.x = 0.42
-    blade.rotation.z = -0.18
-    bladeHolder.add(blade)
-    rotor.add(bladeHolder)
+
+  // Crisp center hub label ("5V FAN")
+  const hubTex = makeCanvasTexture(192, 192, (ctx, cw, ch) => {
+    ctx.clearRect(0, 0, cw, ch)
+    ctx.fillStyle = '#0f172a'
+    ctx.beginPath()
+    ctx.arc(cw / 2, ch / 2, 84, 0, Math.PI * 2)
+    ctx.fill()
+    ctx.fillStyle = '#e0f2fe'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.font = 'bold 42px Arial, sans-serif'
+    ctx.fillText('5V', cw / 2, ch * 0.42)
+    ctx.fillStyle = '#57dfbd'
+    ctx.font = 'bold 30px monospace'
+    ctx.fillText('FAN', cw / 2, ch * 0.68)
+  })
+  addPlane(rotor, 7.6, 7.6, 0, 0, 3.52, new THREE.MeshBasicMaterial({ map: hubTex, transparent: true }))
+
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2
+    const holder = new THREE.Group()
+    holder.rotation.z = a
+    const blade = new THREE.Mesh(bladeGeo, bladeMat)
+    blade.rotation.x = 0.52 // Real angled fan pitch so blades catch the light!
+    blade.position.z = 0.2
+    holder.add(blade)
+    rotor.add(holder)
   }
   group.add(rotor)
 
-  // Translucent swirling airflow streaks above the fan when ON
+  // Translucent swirling airflow streaks in front of the fan when ON
   const windGroup = new THREE.Group()
-  windGroup.position.set(0, 0, 7.2)
+  windGroup.position.set(0, 0, 7.5)
   windGroup.visible = false
   const windMat = new THREE.MeshBasicMaterial({
     color: '#bae6fd',
     transparent: true,
-    opacity: 0.65,
+    opacity: 0.68,
     depthWrite: false,
   })
-  const streaks = []
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2
-    const arc = new THREE.Mesh(new THREE.TorusGeometry(8.5 + (i % 2) * 3.0, 0.55, 6, 18, Math.PI * 0.55), windMat)
+    const arc = new THREE.Mesh(new THREE.TorusGeometry(8.2 + (i % 2) * 3.2, 0.55, 6, 18, Math.PI * 0.52), windMat)
     arc.rotation.z = a
-    arc.position.z = (i % 2) * 3.5
+    arc.position.z = (i % 2) * 3.2
     windGroup.add(arc)
-    streaks.push(arc)
   }
   group.add(windGroup)
 
   // Clean Red (+) and Black (-) lead wires exiting -X
   const redLead = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-17.0, 3.2, 0),
-    new THREE.Vector3(-22.5, 4.2, 0),
-    new THREE.Vector3(-28.0, 4.2, 0),
+    new THREE.Vector3(-18.0, 3.2, 0),
+    new THREE.Vector3(-23.5, 4.2, 0),
+    new THREE.Vector3(-29.0, 4.2, 0),
   ])
   const blkLead = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-17.0, -3.2, 0),
-    new THREE.Vector3(-22.5, -4.2, 0),
-    new THREE.Vector3(-28.0, -4.2, 0),
+    new THREE.Vector3(-18.0, -3.2, 0),
+    new THREE.Vector3(-23.5, -4.2, 0),
+    new THREE.Vector3(-29.0, -4.2, 0),
   ])
   group.add(new THREE.Mesh(new THREE.TubeGeometry(redLead, 12, 0.72, 8, false), wireRed))
   group.add(new THREE.Mesh(new THREE.TubeGeometry(blkLead, 12, 0.72, 8, false), wireBlk))
-  addCyl(group, 0.38, 0.38, 3.0, -29.5, 4.2, 0, copperMat, 'x', 8)
-  addCyl(group, 0.38, 0.38, 3.0, -29.5, -4.2, 0, copperMat, 'x', 8)
-  addPinAnchor(group, '+', -30.8, 4.2, 0, { exitDir: [-1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 0 })
-  addPinAnchor(group, '-', -30.8, -4.2, 0, { exitDir: [-1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 0 })
+  addCyl(group, 0.38, 0.38, 3.0, -30.5, 4.2, 0, copperMat, 'x', 8)
+  addCyl(group, 0.38, 0.38, 3.0, -30.5, -4.2, 0, copperMat, 'x', 8)
+  addPinAnchor(group, '+', -31.8, 4.2, 0, { exitDir: [-1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 0 })
+  addPinAnchor(group, '-', -31.8, -4.2, 0, { exitDir: [-1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 0 })
 
   let lastPhase = null
   group.userData.updateSim = ({ active = false, speed = 1, phase = 0 }) => {
