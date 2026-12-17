@@ -396,16 +396,36 @@ export function createLabScene(world) {
   let highlightedTarget = null
   function highlightTarget(unit) {
     if (unit === highlightedTarget) return
-    highlightedTarget = isContainer(unit) && models.has(unit) ? unit : null
+    highlightedTarget = unit && isEnvironment(unit) && models.has(unit) ? unit : null
     ring.visible = !!highlightedTarget
     if (highlightedTarget) positionRing(models.get(highlightedTarget).model.group)
     invalidate()
   }
   function positionRing(group) {
-    const water = highlightedTarget.type === 'tank'
-    ring.position.set(0, 0, (water ? WATER_LEVEL : SOIL_TARGET.z) + 1).applyMatrix4(group.matrixWorld)
-    ring.quaternion.copy(group.quaternion)
-    ring.scale.copy(group.scale).multiplyScalar(water ? WATER_RADIUS/soilRadius : 1)
+    const t = highlightedTarget.type
+    if (t === 'tank' || t === 'pot') {
+      const water = t === 'tank'
+      ring.position.set(0, 0, (water ? WATER_LEVEL : SOIL_TARGET.z) + 1).applyMatrix4(group.matrixWorld)
+      ring.quaternion.copy(group.quaternion)
+      ring.scale.copy(group.scale).multiplyScalar(water ? WATER_RADIUS / soilRadius : 1)
+    } else if (t === 'climate_chamber') {
+      ring.position.set(16, 8, 10).applyMatrix4(group.matrixWorld)
+      ring.quaternion.copy(group.quaternion)
+      ring.scale.copy(group.scale).multiplyScalar(0.95)
+    } else if (t === 'light_source') {
+      ring.position.set(59, 23, 4).applyMatrix4(group.matrixWorld)
+      ring.quaternion.copy(group.quaternion)
+      ring.scale.copy(group.scale).multiplyScalar(0.85)
+    } else if (t === 'ir_object') {
+      ring.position.set(57, 4, 4).applyMatrix4(group.matrixWorld)
+      ring.quaternion.copy(group.quaternion)
+      ring.scale.copy(group.scale).multiplyScalar(0.85)
+    }
+  }
+  const envMountPoint = {
+    light_source: new THREE.Vector3(59, 23, 0),
+    climate_chamber: new THREE.Vector3(16, 8, 25),
+    ir_object: new THREE.Vector3(57, 4, 0),
   }
   function targetAt(clientX, clientY, type) {
     const { ray } = controlRay({ clientX, clientY })
@@ -417,19 +437,33 @@ export function createLabScene(world) {
       } else if (unit.type !== type) {
         continue
       }
-      const isTank = unit.type === 'tank'
-      const plane = isTank ? waterPlane : soilPlane
-      const radius = isTank ? WATER_RADIUS + 8 : soilRadius + 16
-      const matrix = model.group.matrixWorld
-      const localRay = ray.clone().applyMatrix4(matrix.clone().invert())
-      // Only the exposed side of the surface can accept the probe or pump.
-      if (localRay.direction.z >= 0) continue
-      const point = localRay.intersectPlane(plane, new THREE.Vector3())
-      if (!point || Math.hypot(point.x, point.y) > radius) continue
-      const distance = point.applyMatrix4(matrix).distanceToSquared(ray.origin)
-      if (distance < nearest) {
-        result = unit
-        nearest = distance
+      if (unit.type === 'pot' || unit.type === 'tank') {
+        const isTank = unit.type === 'tank'
+        const plane = isTank ? waterPlane : soilPlane
+        const radius = isTank ? WATER_RADIUS + 8 : soilRadius + 16
+        const matrix = model.group.matrixWorld
+        const localRay = ray.clone().applyMatrix4(matrix.clone().invert())
+        // Only the exposed side of the surface can accept the probe or pump.
+        if (localRay.direction.z >= 0) continue
+        const point = localRay.intersectPlane(plane, new THREE.Vector3())
+        if (!point || Math.hypot(point.x, point.y) > radius) continue
+        const distance = point.applyMatrix4(matrix).distanceToSquared(ray.origin)
+        if (distance < nearest) {
+          result = unit
+          nearest = distance
+        }
+      } else {
+        const box = new THREE.Box3().setFromObject(model.group)
+        const mount = envMountPoint[unit.type]
+        if (mount) box.expandByPoint(mount.clone().applyMatrix4(model.group.matrixWorld))
+        box.expandByScalar(22)
+        const hit = ray.intersectBox(box, new THREE.Vector3())
+        if (!hit) continue
+        const distance = hit.distanceToSquared(ray.origin)
+        if (distance < nearest) {
+          result = unit
+          nearest = distance
+        }
       }
     }
     return result
