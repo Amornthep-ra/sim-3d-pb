@@ -71,6 +71,7 @@
 
 .blocks-editor {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
   gap: 8px;
   margin-top: 6px;
@@ -78,8 +79,8 @@
   border: 1px solid #2b3b52;
   border-radius: 10px;
   background: #0d1522;
-  min-height: 360px;
-  max-height: 540px;
+  min-height: 180px;
+  max-height: none;
   overflow: hidden;
 }
 
