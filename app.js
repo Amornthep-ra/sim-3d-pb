@@ -183,10 +183,11 @@ const components = {
   home: { label: 'Home', shortLabel: 'Home', pins: [], prop: true, hint: 'โมเดลบ้าน 3D' },
 }
 
-// Classroom shortcut only. This is a UI preference, not authentication.
+// Classroom UI gate only. The browser always starts in Student Mode.
 let devMode = false
 const presetSelect = $('sketch-preset')
 function updateModeTools() {
+  $('mode-button').hidden = devMode
   for (const element of document.querySelectorAll('[data-dev-only]')) {
     element.hidden = !devMode
     element.disabled = !devMode
@@ -3325,7 +3326,7 @@ $('rotate-cw').onclick = () => rotateSelected(90)
 $('flip-part').onclick = () => flipSelected()
 
 window.addEventListener('keydown', event => {
-  if ($('lab').hidden) return
+  if ($('lab').hidden || $('mode-dialog').open) return
   if (event.target.closest('textarea, input, select, [contenteditable]')) return
   if (event.key === 'Escape' && pendingPin) {
     event.preventDefault()
@@ -5188,7 +5189,8 @@ function restoreWorkspace(savedState) {
 
 if (savedState) restoreWorkspace(savedState)
 
-function switchWorkspace() {
+function switchWorkspace(nextMode) {
+  if (devMode === nextMode) return
   if (restoringState || !$('manual').hidden || document.querySelector('dialog[open]')) return
   clearTimeout(saveTimer)
   if (openedBoard >= 0) {
@@ -5196,7 +5198,7 @@ function switchWorkspace() {
     stop()
     cancelPin()
   }
-  resetWorkspace(!devMode)
+  resetWorkspace(nextMode)
   restoreWorkspace(readSavedState())
   if (devMode && !editorExpanded) $('toggle-editor').click()
 }
@@ -5225,11 +5227,64 @@ function resetWorkspace(nextMode) {
   $('console').textContent = ''
 }
 
-$('exit-dev').onclick = switchWorkspace
-window.addEventListener('keydown', event => {
-  if (event.code !== 'KeyD' || !event.shiftKey || !event.altKey ||
-      event.ctrlKey === event.metaKey || event.isComposing) return
+$('exit-dev').onclick = () => switchWorkspace(false)
+
+const modeDialog = $('mode-dialog')
+const modeForm = $('mode-form')
+const modeError = $('mode-error')
+let modeAttempt = 0
+
+function resetModeForm() {
+  modeAttempt++
+  modeForm.reset()
+  modeError.textContent = ''
+  $('mode-submit').disabled = false
+}
+
+$('mode-button').onclick = () => {
+  if (devMode || modeDialog.open) return
+  resetModeForm()
+  modeDialog.showModal()
+}
+$('mode-cancel').onclick = () => modeDialog.close()
+modeDialog.addEventListener('close', () => {
+  // A queued close event can arrive after the dialog has been reopened.
+  if (!modeDialog.open) resetModeForm()
+})
+modeForm.oninput = () => {
+  modeAttempt++
+  modeError.textContent = ''
+  $('mode-submit').disabled = false
+}
+
+modeForm.onsubmit = async event => {
   event.preventDefault()
-  event.stopPropagation()
-  if (!event.repeat) switchWorkspace()
-}, true)
+  if (!modeDialog.open || devMode || $('mode-submit').disabled) return
+  const attempt = ++modeAttempt
+  const user = $('mode-user').value
+  const password = $('mode-password')
+  $('mode-submit').disabled = true
+  let valid = false
+  try {
+    // Compare the fixed pair locally. Never send or persist the form values.
+    const bytes = new TextEncoder().encode(user + ':' + password.value)
+    const digest = await crypto.subtle.digest('SHA-256', bytes)
+    const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+    valid = hex === '98af586a3011238ea5de0b298595a134dc2ed019cd663282983006736e71d2cb'
+  } catch {
+    if (attempt === modeAttempt) modeError.textContent = 'กรุณาเปิดเว็บผ่าน HTTPS หรือ localhost เพื่อเข้าโหมดผู้สอน'
+    return
+  } finally {
+    if (attempt === modeAttempt) $('mode-submit').disabled = false
+  }
+  if (!modeDialog.open || attempt !== modeAttempt) return
+  password.value = ''
+  if (!valid) {
+    modeError.textContent = 'ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง'
+    password.focus()
+    return
+  }
+  modeDialog.close()
+  if (!$('manual').hidden) closeManual()
+  switchWorkspace(true)
+}

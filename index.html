@@ -23,6 +23,10 @@
   <div class="top-actions">
     <button id="open-manual" class="outline" type="button">📖 &nbsp; คู่มือเริ่มต้น</button>
     <button id="guide" class="outline" type="button">ⓘ &nbsp; วิธีใช้งาน</button>
+    <button id="mode-button" class="outline" type="button" aria-haspopup="dialog" aria-controls="mode-dialog">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
+      MODE
+    </button>
   </div>
 </header>
 <main id="picker">
@@ -425,6 +429,21 @@
     <button id="oled-clear" class="outline" type="button">Clear</button>
     <form method="dialog"><button class="primary">ปิด</button></form>
   </div>
+</dialog>
+<dialog id="mode-dialog" aria-labelledby="mode-title">
+  <div class="eyebrow">DEV MODE</div>
+  <h2 id="mode-title">เข้าสู่โหมดผู้สอน</h2>
+  <form id="mode-form" method="dialog" autocomplete="off">
+    <label for="mode-user">ชื่อผู้ใช้</label>
+    <input id="mode-user" type="text" required autofocus maxlength="64" autocapitalize="none" spellcheck="false">
+    <label for="mode-password">รหัสผ่าน</label>
+    <input id="mode-password" type="password" required maxlength="128">
+    <p id="mode-error" role="alert"></p>
+    <div class="mode-actions">
+      <button type="button" id="mode-cancel" class="outline">ยกเลิก</button>
+      <button type="submit" id="mode-submit" class="primary">เข้าสู่ Dev Mode</button>
+    </div>
+  </form>
 </dialog>
 <dialog id="confirm-back-dialog" aria-labelledby="confirm-back-title">
   <h2 id="confirm-back-title">กลับไปหน้าเลือกบอร์ด?</h2>
