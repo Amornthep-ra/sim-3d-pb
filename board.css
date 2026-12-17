@@ -491,7 +491,8 @@
   background: #475569;
   flex: 0 0 auto;
 }
-.control-card.powered .control-dot {
+.control-card.powered .control-dot,
+.control-dot.active {
   background: #34d399;
   box-shadow: 0 0 7px #34d399aa;
 }
@@ -1726,4 +1727,87 @@
   background-color:var(--bg);
   background-image:radial-gradient(circle,color-mix(in srgb,var(--muted) 38%,transparent) .75px,transparent 1.2px);
   background-repeat:repeat;
+}
+
+/* Sensor ↔ Environment Pairing & Clear Source Status */
+.sensor-source-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.sensor-source-badge.manual {
+  background: color-mix(in srgb, var(--sky) 14%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--sky) 42%, var(--line));
+  color: var(--sky);
+}
+.sensor-source-badge.paired {
+  background: color-mix(in srgb, #34d399 14%, var(--surface));
+  border: 1px solid color-mix(in srgb, #34d399 45%, var(--line));
+  color: #6ee7b7;
+}
+.sensor-pair-hint {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.paired-sensor-panel {
+  margin-top: 8px;
+  padding: 8px 9px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, #34d399 36%, var(--line));
+  background: color-mix(in srgb, #0b1f24 55%, var(--surface));
+  display: grid;
+  gap: 6px;
+}
+.paired-sensor-panel[hidden] {
+  display: none;
+}
+.paired-sensor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.paired-sensor-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+  min-width: 0;
+}
+.paired-detach-btn {
+  padding: 2px 8px;
+  border-radius: 5px;
+  border: 1px solid color-mix(in srgb, #f87171 45%, var(--line));
+  background: color-mix(in srgb, #f87171 12%, var(--surface));
+  color: #fca5a5;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.paired-detach-btn:hover {
+  background: color-mix(in srgb, #f87171 24%, var(--surface));
+}
+.paired-sensor-value {
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--bg) 65%, var(--surface));
+  border: 1px solid var(--line);
+  font: 700 12px/1.4 var(--mono);
+  color: var(--text);
+}
+.paired-sensor-note {
+  margin: 0;
+  font-size: 10.5px;
+  line-height: 1.35;
+  color: var(--muted);
 }

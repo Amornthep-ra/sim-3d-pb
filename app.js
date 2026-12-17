@@ -1298,7 +1298,7 @@ function redrawEnvironmentBindings() {
     if (unit.boundLdr && !units.includes(unit.boundLdr)) unit.boundLdr = null
     if (unit.boundDht && !units.includes(unit.boundDht)) unit.boundDht = null
     if (unit.boundIrSensor && !units.includes(unit.boundIrSensor)) unit.boundIrSensor = null
-    if (unit.irStatusBadge) unit.irStatusBadge.hidden = !unit.boundIrSensor
+    if (unit.irStatusBadge) unit.irStatusBadge.hidden = true
   }
   syncControlsPanel()
   renderSignals()
@@ -1396,9 +1396,10 @@ function applyIrUi(unit) {
 }
 
 function syncLightPair(unit, light) {
+  if (findControlParent(unit)) return
   unit.sim.light = clampEnvValue(light, 0, 100, 55)
   applyLightUi(unit)
-  const partner = unit.type === 'light_source' ? unit.boundLdr : unit.boundLightSource
+  const partner = unit.type === 'light_source' ? unit.boundLdr : null
   if (partner) {
     partner.sim.light = unit.sim.light
     applyLightUi(partner)
@@ -1408,10 +1409,11 @@ function syncLightPair(unit, light) {
 }
 
 function syncClimatePair(unit, temp, humid) {
+  if (findControlParent(unit)) return
   unit.sim.temp = clampEnvValue(temp, 0, 50, 26)
   unit.sim.humid = clampEnvValue(humid, 0, 100, 60)
   applyClimateUi(unit)
-  const partner = unit.type === 'climate_chamber' ? unit.boundDht : unit.boundClimateChamber
+  const partner = unit.type === 'climate_chamber' ? unit.boundDht : null
   if (partner) {
     partner.sim.temp = unit.sim.temp
     partner.sim.humid = unit.sim.humid
@@ -1422,9 +1424,10 @@ function syncClimatePair(unit, temp, humid) {
 }
 
 function syncIrPair(unit, distance) {
+  if (findControlParent(unit)) return
   unit.sim.distance = clampEnvValue(distance, 0, 30, 15)
   applyIrUi(unit)
-  const partner = unit.type === 'ir_object' ? unit.boundIrSensor : unit.boundIrTarget
+  const partner = unit.type === 'ir_object' ? unit.boundIrSensor : null
   if (partner) {
     partner.sim.distance = unit.sim.distance
     applyIrUi(partner)
@@ -1650,10 +1653,236 @@ const LAB_SENSORS = {
   ir_object: { ir_sensor:'IR Sensor' },
 }
 
+const SENSOR_ENV_CONFIG = {
+  soil01: {
+    envType: 'pot',
+    envName: 'กระถางต้นไม้',
+    sensorName: 'Soil01',
+    verb: 'เสียบ',
+    owner: env => soilLab.owner(env),
+  },
+  ds18b20: {
+    envType: 'tank',
+    envName: 'ถังน้ำ',
+    sensorName: 'DS18B20',
+    verb: 'จุ่ม',
+    owner: env => waterLab.owner(env),
+  },
+  ldr01: {
+    envType: 'light_source',
+    envName: 'ไฟฉาย',
+    sensorName: 'LDR01',
+    verb: 'จับคู่',
+    owner: env => env?.boundLdr ?? null,
+  },
+  dht11: {
+    envType: 'climate_chamber',
+    envName: 'ห้องจำลองสภาพอากาศ',
+    sensorName: 'DHT11',
+    verb: 'วาง',
+    owner: env => env?.boundDht ?? null,
+  },
+  sensor: {
+    envType: 'climate_chamber',
+    envName: 'ห้องจำลองสภาพอากาศ',
+    sensorName: 'DHT22',
+    verb: 'วาง',
+    owner: env => env?.boundDht ?? null,
+  },
+  ir_sensor: {
+    envType: 'ir_object',
+    envName: 'วัตถุจำลอง',
+    sensorName: 'IR Sensor',
+    verb: 'จับคู่',
+    owner: env => env?.boundIrSensor ?? null,
+  },
+}
+
 function findControlParent(unit) {
   const parent = unit.boundPot ?? unit.boundTank ?? unit.boundLightSource ??
     unit.boundClimateChamber ?? unit.boundIrTarget
   return parent && units.includes(parent) ? parent : null
+}
+
+function formatSensorReadout(sensor) {
+  if (!sensor) return ''
+  if (sensor.type === 'soil01') {
+    const wet = soilReading(sensor)
+    return `ความชื้นที่วัดได้: ${wet}% (ADC ${soilAdc(wet)})`
+  }
+  if (sensor.type === 'ds18b20') {
+    return `อุณหภูมิน้ำที่วัดได้: ${waterReading(sensor).toFixed(1)}°C`
+  }
+  if (sensor.type === 'ldr01') {
+    const v = clampEnvValue((sensor.boundLightSource ?? sensor).sim.light, 0, 100, 55)
+    return `ความเข้มแสงที่วัดได้: ${v}% (ADC ${Math.round((v / 100) * 4095)})`
+  }
+  if (sensor.type === 'dht11' || sensor.type === 'sensor') {
+    const src = sensor.boundClimateChamber ?? sensor
+    const t = clampEnvValue(src.sim.temp, 0, 50, 26)
+    const h = clampEnvValue(src.sim.humid, 0, 100, 60)
+    return `ค่าที่วัดได้: ${t}°C · ${h}% RH`
+  }
+  if (sensor.type === 'ir_sensor') {
+    const d = clampEnvValue((sensor.boundIrTarget ?? sensor).sim.distance, 0, 30, 15)
+    const state = d <= 10 ? 'ตรวจพบวัตถุ (0 / LOW)' : 'ไม่พบวัตถุ (1 / HIGH)'
+    return `ระยะที่วัดได้: ${d} cm · ${state}`
+  }
+  return ''
+}
+
+function rebaseDetachedSensor(sensor) {
+  const pos = labScene?.probePosition?.(sensor)
+  if (!pos) return
+  const el = sensor.element
+  const maxLeft = Math.max(0, world.clientWidth - el.offsetWidth)
+  const maxTop = Math.max(0, world.clientHeight - el.offsetHeight)
+  el.style.left = Math.max(0, Math.min(maxLeft, pos.left + 68)) + 'px'
+  el.style.top = Math.max(0, Math.min(maxTop, pos.top + 24)) + 'px'
+}
+
+function bindSensorToEnvironment(sensor, env) {
+  if (!sensor || !env) return false
+  const cfg = SENSOR_ENV_CONFIG[sensor.type]
+  if (!cfg || env.type !== cfg.envType) return false
+  const existing = cfg.owner(env)
+  if (existing && existing !== sensor) return false
+  const prev = findControlParent(sensor)
+  if (prev && prev !== env) detachSensorFromEnvironment(sensor, { rebase: false, silent: true })
+
+  if (sensor.type === 'soil01') {
+    soilLab.bind(sensor, env)
+  } else if (sensor.type === 'ds18b20') {
+    waterLab.bind(sensor, env)
+  } else if (sensor.type === 'ldr01') {
+    if (env.boundLdr) env.boundLdr.boundLightSource = null
+    env.boundLdr = sensor
+    sensor.boundLightSource = env
+    redrawEnvironmentBindings()
+    syncLightPair(env, env.sim.light)
+  } else if (sensor.type === 'dht11' || sensor.type === 'sensor') {
+    if (env.boundDht) env.boundDht.boundClimateChamber = null
+    env.boundDht = sensor
+    sensor.boundClimateChamber = env
+    redrawEnvironmentBindings()
+    syncClimatePair(env, env.sim.temp, env.sim.humid)
+  } else if (sensor.type === 'ir_sensor') {
+    if (env.boundIrSensor) env.boundIrSensor.boundIrTarget = null
+    env.boundIrSensor = sensor
+    sensor.boundIrTarget = env
+    redrawEnvironmentBindings()
+    syncIrPair(env, env.sim.distance)
+  }
+  return true
+}
+
+function detachSensorFromEnvironment(sensor, { rebase = false, silent = false } = {}) {
+  if (!sensor) return false
+  const parent = findControlParent(sensor)
+  if (!parent) return false
+  if (rebase) rebaseDetachedSensor(sensor)
+
+  if (sensor.type === 'soil01') {
+    sensor.sim.moisture = soilReading(sensor)
+    soilLab.bind(sensor, null)
+  } else if (sensor.type === 'ds18b20') {
+    sensor.sim.waterTemp = waterReading(sensor)
+    waterLab.bind(sensor, null)
+  } else if (sensor.type === 'ldr01') {
+    sensor.sim.light = parent.sim.light
+    if (parent.boundLdr === sensor) parent.boundLdr = null
+    sensor.boundLightSource = null
+    applyLightUi(sensor)
+    redrawEnvironmentBindings()
+  } else if (sensor.type === 'dht11' || sensor.type === 'sensor') {
+    sensor.sim.temp = parent.sim.temp
+    sensor.sim.humid = parent.sim.humid
+    if (parent.boundDht === sensor) parent.boundDht = null
+    sensor.boundClimateChamber = null
+    applyClimateUi(sensor)
+    redrawEnvironmentBindings()
+  } else if (sensor.type === 'ir_sensor') {
+    sensor.sim.distance = parent.sim.distance
+    if (parent.boundIrSensor === sensor) parent.boundIrSensor = null
+    sensor.boundIrTarget = null
+    applyIrUi(sensor)
+    redrawEnvironmentBindings()
+  }
+
+  if (!silent) {
+    const cfg = SENSOR_ENV_CONFIG[sensor.type]
+    if (cfg && parent.titleEl) {
+      $('circuit-tip').textContent = `ถอด ${cfg.sensorName} ออกจาก ${parent.titleEl.textContent} แล้ว — กลับมาใช้โหมดปรับค่าเอง`
+    }
+    renderSignals()
+    drawWires()
+    saveState()
+  }
+  return true
+}
+
+function refreshPairedSensorReadouts() {
+  for (const unit of units) {
+    const panel = unit.pairedPanel
+    if (!panel) continue
+    const types = LAB_SENSORS[unit.type]
+    const probe = types ? units.find(u => findControlParent(u) === unit) : null
+    panel.root.hidden = !probe
+    if (!probe) continue
+    panel.nameEl.textContent = `${types[probe.type]} #${probe.id}`
+    panel.portEl.textContent = probe.portLabel?.textContent ?? ''
+    panel.dotEl.classList.toggle('active', !!probe.controlCard?.classList.contains('powered'))
+    panel.sourceEl.textContent = `🔗 กำลังอ่านค่าจาก: ${unit.titleEl?.textContent ?? ''}`
+    panel.valueEl.textContent = formatSensorReadout(probe)
+    panel.detachBtn.onclick = () => {
+      detachSensorFromEnvironment(probe, { rebase: true })
+      const sensorBox = probe.controlCard?.querySelector('.sensor-controls')
+      const sensorHead = probe.controlCard?.querySelector('.control-card-head')
+      if (sensorBox && sensorHead) {
+        sensorBox.hidden = false
+        sensorHead.setAttribute('aria-expanded', 'true')
+      }
+      selectUnit(probe)
+      probe.controlCard?.scrollIntoView({ block: 'nearest' })
+    }
+  }
+}
+
+function attachPairedSensorPanel(unit, box) {
+  const root = document.createElement('div')
+  root.className = 'paired-sensor-panel'
+  root.hidden = true
+
+  const head = document.createElement('div')
+  head.className = 'paired-sensor-head'
+  const titleWrap = document.createElement('span')
+  titleWrap.className = 'paired-sensor-title'
+  const nameEl = document.createElement('span')
+  const portEl = document.createElement('span')
+  portEl.className = 'control-port'
+  const dotEl = document.createElement('span')
+  dotEl.className = 'control-dot'
+  titleWrap.append(nameEl, portEl, dotEl)
+
+  const detachBtn = document.createElement('button')
+  detachBtn.type = 'button'
+  detachBtn.className = 'paired-detach-btn'
+  detachBtn.textContent = 'ถอดออก'
+  head.append(titleWrap, detachBtn)
+
+  const sourceEl = document.createElement('div')
+  sourceEl.className = 'sensor-source-badge paired'
+
+  const valueEl = document.createElement('div')
+  valueEl.className = 'paired-sensor-value'
+
+  const noteEl = document.createElement('p')
+  noteEl.className = 'paired-sensor-note'
+  noteEl.textContent = 'แสดงค่าที่วัดได้อย่างเดียว · ลากเซ็นเซอร์ออกหรือกด "ถอดออก" เพื่อกลับมาปรับค่าเอง'
+
+  root.append(head, sourceEl, valueEl, noteEl)
+  box.append(root)
+  unit.pairedPanel = { root, nameEl, portEl, dotEl, sourceEl, valueEl, detachBtn }
 }
 
 function syncControlGroups() {
@@ -1669,7 +1898,7 @@ function syncControlGroups() {
     if (!types || !unit.source) continue
     const probe = units.find(u => findControlParent(u) === unit)
     const menu = unit.source
-    menu.replaceChildren(new Option(probe ? 'ถอดเซ็นเซอร์' : 'เลือกเซ็นเซอร์', ''))
+    menu.replaceChildren(new Option(probe ? 'ถอดเซ็นเซอร์' : 'เลือกเซ็นเซอร์ (หรือลากมาวาง)', ''))
     for (const sensor of units.filter(u => Object.hasOwn(types, u.type))) {
       const option = new Option(types[sensor.type] + ' #' + sensor.id, String(sensor.id))
       option.disabled = !!findControlParent(sensor) && sensor !== probe
@@ -1685,6 +1914,7 @@ function syncControlGroups() {
     card.classList.toggle('powered', !!probe?.controlCard?.classList.contains('powered'))
     card.classList.toggle('selected', selectedUnit === unit || (!!probe && selectedUnit === probe))
   }
+  refreshPairedSensorReadouts()
 }
 
 function attachProbeMenu(unit, box, lab) {
@@ -1694,9 +1924,9 @@ function attachProbeMenu(unit, box, lab) {
   menu.onchange = () => {
     const current = lab.owner(unit)
     const next = units.find(u => String(u.id) === menu.value && Object.hasOwn(LAB_SENSORS[unit.type], u.type))
-    if (next && findControlParent(next)) return syncControlsPanel()
-    if (current) lab.bind(current, null)
-    if (next) lab.bind(next, unit)
+    if (next && findControlParent(next) && findControlParent(next) !== unit) return syncControlsPanel()
+    if (current && current !== next) detachSensorFromEnvironment(current, { rebase: true })
+    if (next) bindSensorToEnvironment(next, unit)
   }
   box.prepend(menu)
 }
@@ -2061,11 +2291,9 @@ function attachSensorControls(unit) {
     unit.source.setAttribute('aria-label', 'จับคู่แหล่งแสงกับ LDR01')
     unit.source.onchange = () => {
       const next = units.find(u => u.type === 'ldr01' && String(u.id) === unit.source.value)
-      if (unit.boundLdr) unit.boundLdr.boundLightSource = null
-      unit.boundLdr = next ?? null
-      if (next) next.boundLightSource = unit
-      redrawEnvironmentBindings()
-      syncLightPair(unit, unit.sim.light)
+      if (next && findControlParent(next) && findControlParent(next) !== unit) return syncControlsPanel()
+      if (unit.boundLdr && unit.boundLdr !== next) detachSensorFromEnvironment(unit.boundLdr, { rebase: true })
+      if (next) bindSensorToEnvironment(next, unit)
     }
     const row = createRangeRow('ความสว่าง', 0, 100, 1, unit.sim.light,
       v => `${v}% (ADC ${Math.round(v / 100 * 4095)})`,
@@ -2081,11 +2309,9 @@ function attachSensorControls(unit) {
     unit.source.setAttribute('aria-label', 'จับคู่ห้องสภาพอากาศกับ DHT11/DHT22')
     unit.source.onchange = () => {
       const next = units.find(u => (u.type === 'dht11' || u.type === 'sensor') && String(u.id) === unit.source.value)
-      if (unit.boundDht) unit.boundDht.boundClimateChamber = null
-      unit.boundDht = next ?? null
-      if (next) next.boundClimateChamber = unit
-      redrawEnvironmentBindings()
-      syncClimatePair(unit, unit.sim.temp, unit.sim.humid)
+      if (next && findControlParent(next) && findControlParent(next) !== unit) return syncControlsPanel()
+      if (unit.boundDht && unit.boundDht !== next) detachSensorFromEnvironment(unit.boundDht, { rebase: true })
+      if (next) bindSensorToEnvironment(next, unit)
     }
     const temp = createRangeRow('อุณหภูมิ', 0, 50, 1, unit.sim.temp, v => `${v} °C`,
       v => syncClimatePair(unit, v, unit.sim.humid))
@@ -2102,11 +2328,9 @@ function attachSensorControls(unit) {
     unit.source.setAttribute('aria-label', 'จับคู่วัตถุกับ IR Sensor')
     unit.source.onchange = () => {
       const next = units.find(u => u.type === 'ir_sensor' && String(u.id) === unit.source.value)
-      if (unit.boundIrSensor) unit.boundIrSensor.boundIrTarget = null
-      unit.boundIrSensor = next ?? null
-      if (next) next.boundIrTarget = unit
-      redrawEnvironmentBindings()
-      syncIrPair(unit, unit.sim.distance)
+      if (next && findControlParent(next) && findControlParent(next) !== unit) return syncControlsPanel()
+      if (unit.boundIrSensor && unit.boundIrSensor !== next) detachSensorFromEnvironment(unit.boundIrSensor, { rebase: true })
+      if (next) bindSensorToEnvironment(next, unit)
     }
     const distance = createRangeRow('ระยะห่างวัตถุ', 0, 30, 1, unit.sim.distance, v => `${v} cm`,
       v => syncIrPair(unit, v))
@@ -2181,7 +2405,21 @@ function attachSensorControls(unit) {
 
   card.append(box)
   if (type === 'pot' || type === 'tank') attachProbeMenu(unit, box, type === 'pot' ? soilLab : waterLab)
-  if (LAB_SENSORS[type]) unit.source.classList.add('lab-source')
+  if (LAB_SENSORS[type]) {
+    unit.source.classList.add('lab-source')
+    attachPairedSensorPanel(unit, box)
+  }
+  if (SENSOR_ENV_CONFIG[type]) {
+    const cfg = SENSOR_ENV_CONFIG[type]
+    const modeBadge = document.createElement('div')
+    modeBadge.className = 'sensor-source-badge manual'
+    modeBadge.textContent = '🎛️ โหมดปรับค่าเอง (อิสระ)'
+    const pairHint = document.createElement('p')
+    pairHint.className = 'sensor-pair-hint'
+    pairHint.textContent = `ลากไปวางบน${cfg.envName}เพื่อจับคู่อัตโนมัติ`
+    box.prepend(modeBadge)
+    box.append(pairHint)
+  }
   $('controls-list')?.append(card)
   syncControlsPanel()
   redrawEnvironmentBindings()
@@ -2771,12 +3009,11 @@ function startMove(e) {
   const isBoard = unit.type === 'board'
   selectUnit(unit)
   const trash = $('remove')
-  // Store the unbound position separately so detaching returns the probe or pump to the bench.
-  const water = unit.type === 'ds18b20'
+  // Store the unbound position separately so detaching returns the sensor or pump to the bench.
+  const sensorCfg = SENSOR_ENV_CONFIG[unit.type] ?? null
   const isPump = unit.type === 'water_pump'
-  const lab = water ? waterLab : soilLab
-  const targetType = isPump ? 'pump_host' : water ? 'tank' : 'pot'
-  const freePosition = isPump || water || unit.type === 'soil01' ? {left:element.style.left, top:element.style.top} : null
+  const targetType = isPump ? 'pump_host' : sensorCfg?.envType ?? null
+  const freePosition = isPump || sensorCfg ? { left: element.style.left, top: element.style.top } : null
   const start = { x: e.clientX, y: e.clientY, left: element.offsetLeft, top: element.offsetTop }
   let moved = false
   const overTrash = event => {
@@ -2792,9 +3029,10 @@ function startMove(e) {
     if (!moved) {
       moved = true
       element.classList.add('dragging')
-      if (unit.boundPot || unit.boundTank) {
+      const parent = sensorCfg ? findControlParent(unit) : null
+      if (parent) {
         Object.assign(start, labScene.probePosition(unit))
-        lab.bind(unit, null)
+        detachSensorFromEnvironment(unit, { rebase: false })
       } else if (unit.dockedPot || unit.dockedTank) {
         Object.assign(start, labScene.probePosition(unit))
         dockPump(unit, null)
@@ -2809,9 +3047,9 @@ function startMove(e) {
     const offsetY = isBoard ? element.offsetHeight / 2 : 0
     element.style.left = Math.max(offsetX, Math.min(world.clientWidth - element.offsetWidth + offsetX, left)) + 'px'
     element.style.top = Math.max(offsetY, Math.min(world.clientHeight - element.offsetHeight + offsetY, top)) + 'px'
-    if (freePosition) {
+    if (freePosition && targetType) {
       const target = labScene.targetAt(move.clientX, move.clientY, targetType)
-      const occupied = isPump ? pumpOwner(target) : lab.owner(target)
+      const occupied = isPump ? pumpOwner(target) : sensorCfg.owner(target)
       labScene.highlightTarget(target && !occupied ? target : null)
     }
     trash.classList.toggle('drop-target', overTrash(move))
@@ -2828,7 +3066,7 @@ function startMove(e) {
     element.classList.remove('dragging')
     trash.classList.remove('drop-target')
     labScene.highlightTarget(null)
-    if (moved && freePosition && event.type === 'pointerup' && !overTrash(event)) {
+    if (moved && freePosition && targetType && event.type === 'pointerup' && !overTrash(event)) {
       const target = labScene.targetAt(event.clientX, event.clientY, targetType)
       if (isPump) {
         if (target && !pumpOwner(target)) {
@@ -2841,13 +3079,19 @@ function startMove(e) {
         } else if (target) {
           $('circuit-tip').textContent = (target.type === 'tank' ? 'ถังน้ำ' : 'กระถาง') + 'นี้มีปั๊มน้ำติดตั้งอยู่แล้ว'
         }
-      } else if (target && !lab.owner(target)) {
+      } else if (sensorCfg && target && !sensorCfg.owner(target)) {
         Object.assign(element.style, freePosition)
-        lab.bind(unit, target)
+        bindSensorToEnvironment(unit, target)
+        const targetBox = target.controlCard?.querySelector('.sensor-controls')
+        const targetHead = target.controlCard?.querySelector('.control-card-head')
+        if (targetBox && targetHead) {
+          targetBox.hidden = false
+          targetHead.setAttribute('aria-expanded', 'true')
+        }
         clearSelection()
-        $('circuit-tip').textContent = (water ? 'จุ่ม DS18B20 ในถังน้ำ #' : 'เสียบ Soil01 ในกระถาง #') + target.id + ' แล้ว'
-      } else if (target) {
-        $('circuit-tip').textContent = (water ? 'ถังน้ำ' : 'กระถาง') + 'นี้มีหัววัดอยู่แล้ว'
+        $('circuit-tip').textContent = `${sensorCfg.verb} ${sensorCfg.sensorName} เข้ากับ ${target.titleEl.textContent} แล้ว — ปรับค่าที่สภาพแวดล้อมได้เลย (เซ็นเซอร์แสดงค่าที่วัดได้อย่างเดียว)`
+      } else if (sensorCfg && target) {
+        $('circuit-tip').textContent = `${target.titleEl.textContent} มีเซ็นเซอร์จับคู่อยู่แล้ว`
       }
     }
     if (moved && event.type === 'pointerup' && overTrash(event)) {
@@ -4104,6 +4348,7 @@ function renderSignals() {
   activePumpStreams = nextPumpStreams
   labScene?.setPumpStreams(nextPumpVisuals)
   updatePumpWaterTimer()
+  refreshPairedSensorReadouts()
   diagnoseCircuit(level)
   drawWires()
 }
