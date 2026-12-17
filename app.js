@@ -447,6 +447,55 @@ void loop() {
   delay(350);
 }`,
   },
+  {
+    name: 'ตัวอย่างโค้ด: Ultrasonic HC-SR04 วัดระยะ + Buzzer แจ้งเตือน',
+    code: `// ต่อ HC-SR04: VCC -> 5V, GND -> GND, TRIG -> GPIO23, ECHO -> GPIO19
+// ต่อ Buzzer: (+) -> M1, (-) -> GND
+void setup() {
+  Serial.begin(115200);
+  pinMode(M1, OUTPUT);
+}
+
+void loop() {
+  int dist = ultrasonicRead(23, 19);
+  Serial.println("Distance:" + dist);
+  oled.clear();
+  oled.println("HC-SR04 SONAR");
+  oled.println("Dist: " + dist + " cm");
+  if (dist > 0 && dist < 25) {
+    digitalWrite(M1, HIGH);
+    oled.println("ALERT: ใกล้เกิน 25cm!");
+  } else {
+    digitalWrite(M1, LOW);
+    oled.println("STATUS: ปลอดภัย");
+  }
+  delay(350);
+}`,
+  },
+  {
+    name: 'ตัวอย่างโค้ด: Relay RM01 (A2) คุมพัดลม 5V / มอเตอร์ DC',
+    code: `// ต่อ Relay RM01 (JST 2.0) -> A2
+// ต่อไฟผ่านรีเลย์: 5V -> C, NO -> พัดลม 5V หรือ DC Motor (+), (-) -> GND
+void setup() {
+  Serial.begin(115200);
+  pinMode(A2, OUTPUT);
+}
+
+void loop() {
+  int k = knob(100);
+  oled.clear();
+  oled.println("Knob: " + k + "%");
+  if (k >= 50) {
+    digitalWrite(A2, HIGH);
+    oled.println("RELAY ON -> FAN/MOTOR");
+  } else {
+    digitalWrite(A2, LOW);
+    oled.println("RELAY OFF");
+  }
+  Serial.println("Knob:" + k);
+  delay(300);
+}`,
+  },
 ]
 
 SKETCH_PRESETS.push({ ...soilSketch, probeType:'soil01' }, { ...waterSketch, probeType:'ds18b20' })
@@ -2037,7 +2086,7 @@ function syncControlsPanel() {
 
 function attachSensorControls(unit) {
   const type = unit.type
-  const hasControls = ['tank', 'pot', 'light_source', 'climate_chamber', 'ir_object', 'ldr01', 'soil01', 'dht11', 'sensor', 'ds18b20', 'ir_sensor', 'water_pump', 'relay01', 'switch'].includes(type)
+  const hasControls = ['tank', 'pot', 'light_source', 'climate_chamber', 'ir_object', 'ldr01', 'soil01', 'dht11', 'sensor', 'ds18b20', 'ir_sensor', 'water_pump', 'relay01', 'buzzer', 'ultrasonic', 'dc_motor', 'mini_fan', 'switch'].includes(type)
   if (!hasControls) return
 
   const card = document.createElement('div')
@@ -2064,7 +2113,7 @@ function attachSensorControls(unit) {
   card.append(head)
   const box = document.createElement('div')
   box.className = 'sensor-controls'
-  const foldable = type !== 'water_pump' && type !== 'relay01' && type !== 'switch'
+  const foldable = !['water_pump', 'relay01', 'buzzer', 'dc_motor', 'mini_fan', 'switch'].includes(type)
   if (foldable) {
     box.id = 'sensor-settings-' + unit.id
     box.hidden = true
@@ -2161,6 +2210,58 @@ function attachSensorControls(unit) {
     status.textContent = 'ปิด (OFF · C↔NC)'
     unit.statusEl = status
     box.append(toggle, status)
+  } else if (type === 'buzzer') {
+    unit.sim.freq = clampEnvValue(unit.sim.freq, 300, 3000, 1000)
+    const freqRow = createRangeRow('ความถี่เสียง', 300, 3000, 50, unit.sim.freq, v => `${v} Hz`, v => {
+      unit.sim.freq = v
+      scheduleSave()
+    })
+    const status = document.createElement('div')
+    status.className = 'pump-status'
+    status.textContent = 'เงียบ (OFF)'
+    unit.statusEl = status
+    box.append(freqRow.row, status)
+  } else if (type === 'ultrasonic') {
+    title.textContent = `HC-SR04 #${unit.id} · วัดระยะ`
+    unit.sim.distance = clampEnvValue(unit.sim.distance, 2, 400, 45)
+    const distRow = createRangeRow('ระยะสิ่งกีดขวาง', 2, 400, 1, unit.sim.distance, v => `${v} cm`, v => {
+      unit.sim.distance = v
+      renderSignals()
+      scheduleSave()
+    })
+    const presets = document.createElement('div')
+    presets.className = 'water-presets'
+    for (const [label, val] of [['ใกล้ 10', 10], ['กลาง 50', 50], ['ไกล 200', 200]]) {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'soil-action'
+      btn.textContent = label
+      btn.onclick = () => {
+        unit.sim.distance = val
+        distRow.input.value = String(val)
+        distRow.valEl.textContent = `${val} cm`
+        renderSignals()
+        scheduleSave()
+      }
+      presets.append(btn)
+    }
+    const status = document.createElement('div')
+    status.className = 'pump-status'
+    status.textContent = `ระยะ: ${unit.sim.distance} cm`
+    unit.statusEl = status
+    box.append(distRow.row, presets, status)
+  } else if (type === 'dc_motor') {
+    const status = document.createElement('div')
+    status.className = 'pump-status'
+    status.textContent = 'หยุดหมุน (OFF)'
+    unit.statusEl = status
+    box.append(status)
+  } else if (type === 'mini_fan') {
+    const status = document.createElement('div')
+    status.className = 'pump-status'
+    status.textContent = 'หยุดหมุน (OFF)'
+    unit.statusEl = status
+    box.append(status)
   } else if (type === 'switch') {
     const toggle = document.createElement('button')
     toggle.className = 'switch-control'
@@ -3933,12 +4034,12 @@ function diagnoseCircuit(level) {
           unit,
         })
       }
-    } else if (unit.type === 'water_pump') {
+    } else if (unit.type === 'water_pump' || unit.type === 'buzzer' || unit.type === 'mini_fan') {
       if (level(unit.pins['+']) === 0 && level(unit.pins['-']) === 1) {
         unit.element.classList.add('diag-warn-unit')
         issues.push({
           severity: 'warn',
-          title: '💧 ปั๊มน้ำ 3–6V ต่อขั้วกลับด้าน (+ / -)',
+          title: `⚠ ${components[unit.type].shortLabel} ต่อขั้วกลับด้าน (+ / -)`,
           detail: 'สลับสายให้ขั้ว + (แดง) รับไฟบวก/M1 และขั้ว - (ดำ) ต่อ GND',
           unit,
         })
@@ -3965,7 +4066,7 @@ function diagnoseCircuit(level) {
           unit,
         })
       }
-    } else if (['ir_sensor', 'sensor', 'ic'].includes(unit.type)) {
+    } else if (['ir_sensor', 'sensor', 'ic', 'ultrasonic'].includes(unit.type)) {
       const anyConnected = Object.values(unit.pins).some(hasWireOnPin)
       const vccOk = level(unit.pins.VCC) === 1
       const gndOk = level(unit.pins.GND) === 0
@@ -4110,6 +4211,73 @@ function renderSignals() {
             : 'พร้อมใช้งาน (OFF · C↔NC)'
       }
       unit.model.setSimState?.({ active, powered })
+    } else if (unit.type === 'buzzer') {
+      const active = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
+      const freq = unit.sim.freq ?? 1000
+      unit.element.classList.toggle('pump-active', active)
+      unit.controlCard?.classList.toggle('pump-active', active)
+      if (unit.statusEl) {
+        unit.statusEl.textContent = active ? `🔊 กำลังส่งเสียง (${freq} Hz)` : 'เงียบ (OFF)'
+      }
+      const now = performance.now()
+      if (active && (!unit._wasBuzzerActive || now - (unit._lastBeepMs ?? 0) >= 650)) {
+        unit._lastBeepMs = now
+        playBeepSound(freq, 150)
+      }
+      unit._wasBuzzerActive = active
+      unit.model.setSimState?.({ active })
+    } else if (unit.type === 'ultrasonic') {
+      const powered = usbConnected && level(unit.pins.VCC) === 1 && level(unit.pins.GND) === 0
+      const dist = unit.sim.distance ?? 45
+      unit.element.classList.toggle('powered', powered)
+      unit.controlCard?.classList.toggle('powered', powered)
+      if (unit.statusEl) {
+        unit.statusEl.textContent = powered ? `📡 กำลังวัดระยะ: ${dist} cm` : `ยังไม่จ่ายไฟ 5V/GND (${dist} cm)`
+      }
+      unit.model.setSimState?.({ powered, distance: dist })
+    } else if (unit.type === 'dc_motor') {
+      const fwd = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
+      const rev = usbConnected && level(unit.pins['+']) === 0 && level(unit.pins['-']) === 1
+      const active = fwd || rev
+      const dir = rev ? -1 : 1
+      let speed = active ? 1 : 0
+      if (active) {
+        const board = units[0]
+        const hotPin = fwd ? unit.pins['+'] : unit.pins['-']
+        for (const [bName, bPin] of Object.entries(board?.pins ?? {})) {
+          if (pwmOutputs[bName] !== undefined && pwmOutputs[bName] > 0 && directlyConnected(bPin, hotPin)) {
+            speed = pwmOutputs[bName]
+            break
+          }
+        }
+      }
+      unit.element.classList.toggle('pump-active', active)
+      unit.controlCard?.classList.toggle('pump-active', active)
+      if (unit.statusEl) {
+        const pct = Math.round(speed * 100)
+        unit.statusEl.textContent = !active
+          ? 'หยุดหมุน (OFF)'
+          : dir > 0 ? `⚙️ หมุนเดินหน้า (${pct}%)` : `⚙️ หมุนถอยหลัง (${pct}%)`
+      }
+      unit.model.setSimState?.({ active, dir, speed })
+    } else if (unit.type === 'mini_fan') {
+      const active = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
+      let speed = active ? 1 : 0
+      if (active) {
+        const board = units[0]
+        for (const [bName, bPin] of Object.entries(board?.pins ?? {})) {
+          if (pwmOutputs[bName] !== undefined && pwmOutputs[bName] > 0 && directlyConnected(bPin, unit.pins['+'])) {
+            speed = pwmOutputs[bName]
+            break
+          }
+        }
+      }
+      unit.element.classList.toggle('pump-active', active)
+      unit.controlCard?.classList.toggle('pump-active', active)
+      if (unit.statusEl) {
+        unit.statusEl.textContent = active ? `🌀 กำลังหมุน (${Math.round(speed * 100)}%)` : 'หยุดหมุน (OFF)'
+      }
+      unit.model.setSimState?.({ active, speed })
     } else if (unit.type === 'light_source') {
       unit.model.setSimState?.({ light: unit.sim.light ?? 55 })
     } else if (unit.type === 'climate_chamber') {
@@ -4445,6 +4613,27 @@ function start() {
         warnSensorOnce('ds18b20Read:' + pin, `จ่ายไฟให้เซนเซอร์ DS18B20 ก่อนเรียก ds18b20Read(${pin})`)
       } else {
         warnSensorOnce('ds18b20Read:' + pin, `ต่อเซนเซอร์ DS18B20 ที่พิน ${pin} ก่อนเรียก ds18b20Read(${pin})`)
+      }
+      return 0
+    }
+    if (fn === 'ultrasonicRead') {
+      const trigPinName = resolveExprPin(args[0])
+      const echoPinName = args.length >= 2 ? resolveExprPin(args[1]) : trigPinName
+      const trigPin = units[0]?.pins[trigPinName]
+      const echoPin = units[0]?.pins[echoPinName]
+      const signalLevel = signalNetwork()
+      const sensor = units.find(unit => unit.type === 'ultrasonic' && (
+        args.length >= 2
+          ? (directlyConnected(trigPin, unit.pins.TRIG) && directlyConnected(echoPin, unit.pins.ECHO))
+          : (directlyConnected(echoPin, unit.pins.ECHO) || directlyConnected(trigPin, unit.pins.TRIG))
+      ))
+      if (sensor && signalLevel(sensor.pins.VCC) === 1 && signalLevel(sensor.pins.GND) === 0) {
+        return Math.round(sensor.sim.distance ?? 45)
+      }
+      if (sensor) {
+        warnSensorOnce('ultrasonic:' + trigPinName, 'จ่ายไฟ VCC (5V) และ GND ให้ HC-SR04 ก่อนอ่าน ultrasonicRead()')
+      } else {
+        warnSensorOnce('ultrasonic:' + trigPinName, `ต่อขา TRIG (${trigPinName}) และ ECHO (${echoPinName}) ของ HC-SR04 ก่อนเรียก ultrasonicRead()`)
       }
       return 0
     }

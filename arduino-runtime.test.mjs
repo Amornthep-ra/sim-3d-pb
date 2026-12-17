@@ -50,6 +50,7 @@ void loop() {
   int avg = calcAvg(vals[0], vals[3]);
   int mapped = map(knob(), 0, 4095, 0, 180);
   int clamped = constrain(mapped, 0, 180);
+  int dist = ultrasonicRead(23, 19);
   servo(1, clamped);
   motor(1, 80);
   ao();

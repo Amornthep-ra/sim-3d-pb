@@ -301,8 +301,13 @@ export function buildLabModel(type) {
     pressControl: (name, ray) => board?.pressControl(name, ray),
     releaseControl: name => board?.releaseControl(name),
     tick(now) {
-      if (type !== 'water_pump' || !state.active) return false
-      group.userData.updateSim({ ...state, phase: now * 0.004 })
+      const animated = (type === 'water_pump' && state.active) ||
+        (type === 'buzzer' && state.active) ||
+        (type === 'ultrasonic' && state.powered) ||
+        (type === 'dc_motor' && state.active) ||
+        (type === 'mini_fan' && state.active)
+      if (!animated) return false
+      group.userData.updateSim?.({ ...state, phase: now * 0.004 })
       return true
     },
     dispose: () => disposeScene(group),

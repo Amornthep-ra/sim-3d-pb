@@ -235,6 +235,10 @@ export function compileSketch(code, board, portAliases = {}) {
           if (args.length !== 1) throw Error('analog() ต้องระบุช่อง 0–8')
           return { kind: 'hwRead', fn: 'nkpAnalog', args }
         }
+        if (fn === 'ultrasonicRead') {
+          if (args.length < 1 || args.length > 2) throw Error('ultrasonicRead(trig, echo) ต้องระบุพิน 1 หรือ 2 ค่า')
+          return { kind: 'hwRead', fn: 'ultrasonicRead', args }
+        }
         if (['digitalRead', 'analogRead', 'dhtReadTemp', 'dhtReadHumid', 'ds18b20Read'].includes(fn)) {
           if (args.length !== 1) throw Error(fn + ' ต้องระบุพิน 1 ค่า')
           return { kind: 'hwRead', fn, args }
