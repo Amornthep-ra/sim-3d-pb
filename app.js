@@ -1,6 +1,7 @@
 import { createWaterLab, waterReading, waterSketch } from './water-ui.js'
 import { createSoilLab, soilReading, soilSketch } from './soil-ui.js'
 import { soilAdc } from './soil-simulation.js'
+import { compileSketch, resolvePinName, parsePlotterLine, playBeepSound } from './arduino-runtime.js'
 import { createLabScene } from './shared-scene.js'
 import {
   initCamera, setTopView, cameraScale, visibleWorldBounds, getCameraState, isValidCameraState,
@@ -374,6 +375,78 @@ void loop() {
   delay(800);
 }`,
   },
+  {
+    name: 'ตัวอย่างโค้ด: คำสั่ง NKP_ONE แท้ (knob + servo + for + beep)',
+    code: `#include <NKP_ONE.h>
+#define SERVO_CH 1
+
+void sweepServo(int stepDeg) {
+  for (int deg = 0; deg <= 180; deg += stepDeg) {
+    servo(SERVO_CH, deg);
+    oled.clear();
+    oled.println("NKP_ONE Sweep");
+    oled.println("Angle: " + deg);
+    oled.println("Knob : " + knob(100) + "%");
+    Serial.println("Angle:" + deg + " Knob:" + knob(100));
+    delay(250);
+  }
+}
+
+void setup() {
+  NKP_ONE();
+  beep(880, 120);
+}
+
+void loop() {
+  int val = knob(180);
+  servo(SERVO_CH, val);
+  oled.clear();
+  oled.println("Knob -> Servo1");
+  oled.println("Angle: " + val + " deg");
+  oled.println("Press SW1 to Sweep");
+  Serial.println("Knob:" + knob() + " Angle:" + val);
+  if (SW1() == 1) {
+    beep(1200, 100);
+    sweepServo(45);
+  }
+  delay(200);
+}`,
+  },
+  {
+    name: 'ตัวอย่างโค้ด: Serial Monitor 2 ทาง + กราฟสด (Plotter)',
+    code: `// พิมพ์ ON หรือ OFF ในช่องส่งข้อความใต้ Serial Monitor
+// แล้วสลับไปแท็บ "กราฟสด" เพื่อดูกราฟค่า A0 และ Knob แบบเรียลไทม์
+void setup() {
+  Serial.begin(115200);
+  pinMode(M1, OUTPUT);
+  Serial.println("พิมพ์ ON / OFF หรือ BEEP เพื่อสั่งบอร์ด");
+}
+
+void loop() {
+  if (Serial.available() > 0) {
+    String cmd = Serial.readString();
+    cmd.trim();
+    if (cmd == "ON" || cmd == "on") {
+      digitalWrite(M1, HIGH);
+      beep(1000, 120);
+      Serial.println("รับคำสั่ง ON -> เปิด M1 แล้ว");
+    } else if (cmd == "OFF" || cmd == "off") {
+      digitalWrite(M1, LOW);
+      beep(520, 120);
+      Serial.println("รับคำสั่ง OFF -> ปิด M1 แล้ว");
+    } else if (cmd == "BEEP" || cmd == "beep") {
+      beep(1320, 160);
+      Serial.println("BEEP!");
+    } else {
+      Serial.println("ได้รับข้อความ: " + cmd);
+    }
+  }
+  int a0 = analog(0);
+  int k = knob();
+  Serial.println("A0:" + a0 + " Knob:" + k);
+  delay(350);
+}`,
+  },
 ]
 
 SKETCH_PRESETS.push({ ...soilSketch, probeType:'soil01' }, { ...waterSketch, probeType:'ds18b20' })
@@ -506,16 +579,183 @@ $('open-oled-top')?.addEventListener('click', openLargeOled)
 $('expand-oled-inline')?.addEventListener('click', openLargeOled)
 $('oled-mini-canvas')?.addEventListener('click', openLargeOled)
 
+let activeOutputTab = 'console'
+const serialRxLines = []
+let serialRxChars = ''
+const PLOTTER_COLORS = ['#57dfbd', '#38bdf8', '#facc15', '#fb7185', '#c084fc', '#fb923c']
+const PLOTTER_MAX_POINTS = 80
+const plotterSeries = new Map()
+
+function clearPlotter() {
+  plotterSeries.clear()
+  drawPlotter()
+}
+
+function pushPlotterSample(text) {
+  const sample = parsePlotterLine(text)
+  if (!sample) return
+  for (const [label, value] of Object.entries(sample)) {
+    if (!plotterSeries.has(label)) {
+      if (plotterSeries.size >= PLOTTER_COLORS.length) continue
+      plotterSeries.set(label, {
+        color: PLOTTER_COLORS[plotterSeries.size % PLOTTER_COLORS.length],
+        values: [],
+      })
+    }
+    const series = plotterSeries.get(label)
+    series.values.push(value)
+    if (series.values.length > PLOTTER_MAX_POINTS) series.values.shift()
+  }
+  if (activeOutputTab === 'plotter') drawPlotter()
+}
+
+function drawPlotter() {
+  const canvas = $('plotter-canvas')
+  const legend = $('plotter-legend')
+  if (!canvas) return
+  const ctx = canvas.getContext('2d')
+  const w = canvas.width
+  const h = canvas.height
+  ctx.clearRect(0, 0, w, h)
+  ctx.fillStyle = '#071322'
+  ctx.fillRect(0, 0, w, h)
+
+  if (!plotterSeries.size) {
+    if (legend) legend.textContent = 'รอข้อมูลตัวเลขจาก Serial.println(...)'
+    ctx.fillStyle = '#64748b'
+    ctx.font = 'bold 16px monospace'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    ctx.fillText('ยังไม่มีข้อมูลกราฟ · กด Run แล้วพิมพ์ค่าตัวเลขใน Serial', w / 2, h / 2)
+    return
+  }
+
+  let minVal = Infinity
+  let maxVal = -Infinity
+  let maxLen = 1
+  for (const s of plotterSeries.values()) {
+    maxLen = Math.max(maxLen, s.values.length)
+    for (const v of s.values) {
+      if (v < minVal) minVal = v
+      if (v > maxVal) maxVal = v
+    }
+  }
+  if (!Number.isFinite(minVal) || !Number.isFinite(maxVal)) return
+  if (minVal === maxVal) {
+    minVal -= 10
+    maxVal += 10
+  } else {
+    const pad = (maxVal - minVal) * 0.12
+    minVal -= pad
+    maxVal += pad
+  }
+
+  const padL = 52
+  const padR = 14
+  const padT = 14
+  const padB = 18
+  const plotW = w - padL - padR
+  const plotH = h - padT - padB
+
+  // Horizontal grid + Y-axis labels
+  ctx.strokeStyle = '#182b44'
+  ctx.lineWidth = 1
+  ctx.fillStyle = '#7b93b0'
+  ctx.font = 'bold 12px monospace'
+  ctx.textAlign = 'right'
+  ctx.textBaseline = 'middle'
+  for (let i = 0; i <= 4; i++) {
+    const frac = i / 4
+    const y = padT + frac * plotH
+    const val = maxVal - frac * (maxVal - minVal)
+    ctx.beginPath()
+    ctx.moveTo(padL, y)
+    ctx.lineTo(w - padR, y)
+    ctx.stroke()
+    ctx.fillText(Math.abs(val) >= 100 ? String(Math.round(val)) : val.toFixed(1), padL - 6, y)
+  }
+
+  // Draw series lines & latest value dot
+  for (const s of plotterSeries.values()) {
+    const vals = s.values
+    if (!vals.length) continue
+    ctx.strokeStyle = s.color
+    ctx.lineWidth = 2.4
+    ctx.lineJoin = 'round'
+    ctx.beginPath()
+    vals.forEach((v, idx) => {
+      const x = padL + (vals.length === 1 ? plotW : (idx / Math.max(1, maxLen - 1)) * plotW)
+      const y = padT + (1 - (v - minVal) / (maxVal - minVal)) * plotH
+      if (idx === 0) ctx.moveTo(x, y)
+      else ctx.lineTo(x, y)
+    })
+    ctx.stroke()
+    const lastV = vals[vals.length - 1]
+    const lastX = padL + (vals.length === 1 ? plotW : ((vals.length - 1) / Math.max(1, maxLen - 1)) * plotW)
+    const lastY = padT + (1 - (lastV - minVal) / (maxVal - minVal)) * plotH
+    ctx.fillStyle = s.color
+    ctx.beginPath()
+    ctx.arc(lastX, lastY, 4, 0, Math.PI * 2)
+    ctx.fill()
+  }
+
+  if (legend) {
+    legend.replaceChildren()
+    for (const [label, s] of plotterSeries.entries()) {
+      const last = s.values.at(-1)
+      const tag = document.createElement('span')
+      tag.className = 'plotter-tag'
+      const sw = document.createElement('span')
+      sw.className = 'plotter-swatch'
+      sw.style.background = s.color
+      const txt = document.createElement('span')
+      txt.textContent = `${label}: ${Number.isInteger(last) ? last : last.toFixed(1)}`
+      tag.append(sw, txt)
+      legend.append(tag)
+    }
+  }
+}
+
+function sendSerialInput() {
+  const input = $('serial-input')
+  if (!input) return
+  const text = input.value
+  if (!text.length) return
+  input.value = ''
+  serialRxLines.push(text)
+  serialRxChars += text + '\n'
+  const output = $('console')
+  if (output) {
+    output.textContent = [...output.textContent.split('\n').slice(-24), '> ' + text].join('\n')
+    output.scrollTop = output.scrollHeight
+  }
+}
+$('serial-send')?.addEventListener('click', sendSerialInput)
+$('serial-input')?.addEventListener('keydown', event => {
+  if (event.key === 'Enter') {
+    event.preventDefault()
+    sendSerialInput()
+  }
+})
+$('plotter-clear')?.addEventListener('click', clearPlotter)
+
 function setOutputTab(tab) {
+  activeOutputTab = tab
+  const isConsole = tab === 'console'
   const isOled = tab === 'oled'
-  $('out-tab-console')?.setAttribute('aria-selected', String(!isOled))
+  const isPlotter = tab === 'plotter'
+  $('out-tab-console')?.setAttribute('aria-selected', String(isConsole))
   $('out-tab-oled')?.setAttribute('aria-selected', String(isOled))
-  if ($('out-pane-console')) $('out-pane-console').hidden = isOled
+  $('out-tab-plotter')?.setAttribute('aria-selected', String(isPlotter))
+  if ($('out-pane-console')) $('out-pane-console').hidden = !isConsole
   if ($('out-pane-oled')) $('out-pane-oled').hidden = !isOled
+  if ($('out-pane-plotter')) $('out-pane-plotter').hidden = !isPlotter
   if (isOled) updateOledPopup()
+  if (isPlotter) drawPlotter()
 }
 $('out-tab-console')?.addEventListener('click', () => setOutputTab('console'))
 $('out-tab-oled')?.addEventListener('click', () => setOutputTab('oled'))
+$('out-tab-plotter')?.addEventListener('click', () => setOutputTab('plotter'))
 let restoringState = false
 let editorExpanded = true
 let saveTimer = null
@@ -3927,363 +4167,28 @@ function renderSignals() {
   drawWires()
 }
 
-// ---------- Safe Arduino-Style Parser & Executor ----------
+// ---------- Safe Arduino & NKP_ONE Runtime Executor ----------
 
-function resolvePinName(raw, board) {
-  if (Object.hasOwn(portAliases, raw)) return portAliases[raw]
-  const name = /^\d+$/.test(raw) ? board.prefix + Number(raw) : raw
-  if (!Object.hasOwn(board.pins, name)) throw Error('ไม่พบพิน ' + raw)
-  return name
-}
+let oledExplicitlyUsed = false
+let pwmOutputs = {}
 
-function tokenizeCode(src) {
-  const tokens = []
-  const re = /\s*(?:(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*")|(<=|>=|==|!=|&&|\|\|)|(\d+(?:\.\d+)?)|([A-Za-z_]\w*)|([{}();,=<>!+\-*/.]))/gy
-  let pos = 0
-  while (pos < src.length) {
-    re.lastIndex = pos
-    const m = re.exec(src)
-    if (!m) throw Error('ไวยากรณ์ไม่ถูกต้องใกล้: ' + src.slice(pos, pos + 18))
-    pos = re.lastIndex
-    if (m[1]) continue // comment
-    if (m[2]) tokens.push({ type: 'str', value: JSON.parse(m[2]) })
-    else if (m[3]) tokens.push({ type: 'op', value: m[3] })
-    else if (m[4]) tokens.push({ type: 'num', value: Number(m[4]) })
-    else if (m[5]) tokens.push({ type: 'id', value: m[5] })
-    else if (m[6]) tokens.push({ type: 'sym', value: m[6] })
-  }
-  return tokens
-}
-
-function compile(code) {
-  if (code.length > 20000) throw Error('โค้ดต้องมีความยาวไม่เกิน 20,000 ตัวอักษร')
-  const board = boards[openedBoard]
-  const source = code.replace(/^[ \t]*#include[ \t]*<([^>\r\n]+)>[ \t\r]*$/gm, (line, library) => {
-    if (!['Servo.h', 'NKP_ONE.h'].includes(library)) throw Error('ยังไม่รองรับไลบรารี ' + library)
-    return ''
-  })
-  const tokens = tokenizeCode(source)
-  let idx = 0
-  const servoNames = new Set()
-
-  const peek = (offset = 0) => tokens[idx + offset]
-  const consume = (type, value) => {
-    const t = tokens[idx]
-    if (!t || (type && t.type !== type) || (value !== undefined && t.value !== value)) {
-      throw Error(`คาดหวัง '${value ?? type}' แต่พบ '${t ? t.value : 'จบโค้ด'}'`)
-    }
-    idx++
-    return t
-  }
-
-  function parsePrimary() {
-    const t = peek()
-    if (!t) throw Error('นิพจน์ไม่สมบูรณ์')
-    if (t.type === 'num') { idx++; return { kind: 'lit', value: t.value } }
-    if (t.type === 'str') { idx++; return { kind: 'lit', value: t.value } }
-    if (t.type === 'sym' && t.value === '(') {
-      consume('sym', '(')
-      const expr = parseExpr()
-      consume('sym', ')')
-      return expr
-    }
-    if (t.type === 'sym' && (t.value === '!' || t.value === '-')) {
-      idx++
-      return { kind: 'unary', op: t.value, arg: parsePrimary() }
-    }
-    if (t.type === 'id') {
-      idx++
-      if (t.value === 'HIGH' || t.value === 'true') return { kind: 'lit', value: 1 }
-      if (t.value === 'LOW' || t.value === 'false') return { kind: 'lit', value: 0 }
-      if (peek()?.type === 'sym' && peek().value === '(') {
-        consume('sym', '(')
-        const args = []
-        if (!(peek()?.type === 'sym' && peek().value === ')')) {
-          args.push(parseExpr())
-          while (peek()?.type === 'sym' && peek().value === ',') {
-            consume('sym', ',')
-            args.push(parseExpr())
-          }
-        }
-        consume('sym', ')')
-        if (['SW1', 'sw1', 'buttonRead', 'knobRead', 'IO15'].includes(t.value)) {
-          if (args.length) throw Error(t.value + ' ไม่รับพารามิเตอร์')
-          if (t.value === 'IO15') return { kind: 'ioWait', fn: 'IO15', pin: '' }
-          return { kind: 'hwRead', fn: t.value, pin: '' }
-        }
-        if (t.value === 'analogRead' && args.length === 1) {
-          const rawPin = args[0].kind === 'var' ? args[0].name : args[0].kind === 'lit' ? String(args[0].value) : null
-          if (rawPin === '36' || rawPin === 'GPIO36' || rawPin === '36') {
-            return { kind: 'hwRead', fn: 'knobRead', pin: '36' }
-          }
-        }
-        if (['digitalRead', 'analogRead', 'dhtReadTemp', 'dhtReadHumid', 'ds18b20Read'].includes(t.value)) {
-          if (args.length !== 1) throw Error(t.value + ' ต้องระบุพิน 1 ค่า')
-          const rawPin = args[0].kind === 'var' ? args[0].name : args[0].kind === 'lit' ? String(args[0].value) : null
-          if (t.value === 'digitalRead' && (rawPin === '15' || rawPin === 'GPIO15')) {
-            return { kind: 'hwRead', fn: 'digitalRead', pin: 'GPIO15' }
-          }
-          if (!rawPin) throw Error('ระบุชื่อพินไม่ถูกต้องใน ' + t.value)
-          return { kind: 'hwRead', fn: t.value, pin: resolvePinName(rawPin, board) }
-        }
-        throw Error('ฟังก์ชันที่ยังไม่รองรับ: ' + t.value)
-      }
-      return { kind: 'var', name: t.value }
-    }
-    throw Error('ไม่สามารถอ่านนิพจน์ใกล้: ' + t.value)
-  }
-
-  function parseMul() {
-    let left = parsePrimary()
-    while (peek()?.type === 'sym' && (peek().value === '*' || peek().value === '/')) {
-      const op = tokens[idx++].value
-      left = { kind: 'bin', op, left, right: parsePrimary() }
-    }
-    return left
-  }
-
-  function parseAdd() {
-    let left = parseMul()
-    while (peek()?.type === 'sym' && (peek().value === '+' || peek().value === '-')) {
-      const op = tokens[idx++].value
-      left = { kind: 'bin', op, left, right: parseMul() }
-    }
-    return left
-  }
-
-  function parseCmp() {
-    let left = parseAdd()
-    while ((peek()?.type === 'sym' && (peek().value === '<' || peek().value === '>')) ||
-           (peek()?.type === 'op' && ['<=', '>=', '==', '!='].includes(peek().value))) {
-      const op = tokens[idx++].value
-      left = { kind: 'bin', op, left, right: parseAdd() }
-    }
-    return left
-  }
-
-  function parseExpr() {
-    let left = parseCmp()
-    while (peek()?.type === 'op' && (peek().value === '&&' || peek().value === '||')) {
-      const op = tokens[idx++].value
-      left = { kind: 'bin', op, left, right: parseCmp() }
-    }
-    return left
-  }
-
-  function parseBlock() {
-    consume('sym', '{')
-    const stmts = []
-    while (peek() && !(peek().type === 'sym' && peek().value === '}')) {
-      stmts.push(parseStmt())
-    }
-    consume('sym', '}')
-    return stmts
-  }
-
-  function parseStmt() {
-    const t = peek()
-    if (!t) throw Error('คำสั่งไม่สมบูรณ์')
-    if (t.type === 'id' && t.value === 'while') {
-      consume('id', 'while')
-      consume('sym', '(')
-      const cond = parseExpr()
-      consume('sym', ')')
-      const body = parseBlock()
-      return { kind: 'while', cond, body }
-    }
-    if (t.type === 'id' && (t.value === 'NKP_ONE' || t.value === 'IO15')) {
-      const fn = consume('id').value
-      consume('sym', '(')
-      consume('sym', ')')
-      consume('sym', ';')
-      if (fn === 'NKP_ONE') return { kind: 'nkpInit' }
-      return { kind: 'ioWait' }
-    }
-    if (t.type === 'id' && t.value === 'if') {
-      consume('id', 'if')
-      consume('sym', '(')
-      const cond = parseExpr()
-      consume('sym', ')')
-      const thenBody = parseBlock()
-      let elseBody = []
-      if (peek()?.type === 'id' && peek().value === 'else') {
-        consume('id', 'else')
-        elseBody = peek()?.type === 'id' && peek().value === 'if' ? [parseStmt()] : parseBlock()
-      }
-      return { kind: 'if', cond, thenBody, elseBody }
-    }
-    if (t.type === 'id' && ['int', 'float', 'double', 'long', 'bool'].includes(t.value)) {
-      idx++
-      const name = consume('id').value
-      let expr = { kind: 'lit', value: 0 }
-      if (peek()?.type === 'sym' && peek().value === '=') {
-        consume('sym', '=')
-        expr = parseExpr()
-      }
-      consume('sym', ';')
-      return { kind: 'assign', name, expr }
-    }
-    if (t.type === 'id' && t.value === 'Serial') {
-      consume('id', 'Serial')
-      consume('sym', '.')
-      const method = consume('id').value
-      consume('sym', '(')
-      const args = []
-      if (!(peek()?.type === 'sym' && peek().value === ')')) {
-        args.push(parseExpr())
-      }
-      consume('sym', ')')
-      consume('sym', ';')
-      if (method === 'begin') return { kind: 'noop' }
-      if (method === 'println' || method === 'print') {
-        return { kind: 'print', expr: args[0] ?? { kind: 'lit', value: '' } }
-      }
-      throw Error('ไม่รองรับ Serial.' + method)
-    }
-    if (t.type === 'id' && (t.value === 'oled' || t.value === 'OLED')) {
-      consume('id', t.value)
-      if (peek()?.type === 'sym' && peek().value === '.') {
-        consume('sym', '.')
-        const method = consume('id').value
-        consume('sym', '(')
-        const args = []
-        if (!(peek()?.type === 'sym' && peek().value === ')')) {
-          args.push(parseExpr())
-          while (peek()?.type === 'sym' && peek().value === ',') {
-            consume('sym', ',')
-            args.push(parseExpr())
-          }
-        }
-        consume('sym', ')')
-        consume('sym', ';')
-        if (method === 'clear') return { kind: 'oledClear' }
-        if (method === 'print' || method === 'println') {
-          return { kind: 'oledPrint', expr: args[0] ?? { kind: 'lit', value: '' } }
-        }
-        throw Error('ไม่รองรับ OLED.' + method)
-      }
-      consume('sym', '(')
-      const args = []
-      if (!(peek()?.type === 'sym' && peek().value === ')')) args.push(parseExpr())
-      consume('sym', ')')
-      consume('sym', ';')
-      return { kind: 'oledPrint', expr: args[0] ?? { kind: 'lit', value: '' } }
-    }
-    if (t.type === 'id' && peek(1)?.type === 'sym' && peek(1).value === '.') {
-      const name = consume('id').value
-      consume('sym', '.')
-      const method = consume('id').value
-      consume('sym', '(')
-      const args = []
-      if (!(peek()?.type === 'sym' && peek().value === ')')) {
-        args.push(parseExpr())
-        while (peek()?.type === 'sym' && peek().value === ',') {
-          consume('sym', ',')
-          args.push(parseExpr())
-        }
-      }
-      consume('sym', ')')
-      consume('sym', ';')
-      if (!servoNames.has(name)) throw Error('ยังไม่ได้ประกาศ Servo ' + name)
-      if (method === 'attach') {
-        if (args.length !== 1) throw Error(name + '.attach() ต้องระบุพิน 1 ค่า')
-        const rawPin = args[0].kind === 'var' ? args[0].name :
-          args[0].kind === 'lit' ? String(args[0].value) : null
-        if (!rawPin) throw Error('ระบุพินไม่ถูกต้องใน ' + name + '.attach()')
-        const pin = resolvePinName(rawPin, board)
-        if (!['GPIO23', 'GPIO19', 'GPIO18', 'GPIO5'].includes(pin)) {
-          throw Error('Servo รองรับพอร์ต SERVO 1–4 (GPIO23, GPIO19, GPIO18, GPIO5) เท่านั้น')
-        }
-        return { kind: 'servoAttach', name, pin }
-      }
-      if (method === 'write') {
-        if (args.length !== 1) throw Error(name + '.write() ต้องระบุมุม 1 ค่า')
-        return { kind: 'servoWrite', name, expr: args[0] }
-      }
-      throw Error('ไม่รองรับ Servo.' + method)
-    }
-    if (t.type === 'id' && peek(1)?.type === 'sym' && peek(1).value === '=') {
-      const name = consume('id').value
-      consume('sym', '=')
-      const expr = parseExpr()
-      consume('sym', ';')
-      return { kind: 'assign', name, expr }
-    }
-    if (t.type === 'id' && peek(1)?.type === 'sym' && peek(1).value === '(') {
-      const fn = consume('id').value
-      consume('sym', '(')
-      const args = []
-      if (!(peek()?.type === 'sym' && peek().value === ')')) {
-        args.push(parseExpr())
-        while (peek()?.type === 'sym' && peek().value === ',') {
-          consume('sym', ',')
-          args.push(parseExpr())
-        }
-      }
-      consume('sym', ')')
-      consume('sym', ';')
-      if (fn === 'pinMode') {
-        if (args.length !== 2) throw Error('pinMode ต้องมี 2 พารามิเตอร์')
-        const rawPin = args[0].kind === 'var' ? args[0].name : String(args[0].value)
-        const mode = args[1].kind === 'var' ? args[1].name : ''
-        if (!['OUTPUT', 'INPUT', 'INPUT_PULLUP'].includes(mode)) throw Error('โหมด pinMode ไม่ถูกต้อง: ' + mode)
-        const pin = resolvePinName(rawPin, board)
-        if (mode === 'OUTPUT' && board.pins[pin].startsWith('อินพุตเท่านั้น')) throw Error(pin + ' เป็นอินพุตเท่านั้น')
-        return { kind: 'mode', pin, value: mode }
-      }
-      if (fn === 'digitalWrite') {
-        if (args.length !== 2) throw Error('digitalWrite ต้องมี 2 พารามิเตอร์')
-        const rawPin = args[0].kind === 'var' ? args[0].name : String(args[0].value)
-        return { kind: 'write', pin: resolvePinName(rawPin, board), expr: args[1] }
-      }
-      if (fn === 'delay') {
-        if (args.length !== 1) throw Error('delay ต้องมี 1 พารามิเตอร์')
-        return { kind: 'delay', expr: args[0] }
-      }
-      if (fn === 'IO15') {
-        if (args.length) throw Error('IO15 ไม่รับพารามิเตอร์')
-        return { kind: 'ioWait' }
-      }
-      if (fn === 'sw1') {
-        if (args.length) throw Error('sw1 ไม่รับพารามิเตอร์')
-        return { kind: 'readWait' }
-      }
-      throw Error('คำสั่งที่ยังไม่รองรับ: ' + fn)
-    }
-    throw Error('คำสั่งที่ยังไม่รองรับใกล้: ' + t.value)
-  }
-
-  const program = {}
-  while (idx < tokens.length) {
-    if (peek()?.type === 'id' && peek().value === 'Servo') {
-      consume('id', 'Servo')
-      const name = consume('id').value
-      consume('sym', ';')
-      if (servoNames.has(name)) throw Error('ประกาศ Servo ซ้ำกัน: ' + name)
-      servoNames.add(name)
-      continue
-    }
-    consume('id', 'void')
-    const fnName = consume('id').value
-    if (fnName !== 'setup' && fnName !== 'loop') throw Error('รองรับเฉพาะ void setup() และ void loop()')
-    consume('sym', '(')
-    consume('sym', ')')
-    program[fnName] = parseBlock()
-  }
-  if (!program.setup || !program.loop) throw Error('ต้องมี void setup() และ void loop() อย่างละหนึ่งชุด')
-  return program
-}
-
-function log(message) {
+function log(message, { mirrorOled = true, plot = true } = {}) {
+  const str = String(message)
   const output = $('console')
-  output.textContent = [...output.textContent.split('\n').slice(-14), message].join('\n')
-  output.scrollTop = output.scrollHeight
-  oledBuffer = [...oledBuffer.slice(-2), String(message)]
-  units[0]?.model.setOledLines?.(oledBuffer)
-  updateOledPopup()
+  if (output) {
+    output.textContent = [...output.textContent.split('\n').slice(-24), str].join('\n')
+    output.scrollTop = output.scrollHeight
+  }
+  if (plot) pushPlotterSample(str)
+  if (mirrorOled && !oledExplicitlyUsed) {
+    oledBuffer = [...oledBuffer.slice(-2), str]
+    units[0]?.model.setOledLines?.(oledBuffer)
+    updateOledPopup()
+  }
 }
 
 function oledPrintLine(message) {
+  oledExplicitlyUsed = true
   oledBuffer = [...oledBuffer.slice(-2), String(message)]
   units[0]?.model.setOledLines?.(oledBuffer)
   updateOledPopup()
@@ -4295,6 +4200,8 @@ function stop() {
   running = false
   modes = {}
   outputs = {}
+  pwmOutputs = {}
+  oledExplicitlyUsed = false
   $('run-state').classList.remove('running')
   $('run-state').textContent = 'พร้อมทดลอง'
   $('run').textContent = '▷  Run'
@@ -4319,242 +4226,619 @@ function start() {
     $('diag-menu').open = true
     return
   }
+  const board = boards[openedBoard]
   let program
   try {
-    program = compile($('code').value)
+    program = compileSketch($('code').value, board, portAliases)
   } catch (error) {
     $('console').textContent = error.message
     return
   }
   modes = {}
   outputs = {}
+  pwmOutputs = {}
   ledSafetyWarningShown = false
   oledBuffer = []
+  oledExplicitlyUsed = false
   ioWaitConsoleShown = false
-  const env = {}
+  serialRxLines.length = 0
+  serialRxChars = ''
+  clearPlotter()
+  const simStartTime = performance.now()
+  const globalEnv = {}
+  const scopeStack = [globalEnv]
   running = true
   soilLab.clock.start()
   $('run-state').classList.add('running')
   $('run-state').textContent = 'กำลังรัน'
   $('run').textContent = '■  Stop'
-  $('console').textContent = 'อัปโหลดผ่าน USB-C และเริ่มจำลอง ' + boards[openedBoard].title
+  $('console').textContent = 'อัปโหลดผ่าน USB-C และเริ่มจำลอง ' + board.title
   units[0]?.model.setOledLines?.(['RUNNING...'])
   updateOledPopup()
+
   const servoAttachments = new Map()
   const servoWarnings = new Set()
   const sensorWarnings = new Set()
+  const SERVO_CHANNEL_PINS = ['GPIO23', 'GPIO19', 'GPIO18', 'GPIO5']
 
   function warnServoOnce(name, message) {
     if (servoWarnings.has(name)) return
     servoWarnings.add(name)
-    log(message)
+    log(message, { mirrorOled: false, plot: false })
   }
 
   function warnSensorOnce(name, message) {
     if (sensorWarnings.has(name)) return
     sensorWarnings.add(name)
-    log(message)
+    log(message, { mirrorOled: false, plot: false })
   }
 
-  function evalExpr(expr) {
+  function readVar(name) {
+    for (let i = scopeStack.length - 1; i >= 0; i--) {
+      if (Object.hasOwn(scopeStack[i], name)) return scopeStack[i][name]
+    }
+    return 0
+  }
+
+  function writeVar(name, value, declareLocal = false) {
+    if (declareLocal) {
+      scopeStack[scopeStack.length - 1][name] = value
+      return
+    }
+    for (let i = scopeStack.length - 1; i >= 0; i--) {
+      if (Object.hasOwn(scopeStack[i], name)) {
+        scopeStack[i][name] = value
+        return
+      }
+    }
+    scopeStack[scopeStack.length - 1][name] = value
+  }
+
+  function resolveExprPin(expr) {
+    if (expr.kind === 'pinLit') return expr.resolved
+    if (expr.kind === 'var') {
+      if (Object.hasOwn(portAliases, expr.name)) return portAliases[expr.name]
+      if (Object.hasOwn(board.pins, expr.name)) return expr.name
+      const val = readVar(expr.name)
+      return resolvePinName(val, board, portAliases)
+    }
+    const val = evalExpr(expr)
+    return resolvePinName(val, board, portAliases)
+  }
+
+  function driveServoOnPin(pinName, angle, warnKey) {
+    const boardPin = units[0]?.pins[pinName]
+    const servo = units.find(unit => unit.type === 'servo' && (
+      connections.some(c => c.kind === 'servo' &&
+        ((c.a === boardPin && c.b.unit === unit) || (c.b === boardPin && c.a.unit === unit))) ||
+      directlyConnected(boardPin, unit.pins.SIG)
+    ))
+    if (servo) {
+      setServoAngle(servo, Math.round(Math.max(0, Math.min(180, Number(angle) || 0))))
+    } else {
+      warnServoOnce(warnKey, `เสียบสาย Servo จาก ${pinName} (SERVO 1–4) เข้ากับ Servo Motor ก่อน`)
+    }
+  }
+
+  function readSerialMethod(method, args) {
+    if (method === 'available') return serialRxChars.length
+    if (method === 'read') {
+      if (!serialRxChars.length) return -1
+      const code = serialRxChars.charCodeAt(0)
+      serialRxChars = serialRxChars.slice(1)
+      if (serialRxChars.length === 0) serialRxLines.length = 0
+      return code
+    }
+    if (method === 'readString' || method === 'readStringUntil') {
+      if (serialRxLines.length) {
+        const line = serialRxLines.shift()
+        serialRxChars = serialRxLines.length ? serialRxLines.join('\n') + '\n' : ''
+        return line
+      }
+      if (serialRxChars.length) {
+        const delim = method === 'readStringUntil' && args.length ? String(evalExpr(args[0])) : '\n'
+        const idx = serialRxChars.indexOf(delim)
+        if (idx >= 0) {
+          const out = serialRxChars.slice(0, idx)
+          serialRxChars = serialRxChars.slice(idx + delim.length)
+          return out
+        }
+        const out = serialRxChars
+        serialRxChars = ''
+        return out
+      }
+      return ''
+    }
+    if (method === 'parseInt' || method === 'parseFloat') {
+      const str = readSerialMethod('readString', [])
+      const m = String(str).match(/-?\d+(?:\.\d+)?/)
+      if (!m) return 0
+      return method === 'parseInt' ? parseInt(m[0], 10) : parseFloat(m[0])
+    }
+    return 0
+  }
+
+  function evalHwRead(fn, args) {
+    if (fn === 'SW1' || fn === 'sw1' || fn === 'buttonRead') return sw1Pressed ? 1 : 0
+    if (fn === 'knobRead') return knobValue
+    if (fn === 'knob') {
+      if (args.length === 0) return knobValue
+      if (args.length === 1) {
+        const maxOut = Number(evalExpr(args[0])) || 100
+        return Math.round((knobValue / 4095) * maxOut)
+      }
+      const lo = Number(evalExpr(args[0])) || 0
+      const hi = Number(evalExpr(args[1])) || 100
+      return Math.round(lo + (knobValue / 4095) * (hi - lo))
+    }
+    if (fn === 'nkpAnalog') {
+      const ch = Math.round(Number(evalExpr(args[0])))
+      if (!Number.isInteger(ch) || ch < 0 || ch > 8) {
+        warnSensorOnce('analog:' + ch, 'analog() รองรับช่อง A0–A8 (ระบุเลข 0 ถึง 8)')
+        return 0
+      }
+      return evalHwRead('analogRead', [{ kind: 'pinLit', raw: 'A' + ch, resolved: portAliases['A' + ch] }])
+    }
+    if (fn === 'analogRead') {
+      const rawArg = args[0]
+      const maybe36 = rawArg?.kind === 'lit' ? String(rawArg.value) : rawArg?.kind === 'var' ? rawArg.name : null
+      if (maybe36 === '36' || maybe36 === 'GPIO36') return knobValue
+      const pin = resolveExprPin(rawArg)
+      const analogSensor = findJstSensorOnPin(pin)
+      const boardPin = units[0]?.pins[pin]
+      const level = signalNetwork()
+      let irSensorPowered = false
+      if (boardPin) {
+        const seen = new Set([boardPin])
+        const queue = [boardPin]
+        for (const cur of queue) {
+          for (const c of connections) {
+            if (c.kind !== 'wire') continue
+            const nxt = cur === c.a ? c.b : cur === c.b ? c.a : null
+            if (nxt && !seen.has(nxt)) { seen.add(nxt); queue.push(nxt) }
+          }
+        }
+        irSensorPowered = queue.some(p => p.unit.type === 'ir_sensor' &&
+          p.name === 'AO' && level(p.unit.pins.VCC) === 1 && level(p.unit.pins.GND) === 0)
+      }
+      const analogPowered = analogSensor && isJstUnitPowered(analogSensor) &&
+        (analogSensor.type === 'ldr01' || analogSensor.type === 'soil01')
+      if (!analogPowered && !irSensorPowered) {
+        warnSensorOnce('analogRead:' + pin,
+          `ต่อเซนเซอร์ LDR/Soil01 หรือจ่ายไฟให้เซนเซอร์ก่อนอ่าน analogRead(${pin})`)
+      }
+      return readAnalogValue(pin)
+    }
+    if (fn === 'digitalRead') {
+      const rawArg = args[0]
+      const maybe15 = rawArg?.kind === 'lit' ? String(rawArg.value) : rawArg?.kind === 'var' ? rawArg.name : null
+      if (maybe15 === '15' || maybe15 === 'GPIO15') return sw1Pressed ? 0 : 1
+      const pin = resolveExprPin(rawArg)
+      return signalNetwork()(units[0].pins[pin]) ?? 0
+    }
+    if (fn === 'dhtReadTemp' || fn === 'dhtReadHumid') {
+      const pin = resolveExprPin(args[0])
+      const s = findJstSensorOnPin(pin)
+      if (s?.type === 'dht11' && isJstUnitPowered(s)) {
+        return fn === 'dhtReadTemp' ? s.sim.temp : s.sim.humid
+      }
+      const boardPin = units[0]?.pins[pin]
+      const signalLevel = signalNetwork()
+      const sensor = units.find(unit => unit.type === 'sensor' && directlyConnected(boardPin, unit.pins.DATA))
+      if (sensor && signalLevel(sensor.pins.VCC) === 1 && signalLevel(sensor.pins.GND) === 0) {
+        return fn === 'dhtReadTemp' ? sensor.sim.temp : sensor.sim.humid
+      }
+      if (sensor) {
+        warnSensorOnce(fn + ':' + pin, `จ่ายไฟ VCC และต่อ GND ให้เซนเซอร์ DHT ก่อนเรียก ${fn}(${pin})`)
+      } else if (s) {
+        warnSensorOnce(fn + ':' + pin, `จ่ายไฟให้เซนเซอร์ DHT ก่อนเรียก ${fn}(${pin})`)
+      } else {
+        warnSensorOnce(fn + ':' + pin, `ต่อเซนเซอร์ DHT11/DHT22 ที่พิน ${pin} ก่อนเรียก ${fn}(${pin})`)
+      }
+      return 0
+    }
+    if (fn === 'ds18b20Read') {
+      const pin = resolveExprPin(args[0])
+      const s = findJstSensorOnPin(pin)
+      if (s?.type === 'ds18b20' && isJstUnitPowered(s)) return waterReading(s)
+      if (s?.type === 'ds18b20') {
+        warnSensorOnce('ds18b20Read:' + pin, `จ่ายไฟให้เซนเซอร์ DS18B20 ก่อนเรียก ds18b20Read(${pin})`)
+      } else {
+        warnSensorOnce('ds18b20Read:' + pin, `ต่อเซนเซอร์ DS18B20 ที่พิน ${pin} ก่อนเรียก ds18b20Read(${pin})`)
+      }
+      return 0
+    }
+    return 0
+  }
+
+  function evalBuiltin(fn, args) {
+    if (fn === 'millis') return Math.floor(performance.now() - simStartTime)
+    if (fn === 'micros') return Math.floor((performance.now() - simStartTime) * 1000)
+    const vals = args.map(evalExpr)
+    if (fn === 'abs') return Math.abs(Number(vals[0]) || 0)
+    if (fn === 'min') return Math.min(Number(vals[0]) || 0, Number(vals[1]) || 0)
+    if (fn === 'max') return Math.max(Number(vals[0]) || 0, Number(vals[1]) || 0)
+    if (fn === 'constrain') {
+      const x = Number(vals[0]) || 0
+      const lo = Number(vals[1]) || 0
+      const hi = Number(vals[2]) || 0
+      return Math.max(lo, Math.min(hi, x))
+    }
+    if (fn === 'map') {
+      const [x, inMin, inMax, outMin, outMax] = vals.map(v => Number(v) || 0)
+      if (inMax === inMin) return outMin
+      return Math.round(((x - inMin) * (outMax - outMin)) / (inMax - inMin) + outMin)
+    }
+    if (fn === 'sqrt') return Math.sqrt(Math.max(0, Number(vals[0]) || 0))
+    if (fn === 'pow') return Math.pow(Number(vals[0]) || 0, Number(vals[1]) || 0)
+    if (fn === 'round') return Math.round(Number(vals[0]) || 0)
+    if (fn === 'random') {
+      if (vals.length === 1) return Math.floor(Math.random() * Math.max(1, Number(vals[0]) || 1))
+      const lo = Number(vals[0]) || 0
+      const hi = Number(vals[1]) || 1
+      return Math.floor(lo + Math.random() * Math.max(1, hi - lo))
+    }
+    if (fn === 'String') return String(vals[0] ?? '')
+    if (fn === 'int') return Math.trunc(Number(vals[0]) || 0)
+    if (fn === 'float') return Number(vals[0]) || 0
+    return 0
+  }
+
+  // Synchronous evaluator for value-returning user functions inside expressions
+  function runFunctionSync(fnDef, argValues, depth = 0) {
+    if (depth > 32) throw Error('เรียกฟังก์ชันซ้อนกันลึกเกินไป: ' + fnDef.name)
+    const localScope = {}
+    fnDef.params.forEach((p, idx) => { localScope[p] = argValues[idx] ?? 0 })
+    scopeStack.push(localScope)
+    let retVal = 0
+    let steps = 0
+    const execBlockSync = stmts => {
+      for (const s of stmts) {
+        if (++steps > 2000) throw Error('ลูปในฟังก์ชัน ' + fnDef.name + ' ทำงานนานเกินไป')
+        if (s.kind === 'noop') continue
+        if (s.kind === 'return') { retVal = s.expr ? evalExpr(s.expr, depth + 1) : 0; return 'return' }
+        if (s.kind === 'break') return 'break'
+        if (s.kind === 'continue') return 'continue'
+        if (s.kind === 'decl') writeVar(s.name, evalExpr(s.expr, depth + 1), true)
+        else if (s.kind === 'assign') writeVar(s.name, evalExpr(s.expr, depth + 1), false)
+        else if (s.kind === 'arrayDecl') {
+          const vals = s.elements.map(e => evalExpr(e, depth + 1))
+          const len = s.sizeExpr ? Math.max(vals.length, Number(evalExpr(s.sizeExpr, depth + 1)) || 0) : vals.length
+          while (vals.length < len) vals.push(0)
+          writeVar(s.name, vals, true)
+        } else if (s.kind === 'arrayAssign') {
+          const arr = readVar(s.name)
+          const idx = Math.trunc(Number(evalExpr(s.index, depth + 1)) || 0)
+          if (Array.isArray(arr) && idx >= 0) arr[idx] = evalExpr(s.expr, depth + 1)
+        } else if (s.kind === 'if') {
+          const sig = execBlockSync(evalExpr(s.cond, depth + 1) ? s.thenBody : s.elseBody)
+          if (sig) return sig
+        } else if (s.kind === 'for') {
+          if (s.init) execBlockSync([s.init])
+          while (evalExpr(s.cond, depth + 1)) {
+            const sig = execBlockSync(s.body)
+            if (sig === 'return') return 'return'
+            if (sig === 'break') break
+            if (s.step) execBlockSync([s.step])
+          }
+        } else if (s.kind === 'while') {
+          while (evalExpr(s.cond, depth + 1)) {
+            const sig = execBlockSync(s.body)
+            if (sig === 'return') return 'return'
+            if (sig === 'break') break
+          }
+        } else if (s.kind === 'doWhile') {
+          do {
+            const sig = execBlockSync(s.body)
+            if (sig === 'return') return 'return'
+            if (sig === 'break') break
+          } while (evalExpr(s.cond, depth + 1))
+        } else if (s.kind === 'exprStmt') {
+          evalExpr(s.expr, depth + 1)
+        }
+      }
+      return null
+    }
+    try {
+      execBlockSync(fnDef.body)
+    } finally {
+      scopeStack.pop()
+    }
+    return retVal
+  }
+
+  function evalExpr(expr, depth = 0) {
+    if (!expr) return 0
     if (expr.kind === 'lit') return expr.value
-    if (expr.kind === 'var') return env[expr.name] ?? 0
+    if (expr.kind === 'pinLit') return expr.raw
+    if (expr.kind === 'var') return readVar(expr.name)
+    if (expr.kind === 'index') {
+      const arr = readVar(expr.name)
+      const i = Math.trunc(Number(evalExpr(expr.index, depth)) || 0)
+      return Array.isArray(arr) && i >= 0 && i < arr.length ? arr[i] : 0
+    }
+    if (expr.kind === 'updateExpr') {
+      const cur = Number(readVar(expr.name)) || 0
+      const next = expr.op === '++' ? cur + 1 : cur - 1
+      writeVar(expr.name, next, false)
+      return expr.prefix ? next : cur
+    }
     if (expr.kind === 'unary') {
-      const v = evalExpr(expr.arg)
-      return expr.op === '!' ? Number(!v) : -Number(v)
+      const v = evalExpr(expr.arg, depth)
+      if (expr.op === '!') return Number(!v)
+      if (expr.op === '+') return Number(v)
+      return -Number(v)
     }
     if (expr.kind === 'bin') {
-      const l = evalExpr(expr.left)
-      const r = evalExpr(expr.right)
+      const l = evalExpr(expr.left, depth)
+      if (expr.op === '&&') return Number(Boolean(l) && Boolean(evalExpr(expr.right, depth)))
+      if (expr.op === '||') return Number(Boolean(l) || Boolean(evalExpr(expr.right, depth)))
+      const r = evalExpr(expr.right, depth)
       switch (expr.op) {
         case '+': return typeof l === 'string' || typeof r === 'string' ? String(l) + String(r) : Number(l) + Number(r)
         case '-': return Number(l) - Number(r)
         case '*': return Number(l) * Number(r)
         case '/': return Number(r) === 0 ? 0 : Number(l) / Number(r)
+        case '%': return Number(r) === 0 ? 0 : Number(l) % Number(r)
         case '<': return Number(l < r)
         case '<=': return Number(l <= r)
         case '>': return Number(l > r)
         case '>=': return Number(l >= r)
         case '==': return Number(l == r)
         case '!=': return Number(l != r)
-        case '&&': return Number(Boolean(l) && Boolean(r))
-        case '||': return Number(Boolean(l) || Boolean(r))
       }
     }
-    if (expr.kind === 'hwRead') {
-      if (expr.fn === 'SW1' || expr.fn === 'sw1' || expr.fn === 'buttonRead') return sw1Pressed ? 1 : 0
-      if (expr.fn === 'knobRead') return knobValue
-      if (expr.fn === 'analogRead') {
-        const analogSensor = findJstSensorOnPin(expr.pin)
-        const boardPin = units[0]?.pins[expr.pin]
-        const level = signalNetwork()
-        let irSensorPowered = false
-        if (boardPin) {
-          const seen = new Set([boardPin])
-          const queue = [boardPin]
-          for (const cur of queue) {
-            for (const c of connections) {
-              if (c.kind !== 'wire') continue
-              const nxt = cur === c.a ? c.b : cur === c.b ? c.a : null
-              if (nxt && !seen.has(nxt)) { seen.add(nxt); queue.push(nxt) }
-            }
-          }
-          irSensorPowered = queue.some(p => p.unit.type === 'ir_sensor' &&
-            p.name === 'AO' && level(p.unit.pins.VCC) === 1 && level(p.unit.pins.GND) === 0)
-        }
-        const analogPowered = analogSensor && isJstUnitPowered(analogSensor) &&
-          (analogSensor.type === 'ldr01' || analogSensor.type === 'soil01')
-        if (!analogPowered && !irSensorPowered) {
-          warnSensorOnce('analogRead:' + expr.pin,
-            `ต่อเซนเซอร์ LDR/Soil01 หรือจ่ายไฟให้เซนเซอร์ก่อนอ่าน analogRead(${expr.pin})`)
-        }
-        return readAnalogValue(expr.pin)
-      }
-      if (expr.fn === 'digitalRead') {
-        if (expr.pin === 'GPIO15') return sw1Pressed ? 0 : 1
-        return signalNetwork()(units[0].pins[expr.pin]) ?? 0
-      }
-      if (expr.fn === 'dhtReadTemp' || expr.fn === 'dhtReadHumid') {
-        const s = findJstSensorOnPin(expr.pin)
-        if (s?.type === 'dht11' && isJstUnitPowered(s)) {
-          return expr.fn === 'dhtReadTemp' ? s.sim.temp : s.sim.humid
-        }
-        const boardPin = units[0]?.pins[expr.pin]
-        const signalLevel = signalNetwork()
-        const sensor = units.find(unit => unit.type === 'sensor' && directlyConnected(boardPin, unit.pins.DATA))
-        if (sensor && signalLevel(sensor.pins.VCC) === 1 && signalLevel(sensor.pins.GND) === 0) {
-          return expr.fn === 'dhtReadTemp' ? sensor.sim.temp : sensor.sim.humid
-        }
-        if (sensor) {
-          warnSensorOnce(expr.fn + ':' + expr.pin,
-            `จ่ายไฟ VCC และต่อ GND ให้เซนเซอร์ DHT ก่อนเรียก ${expr.fn}(${expr.pin})`)
-        } else if (s) {
-          warnSensorOnce(expr.fn + ':' + expr.pin,
-            `จ่ายไฟให้เซนเซอร์ DHT ก่อนเรียก ${expr.fn}(${expr.pin})`)
-        } else {
-          warnSensorOnce(expr.fn + ':' + expr.pin,
-            `ต่อเซนเซอร์ DHT11/DHT22 ที่พิน ${expr.pin} ก่อนเรียก ${expr.fn}(${expr.pin})`)
-        }
-        return 0
-      }
-      if (expr.fn === 'ds18b20Read') {
-        const s = findJstSensorOnPin(expr.pin)
-        if (s?.type === 'ds18b20' && isJstUnitPowered(s)) return waterReading(s)
-        if (s?.type === 'ds18b20') {
-          warnSensorOnce('ds18b20Read:' + expr.pin,
-            `จ่ายไฟให้เซนเซอร์ DS18B20 ก่อนเรียก ds18b20Read(${expr.pin})`)
-        } else {
-          warnSensorOnce('ds18b20Read:' + expr.pin,
-            `ต่อเซนเซอร์ DS18B20 ที่พิน ${expr.pin} ก่อนเรียก ds18b20Read(${expr.pin})`)
-        }
-        return 0
-      }
+    if (expr.kind === 'strMethod') {
+      const s = String(readVar(expr.target) ?? '')
+      if (expr.method === 'length') return s.length
+      if (expr.method === 'trim') return s.trim()
+      if (expr.method === 'toInt') return parseInt(s, 10) || 0
+      if (expr.method === 'toFloat') return parseFloat(s) || 0
+      if (expr.method === 'toUpperCase') return s.toUpperCase()
+      if (expr.method === 'toLowerCase') return s.toLowerCase()
+    }
+    if (expr.kind === 'serialRead') return readSerialMethod(expr.method, expr.args)
+    if (expr.kind === 'hwRead') return evalHwRead(expr.fn, expr.args)
+    if (expr.kind === 'builtin') return evalBuiltin(expr.fn, expr.args)
+    if (expr.kind === 'callExpr') {
+      const fnDef = program.functions.get(expr.name)
+      if (!fnDef) throw Error('ไม่พบฟังก์ชัน ' + expr.name)
+      return runFunctionSync(fnDef, expr.args.map(a => evalExpr(a, depth)), depth)
     }
     return 0
+  }
+
+  // Initialize global variables before running setup()
+  try {
+    for (const g of program.globals) {
+      if (g.kind === 'decl') {
+        globalEnv[g.name] = evalExpr(g.expr)
+      } else if (g.kind === 'arrayDecl') {
+        const vals = g.elements.map(e => evalExpr(e))
+        const len = g.sizeExpr ? Math.max(vals.length, Number(evalExpr(g.sizeExpr)) || 0) : vals.length
+        while (vals.length < len) vals.push(0)
+        globalEnv[g.name] = vals
+      }
+    }
+  } catch (err) {
+    log('ผิดพลาด: ' + err.message, { plot: false })
+    stop()
+    return
   }
 
   let stack = [{ stmts: program.setup, i: 0 }]
   let phase = 'setup'
 
+  function popFrame() {
+    const popped = stack.pop()
+    if (popped?.ownsScope && scopeStack.length > 1) scopeStack.pop()
+    return popped
+  }
+
   function advance() {
     if (!running) return
     let guard = 0
-    while (stack.length && guard++ < 400) {
-      const frame = stack[stack.length - 1]
-      if (frame.i >= frame.stmts.length) {
-        stack.pop()
-        if (frame.repeatWhile && evalExpr(frame.repeatWhile.cond)) {
-          stack.push({ stmts: frame.repeatWhile.body, i: 0, repeatWhile: frame.repeatWhile })
-        }
-        continue
-      }
-      const stmt = frame.stmts[frame.i++]
-      if (stmt.kind === 'noop') continue
-      if (stmt.kind === 'ioWait') {
-        if (!sw1Pressed) {
-          oledPrintLine('press sw1 to start')
-          if (!ioWaitConsoleShown) {
-            ioWaitConsoleShown = true
-            const output = $('console')
-            output.textContent = [...output.textContent.split('\n').slice(-14), 'กำลังรอการกดปุ่มแดง SW1 (IO15)'].join('\n')
-            output.scrollTop = output.scrollHeight
+    try {
+      while (stack.length && guard++ < 500) {
+        const frame = stack[stack.length - 1]
+        if (frame.i >= frame.stmts.length) {
+          popFrame()
+          if (frame.loopKind === 'while') {
+            if (evalExpr(frame.loopNode.cond)) {
+              stack.push({ stmts: frame.loopNode.body, i: 0, loopKind: 'while', loopNode: frame.loopNode })
+            }
+          } else if (frame.loopKind === 'doWhile') {
+            if (evalExpr(frame.loopNode.cond)) {
+              stack.push({ stmts: frame.loopNode.body, i: 0, loopKind: 'doWhile', loopNode: frame.loopNode })
+            }
+          } else if (frame.loopKind === 'for') {
+            if (frame.loopNode.step) {
+              const step = frame.loopNode.step
+              if (step.kind === 'assign') writeVar(step.name, evalExpr(step.expr), false)
+              else if (step.kind === 'arrayAssign') {
+                const arr = readVar(step.name)
+                const idx = Math.trunc(Number(evalExpr(step.index)) || 0)
+                if (Array.isArray(arr) && idx >= 0) arr[idx] = evalExpr(step.expr)
+              }
+            }
+            if (evalExpr(frame.loopNode.cond)) {
+              stack.push({ stmts: frame.loopNode.body, i: 0, loopKind: 'for', loopNode: frame.loopNode })
+            }
           }
-          frame.i--
-          timer = setTimeout(advance, 40)
+          continue
+        }
+        const stmt = frame.stmts[frame.i++]
+        if (stmt.kind === 'noop') continue
+        if (stmt.kind === 'ioWait') {
+          if (!sw1Pressed) {
+            oledPrintLine('press sw1 to start')
+            if (!ioWaitConsoleShown) {
+              ioWaitConsoleShown = true
+              log('กำลังรอการกดปุ่มแดง SW1 (IO15)', { mirrorOled: false, plot: false })
+            }
+            frame.i--
+            timer = setTimeout(advance, 40)
+            return
+          }
+          oledBuffer = []
+          units[0]?.model.setOledLines?.([])
+          updateOledPopup()
+          ioWaitConsoleShown = false
+          continue
+        }
+        if (stmt.kind === 'nkpInit') {
+          oledExplicitlyUsed = true
+          oledBuffer = ['NKP_ONE READY', 'Serial 115200']
+          units[0]?.model.setOledLines?.(oledBuffer)
+          updateOledPopup()
+          continue
+        }
+        if (stmt.kind === 'delay') {
+          const ms = Math.max(10, Math.min(60000, Number(evalExpr(stmt.expr)) || 10))
+          renderSignals()
+          timer = setTimeout(advance, ms)
           return
         }
-        oledBuffer = []
-        units[0]?.model.setOledLines?.([])
-        updateOledPopup()
-        ioWaitConsoleShown = false
-        continue
-      }
-      if (stmt.kind === 'nkpInit') {
-        oledBuffer = ['NKP_ONE READY', 'Serial 115200']
-        units[0]?.model.setOledLines?.(oledBuffer)
-        updateOledPopup()
-        continue
-      }
-      if (stmt.kind === 'delay') {
-        const ms = Math.max(10, Math.min(60000, Number(evalExpr(stmt.expr)) || 10))
-        renderSignals()
-        timer = setTimeout(advance, ms)
-        return
-      }
-      if (stmt.kind === 'mode') {
-        modes[stmt.pin] = stmt.value
-      } else if (stmt.kind === 'write') {
-        if (modes[stmt.pin] !== 'OUTPUT') {
-          log('ตั้ง pinMode ของ ' + stmt.pin + ' เป็น OUTPUT ก่อนใช้ digitalWrite')
-          stop()
-          return
-        }
-        outputs[stmt.pin] = Number(Boolean(evalExpr(stmt.expr)))
-      } else if (stmt.kind === 'assign') {
-        env[stmt.name] = evalExpr(stmt.expr)
-      } else if (stmt.kind === 'servoAttach') {
-        servoAttachments.set(stmt.name, stmt.pin)
-      } else if (stmt.kind === 'servoWrite') {
-        const pinName = servoAttachments.get(stmt.name)
-        if (!pinName) {
-          warnServoOnce(stmt.name, `เรียก ${stmt.name}.attach(pin) ก่อน write()`)
-        } else {
-          const boardPin = units[0]?.pins[pinName]
-          const servo = units.find(unit => unit.type === 'servo' && (
-            connections.some(c => c.kind === 'servo' &&
-              ((c.a === boardPin && c.b.unit === unit) || (c.b === boardPin && c.a.unit === unit))) ||
-            directlyConnected(boardPin, unit.pins.SIG)
-          ))
-          if (servo) {
-            setServoAngle(servo, Math.round(Math.max(0, Math.min(180, Number(evalExpr(stmt.expr)) || 0))))
+        if (stmt.kind === 'mode') {
+          const pin = resolveExprPin(stmt.pinExpr)
+          const mode = String(evalExpr(stmt.modeExpr))
+          if (!['OUTPUT', 'INPUT', 'INPUT_PULLUP'].includes(mode)) throw Error('โหมด pinMode ไม่ถูกต้อง: ' + mode)
+          if (mode === 'OUTPUT' && board.pins[pin]?.startsWith('อินพุตเท่านั้น')) throw Error(pin + ' เป็นอินพุตเท่านั้น')
+          modes[pin] = mode
+        } else if (stmt.kind === 'write') {
+          const pin = resolveExprPin(stmt.pinExpr)
+          if (modes[pin] !== 'OUTPUT') {
+            log('ตั้ง pinMode ของ ' + pin + ' เป็น OUTPUT ก่อนใช้ digitalWrite', { plot: false })
+            stop()
+            return
+          }
+          const v = Number(Boolean(evalExpr(stmt.expr)))
+          outputs[pin] = v
+          pwmOutputs[pin] = v ? 1 : 0
+        } else if (stmt.kind === 'pwmWrite') {
+          const pin = resolveExprPin(stmt.pinExpr)
+          if (board.pins[pin]?.startsWith('อินพุตเท่านั้น')) throw Error(pin + ' เป็นอินพุตเท่านั้น')
+          modes[pin] = 'OUTPUT'
+          const duty = Math.max(0, Math.min(255, Math.round(Number(evalExpr(stmt.expr)) || 0)))
+          outputs[pin] = duty > 0 ? 1 : 0
+          pwmOutputs[pin] = duty / 255
+        } else if (stmt.kind === 'decl') {
+          writeVar(stmt.name, evalExpr(stmt.expr), true)
+        } else if (stmt.kind === 'assign') {
+          writeVar(stmt.name, evalExpr(stmt.expr), false)
+        } else if (stmt.kind === 'arrayDecl') {
+          const vals = stmt.elements.map(e => evalExpr(e))
+          const len = stmt.sizeExpr ? Math.max(vals.length, Number(evalExpr(stmt.sizeExpr)) || 0) : vals.length
+          while (vals.length < len) vals.push(0)
+          writeVar(stmt.name, vals, true)
+        } else if (stmt.kind === 'arrayAssign') {
+          const arr = readVar(stmt.name)
+          const idx = Math.trunc(Number(evalExpr(stmt.index)) || 0)
+          if (Array.isArray(arr) && idx >= 0) arr[idx] = evalExpr(stmt.expr)
+        } else if (stmt.kind === 'exprStmt') {
+          evalExpr(stmt.expr)
+        } else if (stmt.kind === 'servoAttach') {
+          const pin = resolveExprPin(stmt.pinExpr)
+          if (!SERVO_CHANNEL_PINS.includes(pin)) {
+            throw Error('Servo รองรับพอร์ต SERVO 1–4 (GPIO23, GPIO19, GPIO18, GPIO5) เท่านั้น')
+          }
+          servoAttachments.set(stmt.name, pin)
+        } else if (stmt.kind === 'servoWrite') {
+          const pinName = servoAttachments.get(stmt.name)
+          if (!pinName) {
+            warnServoOnce(stmt.name, `เรียก ${stmt.name}.attach(pin) ก่อน write()`)
           } else {
-            warnServoOnce(stmt.name, `เสียบสาย Servo จาก ${pinName} (SERVO 1–4) เข้ากับ Servo Motor ก่อน`)
+            driveServoOnPin(pinName, evalExpr(stmt.expr), stmt.name)
+          }
+        } else if (stmt.kind === 'nkpServo') {
+          const ch = Math.round(Number(evalExpr(stmt.channelExpr)))
+          if (ch < 1 || ch > 4) throw Error('servo() รองรับช่อง 1 ถึง 4 เท่านั้น')
+          driveServoOnPin(SERVO_CHANNEL_PINS[ch - 1], evalExpr(stmt.angleExpr), 'servo:' + ch)
+        } else if (stmt.kind === 'nkpMotor') {
+          const ch = Math.round(Number(evalExpr(stmt.channelExpr)))
+          if (ch < 1 || ch > 2) throw Error('motor() รองรับช่อง 1 (M1) หรือ 2 (M2) เท่านั้น')
+          const pin = ch === 1 ? 'M1' : 'M2'
+          const spd = Math.max(-100, Math.min(100, Number(evalExpr(stmt.speedExpr)) || 0))
+          modes[pin] = 'OUTPUT'
+          outputs[pin] = spd !== 0 ? 1 : 0
+          pwmOutputs[pin] = Math.abs(spd) / 100
+        } else if (stmt.kind === 'nkpMotorStop') {
+          const ch = stmt.channelExpr ? Math.round(Number(evalExpr(stmt.channelExpr))) : 0
+          const targets = ch === 1 ? ['M1'] : ch === 2 ? ['M2'] : ['M1', 'M2']
+          for (const pin of targets) {
+            modes[pin] = 'OUTPUT'
+            outputs[pin] = 0
+            pwmOutputs[pin] = 0
+          }
+        } else if (stmt.kind === 'beep') {
+          const freq = Number(evalExpr(stmt.freqExpr)) || 880
+          const dur = Number(evalExpr(stmt.durExpr)) || 140
+          playBeepSound(freq, dur)
+        } else if (stmt.kind === 'print') {
+          log(String(evalExpr(stmt.expr)))
+        } else if (stmt.kind === 'oledPrint') {
+          oledPrintLine(String(evalExpr(stmt.expr)))
+        } else if (stmt.kind === 'oledClear') {
+          oledExplicitlyUsed = true
+          oledBuffer = []
+          units[0]?.model.setOledLines?.([])
+          updateOledPopup()
+        } else if (stmt.kind === 'if') {
+          const branch = evalExpr(stmt.cond) ? stmt.thenBody : stmt.elseBody
+          if (branch.length) stack.push({ stmts: branch, i: 0 })
+        } else if (stmt.kind === 'while') {
+          if (evalExpr(stmt.cond) && stmt.body.length) {
+            stack.push({ stmts: stmt.body, i: 0, loopKind: 'while', loopNode: stmt })
+          }
+        } else if (stmt.kind === 'doWhile') {
+          if (stmt.body.length) {
+            stack.push({ stmts: stmt.body, i: 0, loopKind: 'doWhile', loopNode: stmt })
+          }
+        } else if (stmt.kind === 'for') {
+          if (stmt.init) {
+            if (stmt.init.kind === 'decl') writeVar(stmt.init.name, evalExpr(stmt.init.expr), true)
+            else if (stmt.init.kind === 'assign') writeVar(stmt.init.name, evalExpr(stmt.init.expr), false)
+          }
+          if (evalExpr(stmt.cond) && stmt.body.length) {
+            stack.push({ stmts: stmt.body, i: 0, loopKind: 'for', loopNode: stmt })
+          }
+        } else if (stmt.kind === 'break') {
+          while (stack.length) {
+            const top = popFrame()
+            if (top.loopKind) break
+          }
+        } else if (stmt.kind === 'continue') {
+          while (stack.length && !stack[stack.length - 1].loopKind) popFrame()
+          if (stack.length) stack[stack.length - 1].i = stack[stack.length - 1].stmts.length
+        } else if (stmt.kind === 'callStmt') {
+          const fnDef = program.functions.get(stmt.name)
+          if (!fnDef) throw Error('ไม่พบฟังก์ชัน ' + stmt.name)
+          if (scopeStack.length > 32) throw Error('เรียกฟังก์ชันซ้อนกันลึกเกินไป: ' + stmt.name)
+          const argValues = stmt.args.map(a => evalExpr(a))
+          const localScope = {}
+          fnDef.params.forEach((p, idx) => { localScope[p] = argValues[idx] ?? 0 })
+          scopeStack.push(localScope)
+          stack.push({ stmts: fnDef.body, i: 0, isFunction: true, ownsScope: true })
+        } else if (stmt.kind === 'return') {
+          if (stmt.expr) evalExpr(stmt.expr)
+          while (stack.length) {
+            const top = popFrame()
+            if (top.isFunction) break
           }
         }
-      } else if (stmt.kind === 'print') {
-        log(String(evalExpr(stmt.expr)))
-      } else if (stmt.kind === 'oledPrint') {
-        oledPrintLine(String(evalExpr(stmt.expr)))
-      } else if (stmt.kind === 'oledClear') {
-        oledBuffer = []
-        units[0]?.model.setOledLines?.([])
-        updateOledPopup()
-      } else if (stmt.kind === 'if') {
-        const branch = evalExpr(stmt.cond) ? stmt.thenBody : stmt.elseBody
-        if (branch.length) stack.push({ stmts: branch, i: 0 })
-      } else if (stmt.kind === 'while') {
-        if (evalExpr(stmt.cond) && stmt.body.length) {
-          stack.push({ stmts: stmt.body, i: 0, repeatWhile: stmt })
-        }
+        renderSignals()
       }
-      renderSignals()
+    } catch (runtimeErr) {
+      log('ผิดพลาดขณะรัน: ' + runtimeErr.message, { plot: false })
+      stop()
+      return
     }
     if (!stack.length) {
       if (phase === 'setup') {
         phase = 'loop'
         if (!program.loop.length) {
           stop()
-          log('จำลอง setup() เสร็จแล้ว')
+          log('จำลอง setup() เสร็จแล้ว', { plot: false })
           return
         }
       }

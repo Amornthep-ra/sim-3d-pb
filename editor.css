@@ -94,3 +94,76 @@
 }
 .sketch-editor #sketch-colors { color: var(--text); }
 .sketch-editor.highlighted #code { caret-color: var(--text); }
+
+/* 2-Way Serial Monitor Input Bar */
+.serial-send-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.serial-send-row input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--text);
+  font: 12px/1.4 var(--mono);
+}
+.serial-send-row input:focus {
+  outline: 2px solid var(--sky);
+  outline-offset: 1px;
+}
+.serial-send-row button {
+  padding: 5px 12px;
+  font-size: 12px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+
+/* Live Serial Plotter */
+.plotter-wrap {
+  display: grid;
+  gap: 6px;
+  padding-top: 4px;
+}
+.plotter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.plotter-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font: 600 11px/1.4 var(--mono);
+  color: var(--muted);
+}
+.plotter-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text);
+}
+.plotter-swatch {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  display: inline-block;
+}
+.plotter-head button {
+  padding: 3px 9px;
+  font-size: 11px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+#plotter-canvas {
+  width: 100%;
+  height: 150px;
+  display: block;
+  border-radius: 8px;
+  border: 1px solid #22354f;
+  background: #071322;
+}
