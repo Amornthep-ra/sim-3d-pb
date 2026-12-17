@@ -553,7 +553,7 @@ export function createLabScene(world) {
     }
     models.set(unit, { model, layout })
     model.onReady?.(() => {
-      if (origin) layout()
+      layout()
       invalidate()
     })
     function local(point) {

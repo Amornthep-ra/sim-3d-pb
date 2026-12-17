@@ -2679,6 +2679,35 @@ function getSharedRenderer() {
   return sharedRenderer
 }
 
+export function renderSceneSnapshot(scene, camera, width, height) {
+  const renderer = getSharedRenderer()
+  const target = new THREE.WebGLRenderTarget(width, height)
+  target.texture.colorSpace = THREE.SRGBColorSpace
+  const previousTarget = renderer.getRenderTarget()
+  try {
+    renderer.setRenderTarget(target)
+    renderer.render(scene, camera)
+    const pixels = new Uint8Array(width * height * 4)
+    renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels)
+    const flipped = new Uint8ClampedArray(pixels.length)
+    const rowLength = width * 4
+    for (let y = 0; y < height; y++) {
+      const sourceStart = (height - y - 1) * rowLength
+      flipped.set(pixels.subarray(sourceStart, sourceStart + rowLength), y * rowLength)
+    }
+    const canvas = document.createElement('canvas')
+    canvas.width = width
+    canvas.height = height
+    const context = canvas.getContext('2d')
+    if (!context) throw new Error('Could not create a 2D context for the part preview')
+    context.putImageData(new ImageData(flipped, width, height), 0, 0)
+    return canvas.toDataURL('image/png')
+  } finally {
+    renderer.setRenderTarget(previousTarget)
+    target.dispose()
+  }
+}
+
 function disposeScene(scene) {
   scene.traverse(obj => {
     if (!obj.isMesh && !obj.isLine) return
