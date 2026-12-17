@@ -8,7 +8,7 @@ import { createSoilLab, soilReading } from './soil-ui.js'
 import { soilAdc } from './soil-simulation.js'
 import { createLabScene } from './shared-scene.js'
 import { renderLabModelPreview } from './lab-models.js'
-import { initBlocksEditor } from './blocks-editor.js'
+import { EMPTY_SKETCH, initBlocksEditor } from './blocks-editor.js'
 import {
   initCamera, setTopView, cameraScale, visibleWorldBounds, getCameraState, isValidCameraState,
   resetCamera, fitView, zoomOutCamera, selectMode, handActive,
@@ -99,7 +99,9 @@ $('start').onclick = () => {
   const wasInLab = !$('lab').hidden
   $('board-dialog').close()
   if (wasInLab) return
-  openLab()
+  // Returning from the teacher workspace must not overwrite a student's saved circuit.
+  const saved = readSavedState()
+  openLab(saved?.openedBoard === activeBoard ? saved : null)
   if (partToAdd) {
     const unit = addUnit(partToAdd)
     renderSignals()
@@ -181,44 +183,93 @@ const components = {
   home: { label: 'Home', shortLabel: 'Home', pins: [], prop: true, hint: 'โมเดลบ้าน 3D' },
 }
 
+// Classroom shortcut only. This is a UI preference, not authentication.
+let devMode = false
 const presetSelect = $('sketch-preset')
-let presetWiring = null
-const availableSketches = new Map()
-
-function refreshSketches(ports) {
-  const signature = JSON.stringify(ports)
-  if (!presetSelect || signature === presetWiring) return
-  presetWiring = signature
-  const previous = presetSelect.value
-  availableSketches.clear()
-  const options = []
-  SKETCH_PRESETS.forEach((preset, idx) => {
-    const connected = ports[preset.probeType]
-    for (const port of connected?.length ? connected : [null]) {
-      // Substitute only the pin in built-in templates, never the open editor.
-      const format = text => port ? text.replace(/\bA[0-8]\b/g, port) : text
-      const key = port ? idx + '-' + port : String(idx)
-      availableSketches.set(key, format(preset.code))
-      options.push(new Option(format(preset.name), key))
-    }
-  })
-  if (presetSelect.options.length && !availableSketches.has(previous)) {
-    const prompt = new Option(presetSelect.getAttribute('aria-label'), '')
-    prompt.disabled = true
-    prompt.selected = true
-    options.unshift(prompt)
+function updateModeTools() {
+  for (const element of document.querySelectorAll('[data-dev-only]')) {
+    element.hidden = !devMode
+    element.disabled = !devMode
   }
-  presetSelect.replaceChildren(...options)
-  if (availableSketches.has(previous)) presetSelect.value = previous
+  presetSelect.replaceChildren()
+  if (!devMode) return
+  const prompt = new Option('เลือกชุดทดลองพร้อมต่อวงจร', '', true, true)
+  prompt.disabled = true
+  presetSelect.append(prompt, ...SKETCH_PRESETS.map(({ name, id }) => new Option(name, id)))
 }
-refreshSketches({soil01:[], ds18b20:[]})
-if (presetSelect) {
-  presetSelect.onchange = () => {
-    const code = availableSketches.get(presetSelect.value)
-    if (!code) return
-    $('code').value = code
+updateModeTools()
+presetSelect.onchange = () => {
+  const preset = SKETCH_PRESETS.find(p => p.id === presetSelect.value)
+  presetSelect.value = '' // Allow reloading the same example after editing it.
+  if (preset) loadExample(preset)
+}
+
+function loadExample(preset) {
+  if (!devMode) return
+  const board = units[0]
+  if (!board) return
+  const hasWork = running || units.length > 1 || connections.length ||
+    $('code').value !== SKETCH_PRESETS[0].code
+  if (hasWork && !window.confirm('เปิดชุด “' + preset.name + '” และแทนที่วงจรกับโค้ดปัจจุบันหรือไม่?\nกดเลิกทำเพื่อย้อนกลับได้')) return
+
+  clearTimeout(saveTimer)
+  pushHistory()
+  const previous = historyStack[historyIndex]
+  restoringState = true // Commit the complete kit as one undo step.
+  try {
+    clearCircuit()
+    selectMode()
+    board.element.style.left = '50%'
+    board.element.style.top = '50%'
+    board.model.setAngles?.({ pitch: 0, yaw: 0, roll: 0 }, false)
+    if (!powerOn) board.model.pressControl('power')
+    usbConnected = true
+    updateUsbUi()
+    const left = board.element.offsetLeft - board.element.offsetWidth / 2 - 110
+    const center = board.element.offsetTop
+    function place(type, y) {
+      const part = addUnit(type)
+      part.element.style.left = (left - part.element.offsetWidth) + 'px'
+      part.element.style.top = (y - part.element.offsetHeight / 2) + 'px'
+      return part
+    }
+    if (preset.host) {
+      const farm = preset.id === 'farm'
+      const host = place(preset.host, center - (farm ? 158 : 0))
+      const sensor = place(preset.sensor, host.element.offsetTop)
+      if (!bindSensorToEnvironment(sensor, host)) throw Error('จับคู่เซ็นเซอร์ไม่ได้')
+      connections.push({ a: sensor.pins['JST 2.0'], b: board.pins.A0, kind: 'jst', points: [] })
+      if (farm) {
+        const tank = place('tank', center + 165)
+        const pump = place('water_pump', tank.element.offsetTop)
+        dockPump(pump, tank, { silent: true })
+        for (const [terminal, pin] of [['+', 'M1'], ['-', 'GND']]) {
+          const a = pump.pins[terminal]
+          connections.push({ a, b: board.pins[pin], kind: 'wire', color: smartWireColor(a), points: [] })
+        }
+      }
+      setDrawerTab('controls')
+    }
+    $('code').value = preset.code
     $('code').dispatchEvent(new Event('input'))
+    blocksEditor.applyTemplate(preset.id)
+    syncControlsPanel()
+    renderSignals()
+    resetCamera()
+    drawWires()
+    setOutputTab(preset.id === 'board' ? 'oled' : 'console')
+    const hint = preset.name + ' · พร้อมทดลอง กด Run ' + preset.hint
+    $('console').textContent = hint
+    $('circuit-tip').textContent = hint
+  } catch (error) {
+    console.error(error)
+    applyHistorySnapshot(previous)
+    $('circuit-tip').textContent = 'เปิดชุดทดลองไม่สำเร็จ คืนค่าวงจรเดิมแล้ว'
+    return
+  } finally {
+    restoringState = false
   }
+  saveState()
 }
 
 let units = []
@@ -505,7 +556,9 @@ const WIRE_COLORS = [
 const historyStack = []
 let historyIndex = -1
 const MAX_HISTORY = 40
-const STORAGE_KEY = 'circuit-by-prince-bot-lab-v1'
+// Pre-mode work may contain solutions. Keep it available only in the teaching workspace.
+const storageKey = () => devMode ? 'circuit-by-prince-bot-lab-v1' : 'circuit-by-prince-bot-student-v1'
+const unsaved = new Map()
 
 function reportPersistenceError(error) {
   console.error('Unable to access the saved circuit lab state.', error)
@@ -639,6 +692,7 @@ function validateSavedState(state) {
     units: savedUnits,
     connections: savedConnections,
     code: state.code,
+    blocks: state.blocks,
     editorExpanded: state.editorExpanded,
     usbConnected: typeof state.usbConnected === 'boolean' ? state.usbConnected : true,
     environment: state.environment && typeof state.environment === 'object' ? state.environment : null,
@@ -647,9 +701,10 @@ function validateSavedState(state) {
 }
 
 function readSavedState() {
+  if (unsaved.has(storageKey())) return unsaved.get(storageKey())
   let raw
   try {
-    raw = localStorage.getItem(STORAGE_KEY)
+    raw = localStorage.getItem(storageKey())
   } catch (error) {
     reportPersistenceError(error)
     return null
@@ -659,7 +714,7 @@ function readSavedState() {
     return validateSavedState(JSON.parse(raw))
   } catch (error) {
     reportPersistenceError(error)
-    try { localStorage.removeItem(STORAGE_KEY) } catch {}
+    try { localStorage.removeItem(storageKey()) } catch {}
     return null
   }
 }
@@ -700,6 +755,7 @@ function serializeState() {
       ...(conn.points?.length ? { points: conn.points.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) } : {}),
     })),
     code: $('code').value,
+    blocks: blocksEditor.serializeBlocks(),
     editorExpanded,
     usbConnected,
     environment: { ...environmentState },
@@ -761,6 +817,8 @@ function applyHistorySnapshot(rawSnapshot) {
     updateUsbUi()
     $('code').value = parsed.code
     $('code').dispatchEvent(new Event('input'))
+    blocksEditor.restoreBlocks(parsed.blocks)
+    $('console').textContent = 'คืนค่าวงจรและโค้ดแล้ว กด Run เพื่อดูผลอีกครั้ง'
     drawWires()
     syncEnvironmentUnits()
     renderSignals()
@@ -791,8 +849,10 @@ function saveState(recordHistory = true) {
   const state = serializeState()
   if (recordHistory) pushHistory()
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    localStorage.setItem(storageKey(), JSON.stringify(state))
+    unsaved.delete(storageKey())
   } catch (error) {
+    unsaved.set(storageKey(), state)
     reportPersistenceError(error)
   }
 }
@@ -804,9 +864,10 @@ function scheduleSave() {
 }
 
 function clearSavedState() {
+  unsaved.delete(storageKey())
   clearTimeout(saveTimer)
   try {
-    localStorage.removeItem(STORAGE_KEY)
+    localStorage.removeItem(storageKey())
   } catch (error) {
     reportPersistenceError(error)
   }
@@ -927,6 +988,7 @@ function openLab(restoredState = null) {
         nextUnit = Math.max(...units.map(unit => unit.id)) + 1
         soilLab.restore()
         waterLab.restore()
+        restorePumpDocks()
         restoreEnvironmentBindings()
         const unitsById = new Map(units.map(unit => [unit.id, unit]))
         connections = restoredState.connections.map(({ a, b, kind, color, points }) => {
@@ -941,7 +1003,7 @@ function openLab(restoredState = null) {
         syncEnvironmentUnits()
       } catch (error) {
         console.error('Unable to restore the saved Lab state. Starting with a fresh board.', error)
-        try { localStorage.removeItem(STORAGE_KEY) } catch {}
+        try { localStorage.removeItem(storageKey()) } catch {}
         for (const unit of units) disposeUnit(unit)
         units = []
         connections = []
@@ -951,18 +1013,20 @@ function openLab(restoredState = null) {
         addUnit('board')
         usbConnected = true
         updateUsbUi()
-        $('code').value = SKETCH_PRESETS[0].code
-        if (presetSelect) presetSelect.value = '0'
+        $('code').value = devMode ? SKETCH_PRESETS[0].code : EMPTY_SKETCH
       }
     } else {
       addUnit('board')
       usbConnected = true
       updateUsbUi()
-      $('code').value = SKETCH_PRESETS[0].code
-      if (presetSelect) presetSelect.value = '0'
+      $('code').value = devMode ? SKETCH_PRESETS[0].code : EMPTY_SKETCH
     }
     $('code').dispatchEvent(new Event('input'))
-    $('console').textContent = 'เพิ่มเซนเซอร์แล้วกด "สาย JST 2.0" เพื่อเสียบเข้าพอร์ต A0–A8 หรือใช้สายจัมเปอร์ จากนั้นกด Run'
+    blocksEditor.restoreBlocks(restoredState?.blocks)
+    $('console').textContent = restoredState
+      ? 'เปิดวงจรที่บันทึกไว้แล้ว กด Run เพื่อดูผล'
+      : devMode ? 'เลือกชุดทดลองเพื่อต่อวงจรอัตโนมัติ แล้วกด Run'
+        : 'ต่อวงจรและเขียนโค้ดด้วย Code หรือ Block Code แล้วกด Run'
     renderSignals()
   }
   syncControlsPanel()
@@ -997,8 +1061,9 @@ $('confirm-back-ok')?.addEventListener('click', () => {
   saveState(false)
   $('lab').hidden = true
   $('picker').hidden = false
-  clearSavedState()
-  openedBoard = -1
+  if (!devMode) clearSavedState()
+  else clearTimeout(saveTimer)
+  resetWorkspace(false)
   cards[activeBoard]?.focus()
 })
 
@@ -1505,7 +1570,7 @@ function addProbeLab(type, withProbe) {
   renderSignals()
   saveState()
   $('circuit-tip').textContent = withProbe
-    ? `ต่อ ${name} ที่ ${port.port} แล้ว เลือกตัวอย่าง “${hostName} • ${name} (${port.port})” แล้วกด Run`
+    ? `ต่อ ${name} ที่ ${port.port} แล้ว ใช้ ${soil ? "analogRead" : "ds18b20Read"}(${port.port}) ในโค้ดเพื่ออ่านค่า`
     : `เปิดการ์ด${hostName}เพื่อเลือก ${name} หรือใช้โหมดมือ กด Shift แล้วลากหัววัดลง${soil ? 'ดิน' : 'น้ำ'}`
 }
 $('add-tank').onclick = () => addProbeLab('tank', false)
@@ -3353,7 +3418,8 @@ $('remove').onclick = () => {
   updateEnvironmentCards()
   saveState()
 }
-$('clear-circuit').onclick = () => {
+$('clear-circuit').onclick = clearCircuit
+function clearCircuit() {
   stop()
   activePumpStreams = []
   labScene?.setPumpStreams([])
@@ -4149,20 +4215,17 @@ function diagnoseCircuit(level) {
 }
 
 function updateProbePorts() {
-  const ports = { soil01:[], ds18b20:[] }
   const labels = new Map()
   for (const socket of units[0]?.sockets ?? []) {
     if (!socket.isJst) continue
     const probe = findJstSensorOnPin(socket.name)
     if (!probe) continue
     labels.set(findControlParent(probe) ?? probe, socket.port)
-    ports[probe.type]?.push(socket.port)
   }
   for (const unit of units) {
     const port = labels.get(unit) ?? ''
     if (unit.portLabel && unit.portLabel.textContent !== port) unit.portLabel.textContent = port
   }
-  refreshSketches(ports)
 }
 
 function renderSignals() {
@@ -5066,7 +5129,8 @@ editorExpanded = window.matchMedia('(max-width:1280px)').matches
   ? false
   : (savedState?.editorExpanded ?? true)
 $('code').addEventListener('input', scheduleSave)
-initBlocksEditor({
+const blocksEditor = initBlocksEditor({
+  isDevMode: () => devMode,
   container: $('blocks-editor'),
   codeEl: $('code'),
   modeCodeBtn: $('mode-code'),
@@ -5099,15 +5163,15 @@ window.addEventListener('lab-panels-transitionend', () => {
   drawWires()
 })
 
-if (savedState) {
-  activeBoard = savedState.openedBoard
+function restoreWorkspace(savedState) {
+  activeBoard = savedState?.openedBoard ?? 0
   cards.forEach((card, index) => card.setAttribute('aria-pressed', index === activeBoard))
   restoringState = true
   try {
     openLab(savedState)
   } catch (error) {
     console.error('Unable to open saved Lab. Starting a fresh Lab.', error)
-    try { localStorage.removeItem(STORAGE_KEY) } catch {}
+    try { localStorage.removeItem(storageKey()) } catch {}
     restoringState = false
     openedBoard = -1
     for (const unit of units) disposeUnit(unit)
@@ -5121,3 +5185,51 @@ if (savedState) {
   restoringState = false
   saveState()
 }
+
+if (savedState) restoreWorkspace(savedState)
+
+function switchWorkspace() {
+  if (restoringState || !$('manual').hidden || document.querySelector('dialog[open]')) return
+  clearTimeout(saveTimer)
+  if (openedBoard >= 0) {
+    saveState(false)
+    stop()
+    cancelPin()
+  }
+  resetWorkspace(!devMode)
+  restoreWorkspace(readSavedState())
+  if (devMode && !editorExpanded) $('toggle-editor').click()
+}
+
+function resetWorkspace(nextMode) {
+  devMode = nextMode
+  updateModeTools()
+  // Never expose an answer through Undo, the output panes or a pending action.
+  historyStack.length = 0
+  historyIndex = -1
+  updateHistoryButtons()
+  openedBoard = -1
+  activeBoard = 0
+  powerOn = true
+  sw1Pressed = false
+  knobValue = 2048
+  oledBuffer = []
+  serialRxBuffer = ''
+  $('serial-input').value = ''
+  clearPlotter()
+  setOutputTab('console')
+  $('diag-menu').open = false
+  selectMode()
+  blocksEditor.setMode('code')
+  applyEnvironmentState({})
+  $('console').textContent = ''
+}
+
+$('exit-dev').onclick = switchWorkspace
+window.addEventListener('keydown', event => {
+  if (event.code !== 'KeyD' || !event.shiftKey || !event.altKey ||
+      event.ctrlKey === event.metaKey || event.isComposing) return
+  event.preventDefault()
+  event.stopPropagation()
+  if (!event.repeat) switchWorkspace()
+}, true)

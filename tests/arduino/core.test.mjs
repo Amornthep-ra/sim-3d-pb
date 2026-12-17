@@ -3,6 +3,25 @@ import assert from 'node:assert/strict'
 import { compile } from '../../arduino/compiler.js'
 import { createInterpreter } from '../../arduino/interpreter.js'
 import { SKETCH_PRESETS } from '../../arduino/presets.js'
+import { BLOCK_TEMPLATES, compileBlocksToCode, EMPTY_SKETCH, initBlocksEditor } from '../../blocks-editor.js'
+
+test('Code and Block Code examples produce matching device events', () => {
+  assert.deepEqual(BLOCK_TEMPLATES.map(t => t.id), SKETCH_PRESETS.map(p => p.id))
+  for (const preset of SKETCH_PRESETS) {
+    const template = BLOCK_TEMPLATES.find(t => t.id === preset.id)
+    function run(code) {
+      let i = 0
+      const sim = simulate(code, fn => {
+        if (fn === 'analogRead') return i++ ? 2500 : 1200
+        if (fn === 'digitalRead') return i++ % 2
+        return 26
+      })
+      sim.step(16)
+      return sim.events
+    }
+    assert.deepEqual(run(compileBlocksToCode(template)), run(preset.code), preset.id)
+  }
+})
 
 // Step the actual interpreter without DOM, timers or WebGL.
 function simulate(code, read = () => 0) {
@@ -33,20 +52,51 @@ function simulate(code, read = () => 0) {
 }
 
 test('all bundled examples compile and produce output with mock hardware', async t => {
-  assert.ok(SKETCH_PRESETS.length >= 13)
+  assert.deepEqual(SKETCH_PRESETS.map(p => p.id), ['board', 'farm', 'climate', 'water'])
   for (const { name, code } of SKETCH_PRESETS) {
     await t.test(name, () => {
       const sim = simulate(code + '\r\n  ')
       sim.step(8)
-      assert.ok(sim.events.some(([type]) => ['serial', 'oled', 'write', 'servo'].includes(type)))
+      assert.ok(sim.output('oled').length > 0)
     })
+  }
+})
+
+test('Smart Farm switches M1 at the A0 moisture threshold and reports pump status', () => {
+  const readings = [1799, 1800]
+  const sim = simulate(SKETCH_PRESETS.find(p => p.id === 'farm').code, (fn, pin) => {
+    assert.equal(fn, 'analogRead')
+    assert.equal(pin, 'GPIO39')
+    return readings.shift() ?? 1800
+  })
+  sim.step(8)
+  assert.deepEqual(sim.events.filter(([type]) => type === 'write').slice(0, 2), [
+    ['write', 'M1', 1], ['write', 'M1', 0],
+  ])
+  assert.deepEqual(sim.output('oled').slice(0, 4), ['Soil ADC: 1799', 'Pump ON', 'Soil ADC: 1800', 'Pump OFF'])
+  assert.ok(sim.output('serial').includes('Soil ADC: 1799'))
+})
+
+test('climate and water examples display A0 readings on Serial and OLED', () => {
+  for (const [id, readings, serial, oled] of [
+    ['climate', { dhtReadTemp: 29, dhtReadHumid: 71 }, 'Air C: 29, Humidity: 71%', ['Air: 29 C', 'Humidity: 71%']],
+    ['water', { ds18b20Read: 26.5 }, 'Water C: 26.5', ['Water: 26.5 C']],
+  ]) {
+    const sim = simulate(SKETCH_PRESETS.find(p => p.id === id).code, (fn, pin) => {
+      assert.equal(pin, 'GPIO39')
+      assert.ok(Object.hasOwn(readings, fn))
+      return readings[fn]
+    })
+    sim.step(5)
+    assert.equal(sim.output('serial')[0], serial)
+    assert.deepEqual(sim.output('oled').slice(0, oled.length), oled)
   }
 })
 
 test('SW1 preset counts presses, not idle, holds or releases', () => {
   const levels = [1, 0, 0, 1, 0]
   let reads = 0
-  const example = SKETCH_PRESETS.find(p => p.name.includes('SW1'))
+  const example = SKETCH_PRESETS.find(p => p.id === 'board')
   const sim = simulate(example.code, (fn, pin) => {
     if (fn === 'knobRead') return 237
     const level = levels[reads++] ?? 1
@@ -154,5 +204,30 @@ test('onboard inputs follow the same restrictions for variables and literal pins
 test('fixed supply rails cannot be addressed as GPIO', () => {
   for (const rail of ['GND', '5V']) {
     assert.throws(() => compile(`void setup(){pinMode("${rail}", OUTPUT);} void loop(){}`), /ขาไฟเลี้ยง/)
+  }
+})
+
+test('Student starts empty and cannot apply a teacher example', () => {
+  let dev = false
+  const editor = initBlocksEditor({ container: {}, codeEl: new EventTarget(), isDevMode: () => dev })
+  editor.applyTemplate('farm')
+  assert.equal(compileBlocksToCode(editor.serializeBlocks()), EMPTY_SKETCH)
+  dev = true
+  editor.applyTemplate('farm')
+  assert.match(compileBlocksToCode(editor.serializeBlocks()), /analogRead\(A0\)/)
+})
+
+test('cancel switching to blocks keeps handwritten code', () => {
+  const codeEl = new EventTarget()
+  const editor = initBlocksEditor({ container: {}, codeEl })
+  codeEl.value = '// my sketch'
+  codeEl.dispatchEvent(new Event('input'))
+  globalThis.window = { confirm: () => false }
+  try {
+    editor.setMode('blocks')
+    assert.equal(editor.getMode(), 'code')
+    assert.equal(codeEl.value, '// my sketch')
+  } finally {
+    delete globalThis.window
   }
 })

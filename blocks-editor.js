@@ -1,6 +1,16 @@
 // Block Code Editor for Circuit By Prince Bot (NKP_ONE & Smart_Farm)
 // Compiles visual blocks directly into Arduino-style code in #code
 
+import { SKETCH_PRESETS } from './arduino/presets.js';
+
+export const EMPTY_SKETCH = `void setup() {
+
+}
+
+void loop() {
+
+}`;
+
 const BLOCK_CATEGORIES = [
   {
     group: 'NKP_ONE',
@@ -14,7 +24,7 @@ const BLOCK_CATEGORIES = [
         hint: 'i2c128x64_display_clear · ล้างหน้าจอ OLED',
         section: 'loop',
         params: [],
-        compile: () => 'oled.clearDisplay();',
+        compile: () => 'oled.clear();',
       },
       {
         type: 'oled_print',
@@ -33,7 +43,7 @@ const BLOCK_CATEGORIES = [
         hint: 'i2c128x64_display_display · อัปเดตภาพขึ้นจอ OLED',
         section: 'loop',
         params: [],
-        compile: () => 'oled.display();',
+        compile: () => 'oled.show();',
       },
     ],
   },
@@ -49,7 +59,7 @@ const BLOCK_CATEGORIES = [
         hint: 'sw1_press · รอจนกว่าปุ่ม SW1 จะถูกกด',
         section: 'loop',
         params: [],
-        compile: () => 'while (digitalRead(18) == HIGH) { delay(10); }',
+        compile: () => 'while (digitalRead(15) == HIGH) { delay(10); }',
       },
       {
         type: 'button_1_status',
@@ -59,7 +69,16 @@ const BLOCK_CATEGORIES = [
         params: [
           { key: 'varName', label: 'ตัวแปร', type: 'text', default: 'sw1' },
         ],
-        compile: p => `int ${p.varName || 'sw1'} = digitalRead(18);`,
+        compile: p => `int ${p.varName || 'sw1'} = digitalRead(15);`,
+      },
+      {
+        type: 'sw1_count',
+        label: 'นับครั้งที่กด SW1',
+        hint: 'นับเฉพาะตอนเปลี่ยนจากปล่อยเป็นกด',
+        section: 'loop',
+        params: [{ key: 'value', label: 'สถานะ SW1', type: 'text', default: 'sw1' }],
+        globals: 'int count = 0;\nint lastButton = HIGH;',
+        compile: p => `if (${p.value} == LOW && lastButton == HIGH) {\n  count = count + 1;\n}\nlastButton = ${p.value};`,
       },
       {
         type: 'knob_status',
@@ -285,7 +304,7 @@ const BLOCK_CATEGORIES = [
         hint: 'วนซ้ำตราบเท่าที่เงื่อนไขเป็นจริง',
         section: 'loop',
         params: [
-          { key: 'cond', label: 'เงื่อนไข', type: 'text', default: 'digitalRead(18) == LOW' },
+          { key: 'cond', label: 'เงื่อนไข', type: 'text', default: 'digitalRead(15) == LOW' },
           { key: 'body', label: 'ทำ', type: 'text', default: 'delay(50);' },
         ],
         compile: p => `while (${p.cond || 'true'}) {\n  ${p.body || ''}\n}`,
@@ -388,8 +407,9 @@ const BLOCK_CATEGORIES = [
         section: 'loop',
         params: [
           { key: 'varName', label: 'ตัวแปร', type: 'text', default: 'tempC' },
+          { key: 'pin', label: 'พอร์ต', type: 'text', default: 'A0' },
         ],
-        compile: p => `float ${p.varName || 'tempC'} = dhtReadTemp();`,
+        compile: p => `float ${p.varName || 'tempC'} = dhtReadTemp(${p.pin || 'A0'});`,
       },
       {
         type: 'sf_dht_humid',
@@ -398,8 +418,9 @@ const BLOCK_CATEGORIES = [
         section: 'loop',
         params: [
           { key: 'varName', label: 'ตัวแปร', type: 'text', default: 'humid' },
+          { key: 'pin', label: 'พอร์ต', type: 'text', default: 'A0' },
         ],
-        compile: p => `float ${p.varName || 'humid'} = dhtReadHumid();`,
+        compile: p => `float ${p.varName || 'humid'} = dhtReadHumid(${p.pin || 'A0'});`,
       },
       {
         type: 'sf_ds18_init',
@@ -418,50 +439,78 @@ const BLOCK_CATEGORIES = [
         section: 'loop',
         params: [
           { key: 'varName', label: 'ตัวแปร', type: 'text', default: 'waterTemp' },
+          { key: 'pin', label: 'พอร์ต', type: 'text', default: 'A0' },
         ],
-        compile: p => `float ${p.varName || 'waterTemp'} = ds18b20GetTemp();`,
+        compile: p => `float ${p.varName || 'waterTemp'} = ds18b20Read(${p.pin || 'A0'});`,
       },
     ],
   },
 ];
 
-const BLOCK_TEMPLATES = [
+const serialBegin = { type: 'serial_begin', params: { baud: '115200' } };
+const serial = text => ({ type: 'serial_println', params: { text } });
+const oledClear = { type: 'oled_clear', params: {} };
+const oled = text => ({ type: 'oled_print', params: { mode: 'println', text } });
+const delay = ms => ({ type: 'time_delay', params: { ms } });
+
+export const BLOCK_TEMPLATES = [
   {
-    id: 'smart-farm-auto-water',
-    name: 'Smart Farm: รดน้ำอัตโนมัติ (Soil → Relay/M1)',
+    id: 'board',
+    setup: [oledClear, oled('"SW1 & KNOB READY"')],
+    loop: [
+      { type: 'button_1_status', params: { varName: 'now' } },
+      { type: 'sw1_count', params: { value: 'now' } },
+      { type: 'knob_status', params: { varName: 'knobVal', pin: '36' } },
+      oledClear,
+      oled('"SW1 Press: " + count'),
+      oled('"Knob: " + knobVal'),
+      delay('50'),
+    ],
+  },
+  {
+    id: 'farm',
     setup: [
-      { type: 'serial_begin', params: { baud: '115200' } },
-      { type: 'io_setpin', params: { pin: '26', mode: 'OUTPUT' } },
+      serialBegin,
+      { type: 'io_setpin', params: { pin: 'M1', mode: 'OUTPUT' } },
     ],
     loop: [
-      { type: 'sf_soil', params: { varName: 'soil', pin: '34' } },
-      { type: 'serial_println', params: { text: 'soil' } },
+      { type: 'sf_soil', params: { varName: 'soil', pin: 'A0' } },
+      serial('"Soil ADC: " + soil'),
+      oledClear,
+      oled('"Soil ADC: " + soil'),
       {
         type: 'logic_if_else',
         params: {
           cond: 'soil < 1800',
-          thenBody: 'digitalWrite(26, HIGH); motor(1, 80);',
-          elseBody: 'digitalWrite(26, LOW); motor(1, 0);',
+          thenBody: 'digitalWrite(M1, HIGH); Serial.println("ดินแห้ง เปิดปั๊มน้ำ"); oled.println("Pump ON");',
+          elseBody: 'digitalWrite(M1, LOW); Serial.println("ดินชื้น ปิดปั๊มน้ำ"); oled.println("Pump OFF");',
         },
       },
-      { type: 'time_delay', params: { ms: '500' } },
+      delay('800'),
     ],
   },
   {
-    id: 'nkp-sw1-knob-oled',
-    name: 'NKP_ONE: ปุ่ม SW1 + Knob แสดงบน OLED',
-    setup: [
-      { type: 'serial_begin', params: { baud: '115200' } },
-      { type: 'io_setpin', params: { pin: '18', mode: 'INPUT_PULLUP' } },
-    ],
+    id: 'climate',
+    setup: [serialBegin],
     loop: [
-      { type: 'button_1_status', params: { varName: 'sw1' } },
-      { type: 'knob_status', params: { varName: 'knobVal', pin: '36' } },
-      { type: 'oled_clear', params: {} },
-      { type: 'oled_print', params: { mode: 'println', text: '"SW1: " + String(sw1)' } },
-      { type: 'oled_print', params: { mode: 'println', text: '"Knob: " + String(knobVal)' } },
-      { type: 'oled_display', params: {} },
-      { type: 'time_delay', params: { ms: '200' } },
+      { type: 'sf_dht_temp', params: { varName: 'temp', pin: 'A0' } },
+      { type: 'sf_dht_humid', params: { varName: 'humid', pin: 'A0' } },
+      serial('"Air C: " + temp + ", Humidity: " + humid + "%"'),
+      oledClear,
+      oled('"Air: " + temp + " C"'),
+      oled('"Humidity: " + humid + "%"'),
+      delay('1000'),
+    ],
+  },
+  {
+    id: 'water',
+    setup: [serialBegin],
+    loop: [
+      { type: 'sf_ds18_temp', params: { varName: 'waterTemp', pin: 'A0' } },
+      serial('"Water C: " + waterTemp'),
+      oledClear,
+      oled('"Water: " + waterTemp + " C"'),
+      delay('1000'),
     ],
   },
 ];
@@ -497,6 +546,9 @@ function indentLines(code, spaces = 2) {
 }
 
 export function compileBlocksToCode(state) {
+  if (!state.setup.length && !state.loop.length) return EMPTY_SKETCH;
+  const globals = new Set([...state.setup, ...state.loop]
+    .map(b => findBlockDef(b.type)?.globals).filter(Boolean));
   const setupLines = state.setup
     .map(b => {
       const def = findBlockDef(b.type);
@@ -515,6 +567,7 @@ export function compileBlocksToCode(state) {
 
   return [
     '// Generated by Block Code (NKP_ONE & Smart_Farm)',
+    ...globals,
     'void setup() {',
     setupLines || '  // เพิ่มบล็อกใน setup()',
     '}',
@@ -534,6 +587,7 @@ export function initBlocksEditor({
   sketchEditorEl,
   noticeEl,
   onCodeGenerated,
+  isDevMode = () => false,
 }) {
   if (!container || !codeEl) return null;
 
@@ -543,10 +597,7 @@ export function initBlocksEditor({
   let manualCodeDirty = false;
   let suppressCodeInput = false;
 
-  const state = {
-    setup: BLOCK_TEMPLATES[0].setup.map(b => createBlockInstance(b.type, b.params)).filter(Boolean),
-    loop: BLOCK_TEMPLATES[0].loop.map(b => createBlockInstance(b.type, b.params)).filter(Boolean),
-  };
+  const state = { setup: [], loop: [] };
 
   function syncCodeFromBlocks() {
     const generated = compileBlocksToCode(state);
@@ -565,8 +616,11 @@ export function initBlocksEditor({
     noticeEl.classList.toggle('is-warn', Boolean(isWarn));
   }
 
-  function setMode(nextMode) {
+  function setMode(nextMode, { restoring = false } = {}) {
     if (nextMode !== 'code' && nextMode !== 'blocks') return;
+    if (nextMode === 'blocks' && !restoring && manualCodeDirty &&
+        codeEl.value !== compileBlocksToCode(state) &&
+        !window.confirm('สลับไป Block Code และแทนที่โค้ดที่พิมพ์เองด้วยโค้ดจากบล็อกหรือไม่?')) return;
     mode = nextMode;
     const isBlocks = mode === 'blocks';
     if (modeCodeBtn) modeCodeBtn.setAttribute('aria-pressed', String(!isBlocks));
@@ -582,7 +636,7 @@ export function initBlocksEditor({
       } else {
         showNotice('');
       }
-      syncCodeFromBlocks();
+      if (!restoring) syncCodeFromBlocks();
       render();
     } else {
       if (manualCodeDirty) {
@@ -604,13 +658,62 @@ export function initBlocksEditor({
   if (modeCodeBtn) modeCodeBtn.addEventListener('click', () => setMode('code'));
   if (modeBlockBtn) modeBlockBtn.addEventListener('click', () => setMode('blocks'));
 
+  function loadTemplate(tpl) {
+    state.setup = tpl.setup.map(b => createBlockInstance(b.type, b.params));
+    state.loop = tpl.loop.map(b => createBlockInstance(b.type, b.params));
+    manualCodeDirty = false;
+    showNotice('');
+    if (mode === 'blocks') render();
+  }
+
   function applyTemplate(templateId) {
+    if (!isDevMode()) return;
     const tpl = BLOCK_TEMPLATES.find(t => t.id === templateId);
     if (!tpl) return;
-    state.setup = tpl.setup.map(b => createBlockInstance(b.type, b.params)).filter(Boolean);
-    state.loop = tpl.loop.map(b => createBlockInstance(b.type, b.params)).filter(Boolean);
-    syncCodeFromBlocks();
-    render();
+    loadTemplate(tpl);
+    if (mode === 'blocks') syncCodeFromBlocks();
+  }
+
+  function serializeBlocks() {
+    const copy = ({ type, params }) => ({ type, params: { ...params } });
+    return { mode, setup: state.setup.map(copy), loop: state.loop.map(copy) };
+  }
+
+  function validBlocks(list) {
+    return Array.isArray(list) && list.length <= 1500 && list.every(block => {
+      const def = findBlockDef(block?.type);
+      if (!def || !block.params || typeof block.params !== 'object' || Array.isArray(block.params)) return false;
+      return def.params.every(p => {
+        const value = block.params[p.key];
+        return typeof value === 'string' && value.length <= 20000 &&
+          (p.type !== 'select' || p.options.includes(value));
+      });
+    });
+  }
+
+  // Undo, mode changes and reload restore the sketch separately. Never regenerate
+  // code here or leave hidden block elements from the previous workspace.
+  function restoreBlocks(snapshot) {
+    container.replaceChildren();
+    if (!validBlocks(snapshot?.setup) || !validBlocks(snapshot?.loop)) {
+      return restoreTemplate(codeEl.value);
+    }
+    loadTemplate(snapshot);
+    const matches = compileBlocksToCode(state) === codeEl.value;
+    manualCodeDirty = !matches && !(isDevMode() && SKETCH_PRESETS.some(p => p.code === codeEl.value));
+    setMode(snapshot.mode === 'blocks' && matches ? 'blocks' : 'code', { restoring: true });
+  }
+
+  // Legacy saved sketches have no block data. Only teachers can reconstruct
+  // a template from a matching sketch.
+  function restoreTemplate(code) {
+    const preset = isDevMode() && SKETCH_PRESETS.find(p => p.code === code);
+    const tpl = isDevMode() && BLOCK_TEMPLATES.find(t => t.id === preset?.id || compileBlocksToCode(t) === code);
+    container.replaceChildren();
+    loadTemplate(tpl || { setup: [], loop: [] });
+    manualCodeDirty = !tpl && Boolean(code) && code !== EMPTY_SKETCH;
+    setMode('code');
+    return tpl ? tpl.id : null;
   }
 
   function addBlock(type) {
@@ -759,28 +862,11 @@ export function initBlocksEditor({
     const toolbar = document.createElement('div');
     toolbar.className = 'blocks-toolbar';
 
-    const tplSelect = document.createElement('select');
-    tplSelect.className = 'blocks-template-select';
-    tplSelect.setAttribute('aria-label', 'เลือกเทมเพลตบล็อก');
-    const placeholder = document.createElement('option');
-    placeholder.value = '';
-    placeholder.textContent = 'เลือกเทมเพลตบล็อกเริ่มต้น...';
-    tplSelect.append(placeholder);
-    BLOCK_TEMPLATES.forEach(tpl => {
-      const opt = document.createElement('option');
-      opt.value = tpl.id;
-      opt.textContent = tpl.name;
-      tplSelect.append(opt);
-    });
-    tplSelect.addEventListener('change', () => {
-      if (tplSelect.value) applyTemplate(tplSelect.value);
-    });
-
     const targetInfo = document.createElement('span');
     targetInfo.className = 'blocks-target-pill';
     targetInfo.textContent = `เพิ่มลง: ${targetSection}()`;
 
-    toolbar.append(tplSelect, targetInfo);
+    toolbar.append(targetInfo);
     container.append(toolbar);
 
     const catBar = document.createElement('div');
@@ -827,5 +913,8 @@ export function initBlocksEditor({
     getMode: () => mode,
     syncCodeFromBlocks,
     applyTemplate,
+    restoreTemplate,
+    serializeBlocks,
+    restoreBlocks,
   };
 }
