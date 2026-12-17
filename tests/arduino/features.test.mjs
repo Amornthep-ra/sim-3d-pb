@@ -226,3 +226,30 @@ test('return inside setup/loop and shadowing inside for-body work without re-run
   // Global variable cannot collide with previously declared function
   assert.throws(() => compile('void foo(){} int foo = 1; void setup(){} void loop(){}'), /บรรทัด/)
 })
+
+test('Blockly jigsaw NKP_ONE & Smart Farm blocks compile and run end-to-end', async () => {
+  const { buildTemplateWorkspaceState, compileBlocklyStateToCode } = await import('../../arduino/blockly-defs.js')
+  const state = buildTemplateWorkspaceState({
+    setup: [
+      { type: 'nkp_init' },
+      { type: 'nkp_pin_mode', fields: { PIN: 'A2', MODE: 'OUTPUT' } },
+      { type: 'nkp_tone', inputs: { FREQ: { block: { type: 'nkp_number', fields: { NUM: 1000 } } }, DUR: { block: { type: 'nkp_number', fields: { NUM: 120 } } } } },
+    ],
+    loop: [
+      { type: 'nkp_var_decl', fields: { TYPE: 'int', NAME: 's' }, inputs: { VALUE: { block: { type: 'nkp_front_sensor', inputs: { CH: { block: { type: 'nkp_number', fields: { NUM: 0 } } } } } } } },
+      { type: 'nkp_servo', fields: { CH: '1' }, inputs: { ANGLE: { block: { type: 'nkp_number', fields: { NUM: 90 } } } } },
+      { type: 'nkp_motor', fields: { CH: '1', DIR: '1' }, inputs: { SPEED: { block: { type: 'nkp_number', fields: { NUM: 60 } } } } },
+      { type: 'sf_relay_module', fields: { PIN: 'A2', STATUS: 'HIGH' } },
+      { type: 'oled_println', inputs: { TEXT: { block: { type: 'nkp_text_join', inputs: { A: { block: { type: 'nkp_text', fields: { TEXT: 'S=' } } }, B: { block: { type: 'nkp_var_get', fields: { NAME: 's' } } } } } } } },
+      { type: 'nkp_delay', inputs: { MS: { block: { type: 'nkp_number', fields: { NUM: 500 } } } } },
+    ],
+  })
+  const code = compileBlocklyStateToCode(state)
+  const sim = simulate(code, { read: (fn, pin) => (fn === 'analogRead' && pin === 'GPIO39' ? 777 : 0) })
+  sim.step(6)
+  assert.deepEqual(sim.output('beep'), [[1000, 120]])
+  assert.deepEqual(sim.output('nkpServo')[0], [1, 90])
+  assert.deepEqual(sim.output('nkpMotor')[0], [1, 60])
+  assert.deepEqual(sim.output('write')[0], ['GPIO32', 1])
+  assert.ok(sim.output('oled').flat().includes('S=777'))
+})

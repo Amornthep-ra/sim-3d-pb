@@ -1,10 +1,11 @@
-/* Block Code Editor styles matching Circuit By Prince Bot theme */
+/* Blockly Jigsaw Code Editor (NKP_ONE & Smart_Farm) */
 
 .editor-head {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 10px;
+  gap: 8px;
+  margin-bottom: 6px;
 }
 
 .editor-head-row {
@@ -12,7 +13,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-width: 0;
+  flex-wrap: wrap;
 }
 
 .editor-head-row h2 {
@@ -29,22 +30,23 @@
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
+  background: var(--bg, #0b111d);
+  border: 1px solid var(--line, #2a3950);
+  border-radius: 8px;
   padding: 2px;
   gap: 2px;
-  border: 1px solid #33445d;
-  border-radius: 8px;
-  background: #0d1522;
 }
 
 .editor-mode-tab {
   border: 0;
   border-radius: 6px;
-  padding: 4px 9px;
+  padding: 4px 10px;
   background: transparent;
-  color: var(--muted);
-  font: 600 11.5px/1.2 var(--sans, system-ui, sans-serif);
-  white-space: nowrap;
+  color: var(--muted, #94a3b8);
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
+  transition: background 140ms ease, color 140ms ease;
 }
 
 .editor-mode-tab[aria-pressed="true"] {
@@ -56,11 +58,11 @@
   margin: 4px 0 6px;
   padding: 6px 10px;
   border: 1px solid #33445d;
-  border-radius: 6px;
-  background: #132033;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.35;
+  border-radius: 7px;
+  background: #121e31;
+  color: #cbd5e1;
+  font-size: 11.5px;
+  line-height: 1.4;
 }
 
 .editor-sync-notice.is-warn {
@@ -69,17 +71,19 @@
   color: #fbbf24;
 }
 
+/* Main Blockly Container */
 .blocks-editor {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 6px;
-  padding: 10px;
-  border: 1px solid #2b3b52;
+  gap: 0;
+  margin-top: 4px;
+  padding: 0;
+  border: 1px solid #26364d;
   border-radius: 10px;
-  background: #0d1522;
-  min-height: 360px;
-  max-height: 540px;
+  background: #0b1120;
+  min-height: 220px;
+  max-height: none;
   overflow: hidden;
 }
 
@@ -87,254 +91,165 @@
   display: none;
 }
 
-.blocks-toolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-}
-
-.blocks-template-select {
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 6px 8px;
-  border: 1px solid #33445d;
-  border-radius: 6px;
-  background: var(--panel, #131c2b);
-  color: var(--text, #e2e8f0);
-  font-size: 12px;
-  text-overflow: ellipsis;
-}
-
-.blocks-target-pill {
-  flex-shrink: 0;
-  padding: 4px 8px;
-  border-radius: 999px;
-  background: #17273c;
-  color: var(--sky, #38bdf8);
-  font: 600 11px/1.2 var(--mono, monospace);
-  white-space: nowrap;
-}
-
-.blocks-categories {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  overflow-x: auto;
-  white-space: nowrap;
-  padding-bottom: 4px;
-  scrollbar-width: thin;
-}
-
-.blocks-cat-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-  padding: 4px 9px;
-  border: 1px solid #2d3e56;
-  border-radius: 999px;
-  background: #131d2d;
-  color: var(--muted, #94a3b8);
-  font-size: 11.5px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.blocks-cat-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--cat-color, #38bdf8);
-}
-
-.blocks-cat-btn.is-active {
-  background: color-mix(in srgb, var(--cat-color, #38bdf8) 18%, #131d2d);
-  color: var(--text, #f1f5f9);
-  border-color: var(--cat-color, #38bdf8);
-}
-
-.blocks-palette {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
-  gap: 5px;
-  max-height: 124px;
-  overflow-y: auto;
-  padding-right: 2px;
-  scrollbar-width: thin;
-}
-
-.blocks-palette-item {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  padding: 5px 8px;
-  border: 1px solid #2d3e56;
-  border-left: 3px solid var(--block-color, #38bdf8);
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--block-color, #38bdf8) 10%, #141f30);
-  color: var(--text, #e2e8f0);
-  font-size: 11.5px;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-
-.blocks-palette-item:hover {
-  background: color-mix(in srgb, var(--block-color, #38bdf8) 20%, #18263b);
-}
-
-.blocks-palette-plus {
-  flex-shrink: 0;
-  color: var(--block-color, #38bdf8);
-  font-weight: 700;
-}
-
-.blocks-palette-label {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.blocks-workspace {
-  flex: 1 1 auto;
-  min-height: 200px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-right: 2px;
-  scrollbar-width: thin;
-}
-
-.blocks-section {
-  padding: 8px;
-  border: 1px dashed #2e4059;
-  border-radius: 8px;
-  background: #101928;
-}
-
-.blocks-section.is-target {
-  border-style: solid;
-  border-color: #38bdf855;
-}
-
-.blocks-section-head {
-  margin-bottom: 6px;
-}
-
-.blocks-section-title {
-  border: 0;
-  padding: 2px 7px;
-  border-radius: 5px;
-  background: #1a283d;
-  color: var(--sky, #38bdf8);
-  font: 700 12px/1.3 var(--mono, monospace);
-  cursor: pointer;
-}
-
-.blocks-list {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.blocks-empty {
-  color: var(--muted, #94a3b8);
-  font-size: 11.5px;
-  padding: 4px;
-}
-
-.block-card {
-  padding: 6px 8px;
-  border: 1px solid color-mix(in srgb, var(--block-color, #38bdf8) 38%, #26354a);
-  border-left: 4px solid var(--block-color, #38bdf8);
-  border-radius: 6px 9px 9px 6px;
-  background: color-mix(in srgb, var(--block-color, #38bdf8) 14%, #131e30);
-  box-shadow: inset 0 1px 0 #ffffff0a;
-}
-
-.block-card-top {
+/* Compact Top Bar inside Blockly Workspace */
+.blocks-jigsaw-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  min-width: 0;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #0f172a;
+  border-bottom: 1px solid #1e293b;
+  flex: 0 0 auto;
 }
 
-.block-badge {
-  min-width: 0;
+.blocks-jigsaw-title {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #94a3b8;
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  font: 600 12px/1.25 var(--sans, system-ui, sans-serif);
-  color: var(--text, #f1f5f9);
 }
 
-.block-actions {
-  display: inline-flex;
-  flex-shrink: 0;
-  gap: 2px;
-}
-
-.block-actions button {
-  width: 20px;
-  height: 20px;
-  padding: 0;
-  border: 1px solid #33445d;
-  border-radius: 4px;
-  background: #0d1522;
-  color: var(--text, #e2e8f0);
-  font-size: 11px;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.block-actions button:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-.block-actions button.is-del:hover {
-  border-color: #ef4444;
-  color: #fca5a5;
-}
-
-.block-params {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 5px;
-}
-
-.block-param {
+.blocks-jigsaw-actions {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.blocks-bar-btn {
+  padding: 3px 9px;
+  border-radius: 6px;
+  border: 1px solid #334155;
+  background: #172338;
+  color: #e2e8f0;
   font-size: 11px;
-  color: var(--muted, #94a3b8);
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms ease, border-color 120ms ease;
 }
 
-.block-param input,
-.block-param select {
-  padding: 3px 6px;
-  border: 1px solid #33445d;
-  border-radius: 5px;
-  background: #0b121e;
-  color: var(--text, #f1f5f9);
-  font: 11px/1.2 var(--mono, monospace);
-  max-width: 140px;
+.blocks-bar-btn:hover {
+  background: #233554;
+  border-color: #475569;
 }
 
-@media (max-width: 520px) {
-  .blocks-palette {
-    grid-template-columns: 1fr;
-  }
-  .block-param input,
-  .block-param select {
-    max-width: 115px;
-  }
+.blocks-bar-btn.is-accent {
+  border-color: #0284c7;
+  background: #0c2a44;
+  color: #7dd3fc;
+}
+
+.blocks-bar-btn.is-accent:hover {
+  background: #123c61;
+}
+
+/* Blockly Injection Host */
+.blocks-canvas-host {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 180px;
+  width: 100%;
+  overflow: hidden;
+}
+
+/* Dark Pill-Style Toolbox matching the reference screenshot (Blockly v12 + legacy classes) */
+.blocks-canvas-host .blocklyToolboxDiv,
+.blocks-canvas-host .blocklyToolbox {
+  background: #0d1424 !important;
+  border-right: 1px solid #1e293b;
+  padding: 8px 6px !important;
+  box-sizing: border-box;
+  width: 112px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.blocks-canvas-host .blocklyToolboxCategoryGroup,
+.blocks-canvas-host .blocklyTreeRoot {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 0;
+}
+
+.blocks-canvas-host .blocklyToolboxCategoryContainer {
+  margin: 0 !important;
+}
+
+.blocks-canvas-host .blocklyToolboxCategory,
+.blocks-canvas-host .blocklyTreeRow {
+  height: auto !important;
+  min-height: 30px;
+  margin: 0 !important;
+  padding: 5px 9px !important;
+  border-radius: 8px !important;
+  border-left: 0 !important;
+  background: var(--cat-pill-bg, #334155) !important;
+  color: #ffffff !important;
+  display: flex !important;
+  align-items: center;
+  cursor: pointer;
+  transition: filter 120ms ease, transform 120ms ease, box-shadow 120ms ease;
+  box-shadow: inset 0 -2px 0 rgba(0, 0, 0, 0.24);
+}
+
+.blocks-canvas-host .blocklyToolboxCategory:hover,
+.blocks-canvas-host .blocklyTreeRow:hover {
+  filter: brightness(1.12);
+  transform: translateX(2px);
+}
+
+.blocks-canvas-host .blocklyToolboxCategory.blocklyToolboxSelected,
+.blocks-canvas-host .blocklyTreeRow.blocklyTreeSelected {
+  filter: brightness(1.18);
+  box-shadow: 0 0 0 2px #f8fafc, inset 0 -2px 0 rgba(0, 0, 0, 0.25);
+}
+
+.blocks-canvas-host .blocklyTreeRowContentContainer {
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.blocks-canvas-host .blocklyToolboxCategoryLabel,
+.blocks-canvas-host .blocklyTreeLabel {
+  font-family: system-ui, "Noto Sans Thai", sans-serif !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  color: #ffffff !important;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Flyout Drawer & Workspace Scrollbars */
+.blocks-canvas-host .blocklyFlyoutBackground {
+  fill: #111a2e !important;
+  fill-opacity: 0.96 !important;
+}
+
+.blocks-canvas-host .blocklyMainBackground {
+  stroke: none !important;
+}
+
+.blocks-canvas-host .blocklyScrollbarHandle {
+  fill: #334155 !important;
+  fill-opacity: 0.7 !important;
+}
+
+/* Ensure Blockly dropdown menus / inputs sit above the right code panel (z-index: 15) */
+.blocklyDropDownDiv,
+.blocklyWidgetDiv,
+.blocklyTooltipDiv {
+  z-index: 9999 !important;
+}
+
+/* Light theme compatibility: keep Blockly canvas crisp dark like PuppyBot IDE */
+[data-theme="light"] .blocks-editor {
+  border-color: #cbd5e1;
 }
