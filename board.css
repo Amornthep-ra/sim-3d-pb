@@ -635,7 +635,7 @@
   margin-bottom: 0;
 }
 #sketch-preset {
-  max-width: 230px;
+  max-width: 100%;
   background: #142034;
   color: var(--text);
   border: 1px solid #33445d;
@@ -1811,3 +1811,19 @@
   line-height: 1.35;
   color: var(--muted);
 }
+
+[data-dev-only][hidden] { display: none !important; }
+#exit-dev {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 10px;
+  color: #fdba74;
+  background: #302114;
+  border: 1px solid #a65319;
+  border-radius: 8px;
+  font: 700 12px var(--mono);
+  letter-spacing: .04em;
+}
+#exit-dev span { border-left: 1px solid #a65319; padding-left: 9px; }
+#exit-dev:hover { background: #482d16; }

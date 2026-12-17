@@ -121,8 +121,18 @@ function centerView() {
 
   const viewBounds = surface.getBoundingClientRect()
   const board = world.querySelector('.board-unit')
-  const boardWidth = board?.offsetWidth || 250
-  const boardHeight = board?.offsetHeight || 180
+  // Frame environment models alongside the board, including after a resize or reload.
+  const hosts = [...world.querySelectorAll('.pot-unit, .tank-unit, .climate-chamber-unit')]
+  const bounds = () => {
+    const rects = [board, ...hosts].map(el => el.getBoundingClientRect())
+    const left = Math.min(...rects.map(r => r.left))
+    const top = Math.min(...rects.map(r => r.top))
+    return { left, top, width: Math.max(...rects.map(r => r.right)) - left,
+      height: Math.max(...rects.map(r => r.bottom)) - top }
+  }
+  const group = board && hosts.length ? bounds() : null
+  const boardWidth = group ? group.width / scale : board?.offsetWidth || 250
+  const boardHeight = group ? group.height / scale : board?.offsetHeight || 180
   const bottomReserve = 72
   const horizontalPadding = 56
   const verticalPadding = 56
@@ -133,10 +143,10 @@ function centerView() {
     availableHeight / boardHeight,
     maxScale,
   )
-  scale = Math.max(minScale, fitScale * 0.72)
+  scale = Math.max(minScale, fitScale * (group ? 0.88 : 0.72))
   updateView()
 
-  const boardRect = board?.getBoundingClientRect()
+  const boardRect = group ? bounds() : board?.getBoundingClientRect()
   if (boardRect) {
     panX += viewBounds.left + viewBounds.width / 2 - (boardRect.left + boardRect.width / 2)
     panY += viewBounds.top + viewBounds.height / 2 - (boardRect.top + boardRect.height / 2)

@@ -62,7 +62,7 @@
         <li><span>1</span><div><strong>เช็กสาย USB</strong><p>ปุ่ม <b>USB Type-C: เสียบอยู่</b> ควรเป็นสีเขียว หรือดูสาย USB ที่เสียบเข้าบอร์ด</p></div></li>
         <li><span>2</span><div><strong>เปิดไฟเลี้ยงบอร์ด</strong><p>สวิตช์สีดำ (Power ON/OFF) ด้านล่างขวาบอร์ดต้องอยู่ <b>ON</b> และไฟ Power LED สีแดงมุมซ้ายล่างต้องติด</p></div></li>
         <li><span>3</span><div><strong>ต่ออุปกรณ์ให้ครบ</strong><p>กด <b>+ เพิ่มอุปกรณ์</b> แล้วใช้สาย JST 2.0 สำหรับเซนเซอร์ A0–A8 หรือต่อ <b>+ สายจัมเปอร์</b> ทีละเส้น</p></div></li>
-        <li><span>4</span><div><strong>เขียนโค้ดและ Run</strong><p>เลือกตัวอย่างโค้ดหรือเขียนเอง จากนั้นกด <b>▷ Run</b> หากโค้ดมี <code>IO15()</code> ให้กดปุ่มแดง SW1 เพื่อเริ่ม</p></div></li>
+        <li><span>4</span><div><strong>เขียนโค้ดและ Run</strong><p>เขียนโปรแกรมด้วย Code หรือ Block Code จากนั้นกด <b>▷ Run</b> หากโค้ดมี <code>IO15()</code> ให้กดปุ่มแดง SW1 เพื่อเริ่ม</p></div></li>
       </ol>
     </section>
 
@@ -145,6 +145,7 @@
       <button class="outline" id="back" type="button">‹ เลือกบอร์ด</button>
       <button class="outline" id="toggle-left-drawer" type="button" aria-controls="controls-panel" aria-expanded="true" title="เปิด/พับแผงอุปกรณ์และปรับค่า">◧ อุปกรณ์</button>
       <strong id="lab-board"></strong>
+      <button id="exit-dev" type="button" data-dev-only hidden disabled aria-label="ออกจาก Dev Mode">DEV MODE <span>ออก</span></button>
     </div>
     <div class="lab-top-status">
       <button id="usb-toggle" class="outline status-pill" type="button" aria-pressed="true" title="เสียบหรือถอดสาย USB Type-C เข้ากับพอร์ตบอร์ด NKP_ONE">USB Type-C: เสียบอยู่</button>
@@ -189,7 +190,7 @@
                 </svg>
                 <strong>ไฟฉาย</strong><small>ทดลองวัดความเข้มแสงด้วย LDR01</small>
               </div>
-              <button class="soil-action" id="kit-ldr01" type="button">＋ ไฟฉายพร้อม LDR01</button>
+              <button class="soil-action" id="kit-ldr01" data-dev-only hidden disabled type="button">＋ ไฟฉายพร้อม LDR01</button>
               <button class="soil-action" id="add-light-source" type="button">＋ เฉพาะไฟฉาย</button>
               <p id="ldr-help" role="status">มี LDR01 อยู่แล้ว? เพิ่มเฉพาะไฟฉาย แล้วเลือกในแท็บปรับค่า สามารถปรับความสว่าง 0–100% เพื่อดูค่าแสงขณะ Run</p>
 
@@ -211,7 +212,7 @@
                 </svg>
                 <strong>ห้องจำลองสภาพอากาศ</strong><small>ทดลองวัดอุณหภูมิและความชื้นด้วย DHT11 / DHT22</small>
               </div>
-              <button class="soil-action" id="kit-dht11" type="button">＋ ห้องจำลองพร้อม DHT11</button>
+              <button class="soil-action" id="kit-dht11" data-dev-only hidden disabled type="button">＋ ห้องจำลองพร้อม DHT11</button>
               <button class="soil-action" id="add-climate-chamber" type="button">＋ เฉพาะห้องจำลองสภาพอากาศ</button>
               <p id="dht-help" role="status">มี DHT11/DHT22 อยู่แล้ว? เพิ่มเฉพาะห้องจำลอง แล้วเลือกในแท็บปรับค่า เพื่อปรับอุณหภูมิ (°C) และความชื้น (%RH) ขณะ Run</p>
 
@@ -239,7 +240,7 @@
                 </svg>
                 <strong>วัตถุจำลองการตรวจจับ</strong><small>ทดลองตรวจจับสิ่งกีดขวางด้วย IR Sensor</small>
               </div>
-              <button class="soil-action" id="kit-ir-object" type="button">＋ วัตถุจำลองพร้อม IR Sensor</button>
+              <button class="soil-action" id="kit-ir-object" data-dev-only hidden disabled type="button">＋ วัตถุจำลองพร้อม IR Sensor</button>
               <button class="soil-action" id="add-ir-object" type="button">＋ เฉพาะวัตถุจำลอง</button>
               <p id="ir-help" role="status">มี IR Sensor อยู่แล้ว? เพิ่มเฉพาะวัตถุจำลอง แล้วเลือกในแท็บปรับค่า เพื่อเลื่อนระยะเข้า-ออกหรือวาง/นำวัตถุออกขณะ Run</p>
               <div class="soil-art">
@@ -258,7 +259,7 @@
                 </svg>
                 <strong>กระถางต้นไม้</strong><small>ทดลองวัดความชื้นในดินด้วย Soil01</small>
               </div>
-              <button class="soil-action" id="add-soil-kit" type="button">＋ กระถางพร้อม Soil01</button>
+              <button class="soil-action" id="add-soil-kit" data-dev-only hidden disabled type="button">＋ กระถางพร้อม Soil01</button>
               <button class="soil-action" id="add-pot" type="button">＋ เฉพาะกระถาง</button>
               <p id="soil-help" role="status">มี Soil01 อยู่แล้ว? เพิ่มเฉพาะกระถาง แล้วเลือก Soil01 ในการ์ดกระถาง</p>
               <p>ขณะ Run ความชื้นลด 1 จุดทุก 5 วินาที รดน้ำเพื่อเพิ่ม 15 จุด</p>
@@ -274,7 +275,7 @@
                 </svg>
                 <strong>ถังน้ำ</strong><small>ทดลองวัดอุณหภูมิน้ำด้วย DS18B20</small>
               </div>
-              <button class="soil-action" id="kit-ds18b20" type="button">＋ ถังน้ำพร้อม DS18B20</button>
+              <button class="soil-action" id="kit-ds18b20" data-dev-only hidden disabled type="button">＋ ถังน้ำพร้อม DS18B20</button>
               <button class="soil-action" id="add-tank" type="button">＋ เฉพาะถังน้ำ</button>
               <p id="water-help" role="status">มี DS18B20 แล้ว? เลือก DS18B20 ในการ์ดถังน้ำ</p>
             </div>
@@ -339,7 +340,7 @@
       </div>
       <div id="circuit-tip" role="status">คลิกพินสองจุดเพื่อต่อสาย · ใช้โหมดมือเพื่อหมุนโมเดล 360° หรือเลื่อนฉาก</div>
     </section>
-    <section class="editor"><div class="editor-content"><div class="eyebrow">CODE EDITOR</div><div class="editor-head"><div class="editor-head-row"><h2>เขียนโค้ด</h2><div class="editor-mode-tabs" role="group" aria-label="โหมดเขียนโค้ด"><button id="mode-code" class="editor-mode-tab" type="button" aria-pressed="true">Code</button><button id="mode-blocks" class="editor-mode-tab" type="button" aria-pressed="false">Block Code</button></div></div><select id="sketch-preset" aria-label="เลือกตัวอย่างโค้ด"></select></div><div id="editor-sync-notice" class="editor-sync-notice" role="status" hidden></div><label id="code-label" for="code">Arduino-style sketch</label><div class="sketch-editor" id="sketch-editor">
+    <section class="editor"><div class="editor-content"><div class="eyebrow">CODE EDITOR</div><div class="editor-head"><div class="editor-head-row"><h2>เขียนโค้ด</h2><div class="editor-mode-tabs" role="group" aria-label="โหมดเขียนโค้ด"><button id="mode-code" class="editor-mode-tab" type="button" aria-pressed="true">Code</button><button id="mode-blocks" class="editor-mode-tab" type="button" aria-pressed="false">Block Code</button></div></div><select id="sketch-preset" data-dev-only hidden disabled aria-label="เลือกชุดทดลองพร้อมต่อวงจร"></select></div><div id="editor-sync-notice" class="editor-sync-notice" role="status" hidden></div><label id="code-label" for="code">Arduino-style sketch</label><div class="sketch-editor" id="sketch-editor">
       <div id="sketch-lines" aria-hidden="true"></div>
       <pre id="sketch-colors" aria-hidden="true"></pre>
       <textarea id="code" maxlength="20000" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
@@ -433,7 +434,7 @@
     <button id="confirm-back-ok" class="primary" type="button">ตกลง</button>
   </div>
 </dialog>
-<dialog id="help"><h2>วิธีใช้งาน</h2><ol><li>เลือกบอร์ด NKP_ONE แล้วกดเริ่มทดลอง (สาย USB Type-C จะเสียบเข้าพอร์ตบอร์ดให้อัตโนมัติ สามารถกดปุ่ม USB Type-C เพื่อเสียบ/ถอดได้)</li><li>โหมดมือ ลากอุปกรณ์เพื่อย้าย ลากพื้นเพื่อเลื่อน คลิกขวาลากเพื่อหมุนฉาก เลื่อนล้อหรือบีบแทร็กแพดเพื่อซูม ใช้ปุ่ม ↺ ↻ เพื่อหมุนอุปกรณ์</li><li>กด "+ เพิ่มอุปกรณ์" เพื่อวางเซนเซอร์ (LDR01, Soil01, DHT11, DS18B20, IR Sensor) หรือปั๊มน้ำ 3–6V</li><li>สำหรับเซนเซอร์หัวต่อ JST 2.0 กด "สาย JST 2.0" (หรือคลิกปุ่ม JST 2.0 บนตัวเซนเซอร์) แล้วคลิกพอร์ต A0–A8 ของบอร์ดเพื่อเสียบสาย 3 เส้น (แดง/ขาว/ดำ) ได้ทันที</li><li>สำหรับ IR Sensor, ปั๊มน้ำ หรือ LED ใช้สายจัมเปอร์คลิกต่อทีละขา (เช่น ปั๊มน้ำ + เข้า M1 และ - เข้า GND)</li><li>เปิดแท็บปรับค่า คลิกชื่อการ์ดเพื่อเปิดหรือพับ แล้วปรับค่าเซนเซอร์ (แสง, ความชื้นดิน, อุณหภูมิ, ระยะ IR + หมุน Trimpot) แล้วเลือกตัวอย่างโค้ดหรือเขียนโค้ดเอง จากนั้นกด Run</li></ol><p>รองรับ pinMode, digitalWrite, digitalRead, analogRead, dhtReadTemp, dhtReadHumid, ds18b20Read, SW1()/buttonRead(), knobRead()/analogRead(36), OLED.print()/println()/clear(), ตัวแปร, เงื่อนไข if/else, delay และ Serial</p><form method="dialog"><button class="primary">เข้าใจแล้ว</button></form></dialog>
+<dialog id="help"><h2>วิธีใช้งาน</h2><ol><li>เลือกบอร์ด NKP_ONE แล้วกดเริ่มทดลอง (สาย USB Type-C จะเสียบเข้าพอร์ตบอร์ดให้อัตโนมัติ สามารถกดปุ่ม USB Type-C เพื่อเสียบ/ถอดได้)</li><li>โหมดมือ ลากอุปกรณ์เพื่อย้าย ลากพื้นเพื่อเลื่อน คลิกขวาลากเพื่อหมุนฉาก เลื่อนล้อหรือบีบแทร็กแพดเพื่อซูม ใช้ปุ่ม ↺ ↻ เพื่อหมุนอุปกรณ์</li><li>กด "+ เพิ่มอุปกรณ์" เพื่อวางเซนเซอร์ (LDR01, Soil01, DHT11, DS18B20, IR Sensor) หรือปั๊มน้ำ 3–6V</li><li>สำหรับเซนเซอร์หัวต่อ JST 2.0 กด "สาย JST 2.0" (หรือคลิกปุ่ม JST 2.0 บนตัวเซนเซอร์) แล้วคลิกพอร์ต A0–A8 ของบอร์ดเพื่อเสียบสาย 3 เส้น (แดง/ขาว/ดำ) ได้ทันที</li><li>สำหรับ IR Sensor, ปั๊มน้ำ หรือ LED ใช้สายจัมเปอร์คลิกต่อทีละขา (เช่น ปั๊มน้ำ + เข้า M1 และ - เข้า GND)</li><li>เปิดแท็บปรับค่า คลิกชื่อการ์ดเพื่อเปิดหรือพับ แล้วปรับค่าเซนเซอร์ (แสง, ความชื้นดิน, อุณหภูมิ, ระยะ IR + หมุน Trimpot) แล้วเขียนโปรแกรมด้วย Code หรือ Block Code จากนั้นกด Run</li></ol><p>รองรับ pinMode, digitalWrite, digitalRead, analogRead, dhtReadTemp, dhtReadHumid, ds18b20Read, SW1()/buttonRead(), knobRead()/analogRead(36), OLED.print()/println()/clear(), ตัวแปร, เงื่อนไข if/else, delay และ Serial</p><form method="dialog"><button class="primary">เข้าใจแล้ว</button></form></dialog>
 <aside id="part-hover-preview" class="part-hover-preview" hidden aria-hidden="true">
   <div class="part-hover-preview-image-wrap">
     <img class="part-hover-preview-image" alt="" hidden>
