@@ -451,3 +451,13 @@ dialog::backdrop { background: var(--overlay-bg); opacity:.82; }
   font-size: 13px;
   color: #fbbf24;
 }
+
+#run.is-running {
+  background: #dc2626;
+  border-color: #ef4444;
+  color: #ffffff;
+}
+
+#run.is-running:hover {
+  background: #b91c1c;
+}
