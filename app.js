@@ -4530,6 +4530,7 @@ function stop() {
   $('run-state').classList.remove('running')
   $('run-state').textContent = 'พร้อมทดลอง'
   $('run').textContent = '▷  Run'
+  units[0]?.model.setSimState?.({ running: false })
   units[0]?.model.setOledLines?.(['USB-C: READY', 'STOPPED'])
   updateOledPopup()
   renderSignals()
@@ -4577,6 +4578,7 @@ function start() {
   $('run-state').textContent = 'กำลังรัน'
   $('run').textContent = '■  Stop'
   $('console').textContent = 'อัปโหลดผ่าน USB-C และเริ่มจำลอง ' + board.title
+  units[0]?.model.setSimState?.({ running: true })
   units[0]?.model.setOledLines?.(['RUNNING...'])
   updateOledPopup()
 

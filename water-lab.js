@@ -67,18 +67,29 @@ export function buildWaterLab() {
       .rotateZ(a).translate(r < 30 ? 40 : 0, 0, WATER_LEVEL + 0.4))
   add(combine(ripples), '#e1faff', 0.65, 2)
 
-  // A glass thermometer clipped across the left edge, graduated every 5 °C.
-  add(block(23, 146, 6, 3, -48, 0, 97), '#eceddb')
-  add(block(5, 104, 2, 1, -51, 6, 100), '#99aaba')
+  // A glass thermometer clipped across the left edge, graduated every 5 °C (removable).
+  const thermometerGroup = new THREE.Group()
+  const addThermo = (geometry, color, opacity = 1, order = 0) => {
+    const material = new THREE.MeshStandardMaterial({
+      color, roughness: 0.23, opacity, transparent: opacity < 1, depthWrite: opacity === 1,
+    })
+    const mesh = new THREE.Mesh(geometry, material)
+    mesh.renderOrder = order
+    thermometerGroup.add(mesh)
+    return mesh
+  }
+  addThermo(block(23, 146, 6, 3, -48, 0, 97), '#eceddb')
+  addThermo(block(5, 104, 2, 1, -51, 6, 100), '#99aaba')
   const scale = []
   for (let i = 0; i <= 20; i++) {
     scale.push(new THREE.BoxGeometry(i % 5 === 0 ? 8 : 4, 1.4, 1)
       .translate(-42, -45 + i * 5, 100.4))
   }
-  add(combine(scale), '#20354a')
-  add(new THREE.SphereGeometry(7, 16, 12).scale(1, 1, 0.54).translate(-51, -53, 101), '#e52f36')
-  const mercury = add(block(4, 100, 2, 1, -51, 50, 102), '#e52f36')
+  addThermo(combine(scale), '#20354a')
+  addThermo(new THREE.SphereGeometry(7, 16, 12).scale(1, 1, 0.54).translate(-51, -53, 101), '#e52f36')
+  const mercury = addThermo(block(4, 100, 2, 1, -51, 50, 102), '#e52f36')
   mercury.position.y = -49
+  group.add(thermometerGroup)
 
   // Clip a waterproof digital readout to the front rim, away from the probe.
   add(block(89, 32, 10, 4, 9, -71, 96), '#1b3446')
@@ -131,7 +142,10 @@ export function buildWaterLab() {
   const ambient = new THREE.Color('#167fca')
   const hot = new THREE.Color('#ec602e')
   let last
-  function setSimState({ waterTemp }) {
+  function setSimState({ waterTemp, showThermometer } = {}) {
+    if (typeof showThermometer === 'boolean') {
+      thermometerGroup.visible = showThermometer
+    }
     if (!Number.isFinite(waterTemp)) return
     const t = THREE.MathUtils.clamp(waterTemp, 0, 100)
     if (last === t) return
@@ -149,15 +163,17 @@ export function buildWaterLab() {
     steam.visible = t > 50
     steam.material.opacity = 0.85 * THREE.MathUtils.smoothstep(t, 50, 95)
   }
-  setSimState({waterTemp: 26.5})
+  setSimState({ waterTemp: 26.5, showThermometer: true })
   return {
     group, setSimState, tick: () => false,
     dispose() {
       texture.dispose()
-      for (const child of group.children) {
-        child.geometry.dispose()
-        child.material.dispose()
-      }
+      group.traverse(child => {
+        if (!child.isMesh) return
+        child.geometry?.dispose()
+        if (Array.isArray(child.material)) child.material.forEach(m => m?.dispose())
+        else child.material?.dispose()
+      })
     },
   }
 }
