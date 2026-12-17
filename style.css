@@ -147,11 +147,33 @@ dialog::backdrop { background: var(--overlay-bg); opacity:.82; }
   .manual-legend{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:600px){
-  .top-actions #guide{display:none}
+  .top-actions #open-manual{display:none}
   .manual-back{top:74px;left:3vw}
   .manual-shell{padding-top:80px}
   .checklist-grid,.manual-legend{grid-template-columns:1fr}
   .manual-header{padding:18px}
   .manual-board{padding:4px}
   #manual-board-svg text{font-size:16px}
+}
+
+#mode-button { display:inline-flex; align-items:center; gap:7px }
+#mode-dialog { width:min(410px,92vw); box-shadow:0 24px 80px var(--shadow) }
+#mode-dialog h2 { margin:4px 0 18px; font-size:23px }
+#mode-form label { display:block; margin:14px 0 6px; font-size:14px; font-weight:600 }
+#mode-form input {
+  width:100%; background:var(--bg); color:var(--text); font:inherit;
+  border:1px solid #35445f; border-radius:8px; padding:10px 12px;
+}
+#mode-form input:focus { outline:2px solid var(--sky); outline-offset:1px }
+#mode-error { color:#fda4af; margin:10px 0; min-height:1.55em; font-size:14px }
+.mode-actions { display:flex; gap:10px; justify-content:flex-end; flex-wrap:wrap }
+.mode-actions .primary { padding:10px 16px; font-size:15px }
+@media(max-width:780px){.top .nav-label{display:none}}
+@media(max-width:410px){
+  .top{padding-inline:10px}
+  .top .brand{gap:6px;font-size:14px}
+  .top .brand small{font-size:8px}
+  .top .logo{width:32px;height:32px;font-size:28px}
+  #mode-button svg{display:none}
+  .top-actions .outline{padding-inline:6px}
 }
