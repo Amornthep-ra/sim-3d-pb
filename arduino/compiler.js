@@ -13,6 +13,7 @@ const precedence = new Map([
 export function resolvePinName(raw, board = nkpBoard, fn) {
   const name = Object.hasOwn(portAliases, raw) ? portAliases[raw]
     : /^\d+$/.test(raw) ? board.prefix + Number(raw) : String(raw)
+  if (name === 'GND' || name === '5V') throw Error(name + ' เป็นขาไฟเลี้ยง ใช้เป็น GPIO ไม่ได้')
   if (!Object.hasOwn(board.pins, name) &&
       !(fn === 'digitalRead' && name === 'GPIO15') &&
       !(fn === 'analogRead' && name === 'GPIO36')) {

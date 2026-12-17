@@ -3955,6 +3955,7 @@ function start() {
       reportSketchError(error)
     }
   }
+  renderSignals()
   advance()
 }
 

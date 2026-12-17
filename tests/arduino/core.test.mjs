@@ -150,3 +150,9 @@ test('onboard inputs follow the same restrictions for variables and literal pins
   }
   assert.throws(() => compile('int x=0;void setup(){Serial.println(++x);}void loop(){}'), /บรรทัด/)
 })
+
+test('fixed supply rails cannot be addressed as GPIO', () => {
+  for (const rail of ['GND', '5V']) {
+    assert.throws(() => compile(`void setup(){pinMode("${rail}", OUTPUT);} void loop(){}`), /ขาไฟเลี้ยง/)
+  }
+})
