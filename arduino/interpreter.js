@@ -35,6 +35,7 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
   const stack = [globals]
   const modes = new Map()
   const startTime = performance.now()
+  let phase = 'globals'
   let done = false
   let line = 1
   let expressionNodes = 0
@@ -340,20 +341,21 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
       }
       case 'while':
         if (evaluate(stmt.cond)) {
-          stack.push(frame(stmt.body, { loopKind: 'while', loopNode: stmt }))
+          stack.push(frame([], { loopKind: 'while', loopNode: stmt }))
+          stack.push(frame(stmt.body))
         }
         break
       case 'doWhile':
-        stack.push(frame(stmt.body, { loopKind: 'doWhile', loopNode: stmt }))
+        stack.push(frame([], { loopKind: 'doWhile', loopNode: stmt }))
+        stack.push(frame(stmt.body))
         break
       case 'for': {
-        const loopFrame = frame(stmt.body, { loopKind: 'for', loopNode: stmt, initNames: new Set() })
+        const loopFrame = frame([], { loopKind: 'for', loopNode: stmt })
         stack.push(loopFrame)
-        if (stmt.init) {
-          execute(stmt.init, loopFrame)
-          if (stmt.init.kind === 'declare') loopFrame.initNames.add(stmt.init.name)
-        }
-        if (!evaluate(stmt.cond)) {
+        if (stmt.init) execute(stmt.init, loopFrame)
+        if (evaluate(stmt.cond)) {
+          stack.push(frame(stmt.body))
+        } else {
           stack.pop()
         }
         break
@@ -366,10 +368,6 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         break
       case 'continue':
         while (stack.length > 1 && !stack[stack.length - 1].loopKind) stack.pop()
-        if (stack.length > 1) {
-          const top = stack[stack.length - 1]
-          top.index = top.stmts.length
-        }
         break
       case 'callStmt': {
         const fnDef = program.functions?.get(stmt.name)
@@ -511,27 +509,32 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         const current = stack[stack.length - 1]
         if (current.index === current.stmts.length) {
           if (current === globals) {
-            stack.push(frame(program.setup))
+            if (phase === 'globals') {
+              phase = 'setup'
+              stack.push(frame(program.setup, { isFunction: true }))
+            } else {
+              phase = 'loop'
+              if (!program.loop.length) {
+                done = true
+                return null
+              }
+              stack.push(frame(program.loop, { isFunction: true }))
+              return 40
+            }
           } else if (current.loopKind === 'while' || current.loopKind === 'doWhile') {
-            // Discard body locals before re-testing the loop condition.
-            current.locals.clear()
             line = current.loopNode.line ?? line
             if (evaluate(current.loopNode.cond)) {
-              current.index = 0
+              stack.push(frame(current.loopNode.body))
               work += expressionNodes
               if (work >= MAX_EXPRESSION_NODES || performance.now() >= deadline) return 16
               continue
             }
             stack.pop()
           } else if (current.loopKind === 'for') {
-            // Discard body-scoped locals while keeping `for (int i = ...)` init vars alive.
-            for (const key of [...current.locals.keys()]) {
-              if (!current.initNames?.has(key)) current.locals.delete(key)
-            }
             line = current.loopNode.line ?? line
             if (current.loopNode.step) execute(current.loopNode.step, current)
             if (evaluate(current.loopNode.cond)) {
-              current.index = 0
+              stack.push(frame(current.loopNode.body))
               work += expressionNodes
               if (work >= MAX_EXPRESSION_NODES || performance.now() >= deadline) return 16
               continue
@@ -540,11 +543,12 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
           } else {
             stack.pop()
             if (stack.length === 1) {
+              phase = 'loop'
               if (!program.loop.length) {
                 done = true
                 return null
               }
-              stack.push(frame(program.loop))
+              stack.push(frame(program.loop, { isFunction: true }))
               return 40
             }
           }

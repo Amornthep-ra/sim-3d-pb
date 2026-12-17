@@ -198,3 +198,31 @@ test('parsePlotterLine parses labeled, Thai, and CSV lines', () => {
   assert.deepEqual(parsePlotterLine('100, 200, 300'), { CH1: 100, CH2: 200, CH3: 300 })
   assert.equal(parsePlotterLine('Relay ON (C <-> NO)'), null)
 })
+
+test('return inside setup/loop and shadowing inside for-body work without re-running setup', () => {
+  const sim = simulate(`
+    int runs = 0;
+    void setup() {
+      Serial.println("SETUP");
+      return;
+      Serial.println("NEVER");
+    }
+    void loop() {
+      runs++;
+      Serial.println("LOOP" + runs);
+      for (int i = 0; i < 2; i++) {
+        int i = 99;
+        Serial.println(i);
+      }
+      if (runs < 2) return;
+      Serial.println("DONE");
+    }
+  `)
+  sim.step(6)
+  const lines = sim.output('serial').flat()
+  assert.equal(lines.filter(l => l === 'SETUP').length, 1)
+  assert.ok(!lines.includes('NEVER'))
+  assert.deepEqual(lines.slice(0, 8), ['SETUP', 'LOOP1', '99', '99', 'LOOP2', '99', '99', 'DONE'])
+  // Global variable cannot collide with previously declared function
+  assert.throws(() => compile('void foo(){} int foo = 1; void setup(){} void loop(){}'), /บรรทัด/)
+})

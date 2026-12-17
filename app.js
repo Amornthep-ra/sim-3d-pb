@@ -3915,7 +3915,7 @@ function renderSignals() {
       const fwd = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
       const rev = usbConnected && level(unit.pins['+']) === 0 && level(unit.pins['-']) === 1
       const active = fwd || rev
-      const dir = rev ? -1 : 1
+      let dir = rev ? -1 : 1
       let speed = active ? 1 : 0
       if (active) {
         const board = units[0]
@@ -3923,6 +3923,7 @@ function renderSignals() {
         for (const [bName, bPin] of Object.entries(board?.pins ?? {})) {
           if (pwmOutputs[bName] !== undefined && pwmOutputs[bName] > 0 && directlyConnected(bPin, hotPin)) {
             speed = pwmOutputs[bName]
+            if (motorDirs[bName] === -1) dir *= -1
             break
           }
         }
@@ -4013,6 +4014,7 @@ function renderSignals() {
 // Arduino runtime bridge. Keep live circuit and UI state outside the interpreter.
 let oledExplicitlyUsed = false
 let pwmOutputs = {}
+let motorDirs = {}
 
 function reportSketchError(error) {
   setOutputTab('console')
@@ -4049,6 +4051,7 @@ function stop() {
   modes = {}
   outputs = {}
   pwmOutputs = {}
+  motorDirs = {}
   oledExplicitlyUsed = false
   $('run-state').classList.remove('running')
   $('run-state').textContent = 'พร้อมทดลอง'
@@ -4086,6 +4089,7 @@ function start() {
   modes = {}
   outputs = {}
   pwmOutputs = {}
+  motorDirs = {}
   ledSafetyWarningShown = false
   oledBuffer = []
   oledExplicitlyUsed = false
@@ -4281,11 +4285,13 @@ function start() {
     write(pin, value) {
       outputs[pin] = value
       pwmOutputs[pin] = value ? 1 : 0
+      motorDirs[pin] = 1
     },
     pwmWrite(pin, duty) {
       modes[pin] = 'OUTPUT'
       outputs[pin] = duty > 0 ? 1 : 0
       pwmOutputs[pin] = duty / 255
+      motorDirs[pin] = 1
     },
     servoAttach(name, pin) { servoAttachments.set(name, pin) },
     nkpServo(ch, angle) {
@@ -4296,6 +4302,7 @@ function start() {
       modes[pin] = 'OUTPUT'
       outputs[pin] = spd !== 0 ? 1 : 0
       pwmOutputs[pin] = Math.abs(spd) / 100
+      motorDirs[pin] = spd < 0 ? -1 : 1
     },
     nkpMotorStop(ch) {
       const targets = ch === 1 ? ['M1'] : ch === 2 ? ['M2'] : ['M1', 'M2']
@@ -4303,6 +4310,7 @@ function start() {
         modes[pin] = 'OUTPUT'
         outputs[pin] = 0
         pwmOutputs[pin] = 0
+        motorDirs[pin] = 1
       }
     },
     beep(freq, dur) { playBeepSound(freq, dur) },

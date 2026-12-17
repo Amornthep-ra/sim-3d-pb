@@ -133,7 +133,10 @@ export function compile(code, board = nkpBoard) {
   function freshName() {
     const { line } = peek()
     const name = id()
-    if (defines.has(name) || scopes.at(-1).has(name) || servos.has(name)) fail(line, 'ประกาศชื่อซ้ำ ' + name)
+    if (defines.has(name) || scopes.at(-1).has(name) || servos.has(name) ||
+        (scopes.length === 1 && program.functions.has(name))) {
+      fail(line, 'ประกาศชื่อซ้ำ ' + name)
+    }
     if (pinValue(name) !== undefined || levels.has(name) || modes.has(name) || dataTypes.has(name) ||
         typeModifiers.has(name) ||
         ['void', 'setup', 'loop', 'if', 'else', 'while', 'for', 'do', 'break', 'continue', 'return',
