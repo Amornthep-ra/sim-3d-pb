@@ -57,7 +57,16 @@
       <p>เช็ก 4 ขั้นตอนก่อนกด Run เพื่อให้บอร์ดและโมเดลอุปกรณ์ทำงานอย่างปลอดภัย</p>
     </header>
 
-    <section class="manual-checklist" aria-labelledby="pre-run-heading">
+    <nav class="manual-nav" aria-label="สารบัญคู่มือ">
+      <a href="#manual-quick" class="manual-nav-pill">เริ่มต้นเร็ว</a>
+      <a href="#manual-board" class="manual-nav-pill">แผนภาพบอร์ด</a>
+      <a href="#manual-camera" class="manual-nav-pill">ควบคุมมุมมอง</a>
+      <a href="#manual-wiring" class="manual-nav-pill">ตารางต่อสาย</a>
+      <a href="#manual-coding" class="manual-nav-pill">Code &amp; Block</a>
+      <a href="#manual-faq" class="manual-nav-pill">แก้ปัญหา</a>
+    </nav>
+
+    <section id="manual-quick" class="manual-checklist" aria-labelledby="pre-run-heading">
       <div class="manual-section-head">
         <div><div class="eyebrow">BEFORE RUN</div><h2 id="pre-run-heading">เช็กลิสต์ก่อนกด Run</h2></div>
         <span class="manual-step-count">4 ขั้นตอน</span>
@@ -70,7 +79,7 @@
       </ol>
     </section>
 
-    <section class="manual-annotated" aria-labelledby="annotated-heading">
+    <section id="manual-board" class="manual-annotated" aria-labelledby="annotated-heading">
       <div class="manual-section-head">
         <div><div class="eyebrow">ANNOTATED GUIDE</div><h2 id="annotated-heading">แผนภาพบอร์ด NKP_ONE และหน้าจอ Lab</h2></div>
       </div>
@@ -141,6 +150,109 @@
         </aside>
       </div>
     </section>
+
+    <section id="manual-camera" class="manual-card-section" aria-labelledby="camera-guide-heading">
+      <div class="manual-section-head">
+        <div><div class="eyebrow">3D VIEWPORT &amp; CONTROLS</div><h2 id="camera-guide-heading">ควบคุมมุมกล้องและบอร์ด 3D</h2></div>
+      </div>
+      <div class="manual-grid-2">
+        <article class="manual-info-card">
+          <h3>โหมดเลือก vs โหมดมือ</h3>
+          <ul>
+            <li><b>โหมดเลือก (ลูกศร)</b>: คลิกพินเพื่อต่อสาย, คลิกอุปกรณ์เพื่อเลือก/ปรับค่า</li>
+            <li><b>โหมดมือ</b>: ลากอุปกรณ์เพื่อย้าย, ลากพื้นเพื่อเลื่อนฉาก, <b>คลิกขวาลาก</b> เพื่อหมุนฉาก 360°, <b>ล้อเมาส์/แทร็กแพด</b> เพื่อซูม</li>
+          </ul>
+        </article>
+        <article class="manual-info-card">
+          <h3>ซูม, รีเซ็ตบอร์ด และแถบเครื่องมือล่าง</h3>
+          <ul>
+            <li><b>- / % / +</b>: ซูมเข้า-ออกทีละขั้นพร้อมแสดงเปอร์เซ็นต์ปัจจุบัน</li>
+            <li><b>รีเซ็ตมุมกล้อง</b>: จัดบอร์ดให้อยู่กึ่งกลางและคืนมุมกล้องมาตรฐาน</li>
+            <li><b>⟲ รีเซ็ตบอร์ดให้ตรง</b>: พลิกบอร์ดและอุปกรณ์ที่เอียง/หันหลังกลับมาหน้าตรงทันที</li>
+            <li><b>↺ ↻ / ↶ ↷ / ลบ / 3D / ป้ายชื่อ</b>: หมุนอุปกรณ์, ย้อนกลับ-ทำซ้ำ, ลบที่เลือก, สลับมุมมอง 3D/ด้านบน และเปิด-ปิดป้ายชื่อ</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section id="manual-wiring" class="manual-card-section" aria-labelledby="wiring-guide-heading">
+      <div class="manual-section-head">
+        <div><div class="eyebrow">WIRING &amp; PINOUT</div><h2 id="wiring-guide-heading">คู่มือต่อสาย &amp; ตารางขาอุปกรณ์</h2></div>
+      </div>
+      <div class="manual-wire-types">
+        <span class="wire-pill is-jst"><b>สาย JST 2.0</b>: 3 เส้น (แดง/ขาว/ดำ) เสียบพอร์ต A0–A8 อัตโนมัติ</span>
+        <span class="wire-pill is-servo"><b>สาย Servo</b>: 3 เส้น (เหลือง/แดง/ดำ) เข้าช่อง SERVO 1–4</span>
+        <span class="wire-pill is-jumper"><b>สายจัมเปอร์</b>: ต่อทีละขาตามต้องการ (เช่น ปั๊มน้ำ, LED, Relay)</span>
+      </div>
+      <div class="manual-table-wrap">
+        <table class="manual-table">
+          <thead>
+            <tr><th>อุปกรณ์</th><th>ช่องที่แนะนำ</th><th>ประเภทสาย</th><th>หมายเหตุ</th></tr>
+          </thead>
+          <tbody>
+            <tr><td>LDR01 (แสง)</td><td>A0–A8 (เช่น 35)</td><td>JST 2.0</td><td>อ่านค่า Analog ยิ่งสว่างค่ายิ่งเปลี่ยน</td></tr>
+            <tr><td>Soil01 (ความชื้นดิน)</td><td>A0–A8 (เช่น 34)</td><td>JST 2.0</td><td>ใช้คู่กับกระถางจำลองเพื่อทดสอบรดน้ำ</td></tr>
+            <tr><td>DHT11 (อุณหภูมิ/ความชื้น)</td><td>พอร์ต GPIO (เช่น 4)</td><td>JST 2.0 / จัมเปอร์</td><td>ตั้งค่า <code>dhtSetup(pin, DHT11)</code></td></tr>
+            <tr><td>DS18B20 (อุณหภูมิน้ำ)</td><td>พอร์ต GPIO (เช่น 15)</td><td>JST 2.0 / จัมเปอร์</td><td>ใช้วัดอุณหภูมิน้ำในถังจำลอง</td></tr>
+            <tr><td>IR Sensor (ตรวจจับวัตถุ)</td><td>GPIO / A0–A8</td><td>จัมเปอร์</td><td>ปรับระยะและ Trimpot ในแผงอุปกรณ์</td></tr>
+            <tr><td>ปั๊มน้ำ 3–6V</td><td>M1 / M2 และ GND</td><td>จัมเปอร์</td><td>ขั้ว + เข้า M1/M2, ขั้ว - เข้า GND</td></tr>
+            <tr><td>LED / Relay Module</td><td>GPIO (เช่น 2, 26)</td><td>จัมเปอร์</td><td>สั่งงานด้วย <code>digitalWrite(pin, HIGH/LOW)</code></td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section id="manual-coding" class="manual-card-section" aria-labelledby="coding-guide-heading">
+      <div class="manual-section-head">
+        <div><div class="eyebrow">CODE &amp; BLOCK CODE</div><h2 id="coding-guide-heading">การใช้งานโหมด Code &amp; Block Code</h2></div>
+      </div>
+      <div class="manual-grid-2">
+        <article class="manual-info-card">
+          <h3>สลับโหมดและใช้ Block Code</h3>
+          <ul>
+            <li>กดสลับแท็บ <b>Code | Block Code</b> ที่ส่วนหัวของแผงเขียนโค้ด</li>
+            <li>ใน <b>Block Code</b> เลือกเทมเพลตเริ่มต้น (เช่น <i>Smart Farm: รดน้ำอัตโนมัติ</i> หรือ <i>NKP_ONE: SW1 + Knob → OLED</i>)</li>
+            <li>คลิกเพิ่มบล็อกลง <code>setup()</code> หรือ <code>loop()</code> ปรับค่า แล้วกด <b>▷ Run</b> ได้ทันที</li>
+          </ul>
+        </article>
+        <article class="manual-info-card">
+          <h3>ดูผลลัพธ์และคำสั่งที่รองรับ</h3>
+          <ul>
+            <li><b>Serial</b>: ดูค่าจาก <code>Serial.println(...)</code> และส่งข้อความเข้าบอร์ด</li>
+            <li><b>จอ OLED สด / กราฟสด</b>: ดูภาพจอ 128×64 (กด <b>ขยาย ⤢</b> เพื่อเปิดจอใหญ่) และกราฟค่าตัวเลขแบบเรียลไทม์</li>
+            <li>รองรับ: <code>pinMode</code>, <code>digitalWrite/Read</code>, <code>analogRead/Write</code>, <code>motor</code>, <code>servo</code>, <code>oled.*</code>, <code>dht*</code>, <code>ds18b20*</code>, <code>if/else</code>, <code>for/while</code>, <code>delay</code></li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section id="manual-faq" class="manual-card-section" aria-labelledby="faq-heading">
+      <div class="manual-section-head">
+        <div><div class="eyebrow">TROUBLESHOOTING</div><h2 id="faq-heading">แก้ปัญหาที่พบบ่อย (FAQ)</h2></div>
+      </div>
+      <div class="manual-faq-list">
+        <details class="manual-faq-item">
+          <summary>บอร์ดหันหลัง เอียง หรือหลุดออกจากจอ แก้ยังไง?</summary>
+          <p>กดปุ่ม <b>⟲ รีเซ็ตบอร์ดให้ตรง</b> บนแถบเครื่องมือด้านล่างเพื่อพลิกบอร์ดกลับมาหน้าตรง หรือกดปุ่ม <b>รีเซ็ตมุมกล้อง</b> (ไอคอนเป้าเล็ง) เพื่อจัดบอร์ดให้อยู่กึ่งกลางหน้าจอ</p>
+        </details>
+        <details class="manual-faq-item">
+          <summary>กด ▷ Run แล้วบอร์ดไม่ทำงาน?</summary>
+          <p>ตรวจสอบว่าปุ่ม <b>USB Type-C</b> ด้านบนเป็นสถานะ <b>เสียบอยู่</b>, สวิตช์ <b>Power ON/OFF</b> บนบอร์ดอยู่ที่ <b>ON</b> และไฟ <b>Power LED</b> สีแดงติดสว่าง</p>
+        </details>
+        <details class="manual-faq-item">
+          <summary>โค้ดค้างไม่ยอมรันต่อเมื่อมี IO15() หรือ sw1_press?</summary>
+          <p>คำสั่ง <code>IO15()</code> หรือ <code>sw1_press</code> จะรอจนกว่าผู้ใช้จะกดปุ่มแดง <b>SW1</b> บนบอร์ด NKP_ONE 3D ให้คลิกที่ปุ่ม SW1 บนตัวบอร์ดเพื่อเริ่มทำงาน</p>
+        </details>
+        <details class="manual-faq-item">
+          <summary>ปั๊มน้ำหรือ LED ไม่ติด?</summary>
+          <p>ตรวจสอบการต่อสายจัมเปอร์: ปั๊มน้ำต้องต่อขั้วบวกเข้าช่อง <b>M1/M2</b> และขั้วลบเข้า <b>GND</b> ส่วน LED/Relay ให้เช็กหมายเลขขาในโค้ดให้ตรงกับพินที่ต่อสายจริง</p>
+        </details>
+      </div>
+    </section>
+
+    <div class="manual-footer-cta">
+      <button id="manual-start-lab" class="primary" type="button">เริ่มทดลองต่อวงจร ›</button>
+    </div>
   </div>
 </main>
 <main id="lab" hidden>
@@ -453,7 +565,36 @@
     <button id="confirm-back-ok" class="primary" type="button">ตกลง</button>
   </div>
 </dialog>
-<dialog id="help"><h2>วิธีใช้งาน</h2><ol><li>เลือกบอร์ด NKP_ONE แล้วกดเริ่มทดลอง (สาย USB Type-C จะเสียบเข้าพอร์ตบอร์ดให้อัตโนมัติ สามารถกดปุ่ม USB Type-C เพื่อเสียบ/ถอดได้)</li><li>โหมดมือ ลากอุปกรณ์เพื่อย้าย ลากพื้นเพื่อเลื่อน คลิกขวาลากเพื่อหมุนฉาก เลื่อนล้อหรือบีบแทร็กแพดเพื่อซูม ใช้ปุ่ม ↺ ↻ เพื่อหมุนอุปกรณ์</li><li>กด "+ เพิ่มอุปกรณ์" เพื่อวางเซนเซอร์ (LDR01, Soil01, DHT11, DS18B20, IR Sensor) หรือปั๊มน้ำ 3–6V</li><li>สำหรับเซนเซอร์หัวต่อ JST 2.0 กด "สาย JST 2.0" (หรือคลิกปุ่ม JST 2.0 บนตัวเซนเซอร์) แล้วคลิกพอร์ต A0–A8 ของบอร์ดเพื่อเสียบสาย 3 เส้น (แดง/ขาว/ดำ) ได้ทันที</li><li>สำหรับ IR Sensor, ปั๊มน้ำ หรือ LED ใช้สายจัมเปอร์คลิกต่อทีละขา (เช่น ปั๊มน้ำ + เข้า M1 และ - เข้า GND)</li><li>เปิดแท็บปรับค่า คลิกชื่อการ์ดเพื่อเปิดหรือพับ แล้วปรับค่าเซนเซอร์ (แสง, ความชื้นดิน, อุณหภูมิ, ระยะ IR + หมุน Trimpot) แล้วเขียนโปรแกรมด้วย Code หรือ Block Code จากนั้นกด Run</li></ol><p>รองรับ pinMode, digitalWrite, digitalRead, analogRead, dhtReadTemp, dhtReadHumid, ds18b20Read, SW1()/buttonRead(), knobRead()/analogRead(36), OLED.print()/println()/clear(), ตัวแปร, เงื่อนไข if/else, delay และ Serial</p><form method="dialog"><button class="primary">เข้าใจแล้ว</button></form></dialog>
+<dialog id="pre-run-dialog" class="help-dialog">
+  <h2>เช็กก่อนเริ่มทำงานบอร์ด</h2>
+  <p class="pre-run-sub">พบรายการสำคัญที่ยังไม่พร้อม:</p>
+  <ul id="pre-run-missing-list" class="pre-run-missing-list"></ul>
+  <div class="help-actions">
+    <button id="pre-run-fix" class="outline" type="button">แก้ก่อน</button>
+    <button id="pre-run-anyway" class="primary" type="button">รันต่อเลย</button>
+  </div>
+</dialog>
+<dialog id="help" class="help-dialog">
+  <h2>วิธีใช้งานแบบด่วน</h2>
+  <div class="help-groups">
+    <section class="help-group">
+      <h3>1. ต่อวงจร</h3>
+      <p>กด <b>+ เพิ่มอุปกรณ์</b> แล้วใช้ <b>JST</b> ต่อเซนเซอร์เข้า A0–A8, <b>Servo</b> เข้าช่อง 1–4 หรือ <b>จัมเปอร์</b> ต่อทีละขา (เช่น ปั๊มน้ำ + เข้า M1, - เข้า GND)</p>
+    </section>
+    <section class="help-group">
+      <h3>2. ควบคุมมุมมอง &amp; ซูม/รีเซ็ต</h3>
+      <p>ใช้<b>โหมดมือ</b>เพื่อลากย้าย/เลื่อนฉาก, <b>คลิกขวาลาก</b>เพื่อหมุน 3D, ล้อเมาส์หรือ <b>- / +</b> เพื่อซูม และกด <b>⟲</b> เพื่อรีเซ็ตบอร์ดให้ตรง</p>
+    </section>
+    <section class="help-group">
+      <h3>3. เขียนโค้ด &amp; รัน</h3>
+      <p>เลือกเขียนแบบ <b>Code</b> หรือ <b>Block Code</b> (มีเทมเพลต NKP_ONE / Smart Farm) เช็ก USB + Power ON แล้วกด <b>▷ Run</b></p>
+    </section>
+  </div>
+  <form method="dialog" class="help-actions">
+    <button id="help-open-manual" class="outline" type="button">เปิดคู่มือฉบับเต็ม</button>
+    <button class="primary" type="submit">เข้าใจแล้ว</button>
+  </form>
+</dialog>
 <aside id="part-hover-preview" class="part-hover-preview" hidden aria-hidden="true">
   <div class="part-hover-preview-image-wrap">
     <img class="part-hover-preview-image" alt="" hidden>

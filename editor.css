@@ -174,3 +174,50 @@
   border: 1px solid #22354f;
   background: #071322;
 }
+
+/* Keep OLED and Plotter canvases compact & centered when code editor widens */
+.oled-inline-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+#oled-mini-canvas {
+  width: 100%;
+  max-width: 360px;
+  height: auto;
+  aspect-ratio: 2 / 1;
+  max-height: 180px;
+  margin: 0 auto;
+  display: block;
+  object-fit: contain;
+}
+
+.oled-inline-meta {
+  text-align: center;
+  line-height: 1.4;
+}
+
+.plotter-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.plotter-wrap .plotter-head {
+  width: 100%;
+}
+
+#plotter-canvas {
+  width: 100%;
+  max-width: 480px;
+  height: auto;
+  max-height: 200px;
+  margin: 0 auto;
+  display: block;
+  object-fit: contain;
+}
