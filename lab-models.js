@@ -301,6 +301,7 @@ export function buildLabModel(type) {
   const state = {}
   function setSimState(next) {
     Object.assign(state, next)
+    if (board && 'running' in next) board.setRunning?.(Boolean(state.running))
     group.userData.updateSim?.({ ...state, phase: performance.now() * 0.004 })
   }
   return {
@@ -329,6 +330,10 @@ export function buildLabModel(type) {
     pressControl: (name, ray) => board?.pressControl(name, ray),
     releaseControl: name => board?.releaseControl(name),
     tick(now) {
+      if (type === 'board' && state.running) {
+        board?.updateLedBlink?.(now)
+        return true
+      }
       const animated = (type === 'water_pump' && state.active) ||
         (type === 'buzzer' && state.active) ||
         (type === 'ultrasonic' && state.powered) ||

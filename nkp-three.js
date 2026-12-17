@@ -430,10 +430,25 @@ export function buildBoard(group) {
     emissiveIntensity: 0,
   })
   cylinder(group, 27, 164, 2.6, 1.6, 4.8, '#e34a4e', { material: pwrLedMat })
+  const pwrLedHalo = new THREE.Mesh(
+    new THREE.RingGeometry(2.5, 6.2, 24),
+    new THREE.MeshBasicMaterial({
+      color: '#ff3b3f',
+      transparent: true,
+      opacity: 0.3,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+      toneMapped: false,
+    }),
+  )
+  pwrLedHalo.position.copy(point(27, 164, 5.15))
+  pwrLedHalo.visible = false
+  group.add(pwrLedHalo)
 
   const usbCable = addUsbCable(group)
   let usbConnected = false
   let powerOn = true
+  let isRunning = false
   let sw1Pressed = false
   let knobValue = 2048
   let oledLines = []
@@ -441,10 +456,41 @@ export function buildBoard(group) {
   const sw1BaseZ = sw1Button.position.z
   const knobBasePosition = knob.position.clone()
 
+  function updateLedBlink(now = performance.now()) {
+    const powered = powerOn && usbConnected
+    if (!powered) {
+      pwrLedMat.color.set('#6b1d20')
+      pwrLedMat.emissive.set('#000000')
+      pwrLedMat.emissiveIntensity = 0
+      pwrLedHalo.visible = false
+      return
+    }
+    if (!isRunning) {
+      pwrLedMat.color.set('#e34a4e')
+      pwrLedMat.emissive.set('#ff3b3f')
+      pwrLedMat.emissiveIntensity = 2.0
+      pwrLedHalo.visible = true
+      pwrLedHalo.material.opacity = 0.28
+      return
+    }
+    const blinkOn = Math.floor(now / 320) % 2 === 0
+    if (blinkOn) {
+      pwrLedMat.color.set('#ff8f92')
+      pwrLedMat.emissive.set('#ff2429')
+      pwrLedMat.emissiveIntensity = 3.4
+      pwrLedHalo.visible = true
+      pwrLedHalo.material.opacity = 0.65
+    } else {
+      pwrLedMat.color.set('#5a1619')
+      pwrLedMat.emissive.set('#220506')
+      pwrLedMat.emissiveIntensity = 0.1
+      pwrLedHalo.visible = false
+    }
+  }
+
   function updatePower() {
     const powered = powerOn && usbConnected
-    pwrLedMat.emissive.set(powered ? '#ff3b3f' : '#000000')
-    pwrLedMat.emissiveIntensity = powered ? 2.4 : 0
+    updateLedBlink()
     powerLever.position.y = powerOn ? 0 : 3
     drawOled(oledLines, powered)
   }
@@ -535,6 +581,11 @@ export function buildBoard(group) {
       oledLines = lines
       drawOled(oledLines, powerOn && usbConnected)
     },
+    setRunning(active) {
+      isRunning = Boolean(active)
+      updateLedBlink()
+    },
+    updateLedBlink,
   }
 }
 

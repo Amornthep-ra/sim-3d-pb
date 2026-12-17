@@ -13,7 +13,12 @@ export function createWaterLab({ all, range, changed, save, syncPanel }) {
     unit.slider.input.value = t
     unit.slider.valEl.textContent = format(t)
     if (unit.type === 'tank') {
-      unit.model.setSimState({waterTemp:t})
+      const showThermometer = unit.sim.showThermometer !== false
+      unit.model.setSimState({ waterTemp: t, showThermometer })
+      if (unit.thermoToggle) {
+        unit.thermoToggle.textContent = showThermometer ? 'ถอดหลอดอุณหภูมิ' : 'ใส่หลอดอุณหภูมิ'
+        unit.thermoToggle.setAttribute('aria-pressed', String(!showThermometer))
+      }
       const probe = owner(unit)
       if (probe) update(probe)
     }
@@ -60,6 +65,7 @@ export function createWaterLab({ all, range, changed, save, syncPanel }) {
     box.classList.add('soil-controls')
     if (unit.type === 'tank') {
       title.textContent = name(unit)
+      unit.sim.showThermometer = unit.sim.showThermometer !== false
       const actions = document.createElement('div')
       actions.className = 'water-presets'
       for (const [label, value] of [['เย็น',5], ['ปกติ',26.5], ['ร้อน',75]]) {
@@ -71,7 +77,18 @@ export function createWaterLab({ all, range, changed, save, syncPanel }) {
         button.onclick = () => setTemp(value)
         actions.append(button)
       }
-      box.append(unit.slider.row, actions)
+      const thermoToggle = document.createElement('button')
+      thermoToggle.type = 'button'
+      thermoToggle.className = 'soil-action'
+      thermoToggle.title = 'ถอดหรือใส่หลอดวัดอุณหภูมิบนถังน้ำ'
+      thermoToggle.onclick = () => {
+        unit.sim.showThermometer = unit.sim.showThermometer === false
+        update(unit)
+        changed()
+        save()
+      }
+      unit.thermoToggle = thermoToggle
+      box.append(unit.slider.row, actions, thermoToggle)
       update(unit)
     } else {
       title.textContent = 'DS18B20 #' + unit.id + ' · อุณหภูมิน้ำ'
