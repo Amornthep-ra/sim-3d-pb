@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="board.css">
 <link rel="stylesheet" href="editor.css">
+<link rel="stylesheet" href="blocks-editor.css">
 <link rel="stylesheet" href="camera.css">
 <link rel="stylesheet" href="fold.css">
 <link rel="stylesheet" href="soil.css">
@@ -316,14 +317,15 @@
             <div id="camera-dock-slot" class="dock-group"></div>
             <span class="dock-sep" aria-hidden="true"></span>
             <div class="dock-group">
-              <button id="jst-toggle" class="outline dock-btn" type="button" aria-pressed="false" title="ต่อสาย JST 2.0 3-pin (แดง/ขาว/ดำ) จากพอร์ต A0–A8 ไปยังเซนเซอร์">สาย JST 2.0</button>
-              <button id="servo-cable-toggle" class="outline dock-btn" type="button" aria-pressed="false" title="ต่อสาย Servo 3-pin (เหลือง/แดง/ดำ) เข้าช่อง SERVO 1–4 บนบอร์ด">สาย Servo</button>
-              <button id="wire-toggle" class="outline dock-btn" type="button" aria-pressed="false" title="ต่อสายจัมเปอร์ทีละเส้น">+ สายจัมเปอร์</button>
+              <button id="jst-toggle" class="outline dock-btn" type="button" aria-pressed="false" title="ต่อสาย JST 2.0 3-pin (แดง/ขาว/ดำ) จากพอร์ต A0–A8 ไปยังเซนเซอร์">JST</button>
+              <button id="servo-cable-toggle" class="outline dock-btn" type="button" aria-pressed="false" title="ต่อสาย Servo 3-pin (เหลือง/แดง/ดำ) เข้าช่อง SERVO 1–4 บนบอร์ด">Servo</button>
+              <button id="wire-toggle" class="outline dock-btn" type="button" aria-pressed="false" title="ต่อสายจัมเปอร์ทีละเส้น">จัมเปอร์</button>
             </div>
             <span class="dock-sep" aria-hidden="true"></span>
             <div class="dock-group">
-              <button id="view-toggle" class="outline dock-btn" type="button" aria-pressed="true" title="สลับมุมมอง 3D / ด้านบน">มุมมอง 3D</button>
-              <button id="labels-toggle" class="outline dock-btn" type="button" aria-pressed="true" title="แสดงหรือซ่อนป้ายชื่ออุปกรณ์บนพื้นที่ 3D">ป้ายชื่อ: เปิด</button>
+              <button id="view-toggle" class="outline dock-btn" type="button" aria-pressed="true" title="สลับมุมมอง 3D / ด้านบน">3D</button>
+              <button id="reset-board-angles" class="outline dock-icon" type="button" title="รีเซ็ตบอร์ดให้ตรง" aria-label="รีเซ็ตบอร์ดให้ตรง">⟲</button>
+              <button id="labels-toggle" class="outline dock-btn" type="button" aria-pressed="true" title="แสดงหรือซ่อนป้ายชื่ออุปกรณ์บนพื้นที่ 3D">ป้ายชื่อ</button>
               <button id="undo-btn" class="outline dock-icon" type="button" disabled title="ย้อนกลับ (Ctrl+Z)" aria-label="ย้อนกลับ">↶</button>
               <button id="redo-btn" class="outline dock-icon" type="button" disabled title="ทำซ้ำ (Ctrl+Y)" aria-label="ทำซ้ำ">↷</button>
               <button id="remove" class="outline dock-icon dock-danger" type="button" disabled title="ลบที่เลือก (Delete) หรือลากอุปกรณ์มาทิ้ง" aria-label="ลบที่เลือก">
@@ -337,11 +339,12 @@
       </div>
       <div id="circuit-tip" role="status">คลิกพินสองจุดเพื่อต่อสาย · ใช้โหมดมือเพื่อหมุนโมเดล 360° หรือเลื่อนฉาก</div>
     </section>
-    <section class="editor"><div class="editor-content"><div class="eyebrow">CODE EDITOR</div><div class="editor-head"><h2>เขียนโค้ด</h2><select id="sketch-preset" aria-label="เลือกตัวอย่างโค้ด"></select></div><label for="code">Arduino-style sketch</label><div class="sketch-editor">
+    <section class="editor"><div class="editor-content"><div class="eyebrow">CODE EDITOR</div><div class="editor-head"><div class="editor-head-row"><h2>เขียนโค้ด</h2><div class="editor-mode-tabs" role="group" aria-label="โหมดเขียนโค้ด"><button id="mode-code" class="editor-mode-tab" type="button" aria-pressed="true">Code</button><button id="mode-blocks" class="editor-mode-tab" type="button" aria-pressed="false">Block Code</button></div></div><select id="sketch-preset" aria-label="เลือกตัวอย่างโค้ด"></select></div><div id="editor-sync-notice" class="editor-sync-notice" role="status" hidden></div><label id="code-label" for="code">Arduino-style sketch</label><div class="sketch-editor" id="sketch-editor">
       <div id="sketch-lines" aria-hidden="true"></div>
       <pre id="sketch-colors" aria-hidden="true"></pre>
       <textarea id="code" maxlength="20000" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
     </div>
+    <div id="blocks-editor" class="blocks-editor" hidden></div>
     <div class="output-panel">
       <div class="output-tabs" role="tablist" aria-label="ผลลัพธ์การจำลอง">
         <button id="out-tab-console" class="output-tab" type="button" role="tab" aria-selected="true" aria-controls="out-pane-console">Serial</button>

@@ -8,6 +8,7 @@ import { createSoilLab, soilReading } from './soil-ui.js'
 import { soilAdc } from './soil-simulation.js'
 import { createLabScene } from './shared-scene.js'
 import { renderLabModelPreview } from './lab-models.js'
+import { initBlocksEditor } from './blocks-editor.js'
 import {
   initCamera, setTopView, cameraScale, visibleWorldBounds, getCameraState, isValidCameraState,
   resetCamera, fitView, zoomOutCamera, selectMode, handActive,
@@ -5065,12 +5066,30 @@ editorExpanded = window.matchMedia('(max-width:1280px)').matches
   ? false
   : (savedState?.editorExpanded ?? true)
 $('code').addEventListener('input', scheduleSave)
+initBlocksEditor({
+  container: $('blocks-editor'),
+  codeEl: $('code'),
+  modeCodeBtn: $('mode-code'),
+  modeBlockBtn: $('mode-blocks'),
+  sketchEditorEl: $('sketch-editor'),
+  noticeEl: $('editor-sync-notice'),
+})
+
+function resetBoardAngles() {
+  for (const unit of units) {
+    unit.model?.setAngles?.({ pitch: 0, yaw: 0, roll: 0 }, false)
+  }
+  drawWires()
+  scheduleSave()
+}
+
+$('reset-board-angles')?.addEventListener('click', resetBoardAngles)
 
 initCamera(() => {
   clearSelection()
   cancelPin()
   drawWires()
-}, startMove, savedState?.camera, () => { updateViewToggle(); drawWires(); scheduleSave() })
+}, startMove, savedState?.camera, () => { updateViewToggle(); drawWires(); scheduleSave() }, resetBoardAngles)
 initFold(drawWires, editorExpanded, expanded => {
   editorExpanded = expanded
   scheduleSave()
