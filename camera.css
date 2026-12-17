@@ -65,6 +65,20 @@
 .camera-tools button:hover:enabled {
   background: #223248;
 }
+.camera-tools button:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.camera-zoom-pct {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  padding: 0 1px;
+  color: var(--muted);
+  font: 600 11px/1 var(--mono);
+  user-select: none;
+}
 .camera-tools button[aria-pressed=true] {
   color: var(--sky);
   background: #163033;
@@ -94,9 +108,40 @@
   box-shadow: none;
 }
 #camera-dock-slot .camera-tools button {
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   border-radius: 999px;
+}
+
+.lab-dock {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  padding: 4px 10px;
+  gap: 5px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.lab-dock::-webkit-scrollbar {
+  display: none;
+}
+.lab-dock .dock-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+.lab-dock .dock-btn {
+  height: 30px;
+  padding: 0 9px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.lab-dock .dock-icon {
+  width: 28px;
+  height: 28px;
+  padding: 0;
 }
 
 @media (max-width: 520px) {

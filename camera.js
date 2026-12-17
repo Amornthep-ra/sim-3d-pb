@@ -92,12 +92,26 @@ export function selectMode() {
   setHand(false)
 }
 
+function updateZoomControls() {
+  const zoomInBtn = document.getElementById('tool-zoom-in')
+  const zoomOutBtn = document.getElementById('tool-zoom-out')
+  const zoomLabel = document.getElementById('camera-zoom-pct')
+  if (zoomInBtn) zoomInBtn.disabled = scale >= maxScale - 1e-6
+  if (zoomOutBtn) zoomOutBtn.disabled = scale <= minScale + 1e-6
+  if (zoomLabel) {
+    const pct = Math.round(scale * 100)
+    zoomLabel.textContent = `${pct}%`
+    zoomLabel.title = `ระดับซูมปัจจุบัน ${pct}%`
+  }
+}
+
 function updateView() {
   resetSurfaceScroll()
   world.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`
   const gridStep = Math.max(10, 16 * scale)
   surface.style.backgroundSize = `${gridStep}px ${gridStep}px`
   surface.style.backgroundPosition = `${panX}px ${panY}px`
+  updateZoomControls()
 }
 
 function centerView() {
@@ -140,10 +154,22 @@ export function fitView() {
 }
 
 export function resetCamera() {
+  topView = false
   pitch = initialPitch
   yaw = 0
   centerView()
   onViewChange()
+}
+
+export function zoomInCamera() {
+  if (scale >= maxScale - 1e-6) return false
+  const bounds = surface.getBoundingClientRect()
+  zoom(1.2, {
+    clientX: bounds.left + bounds.width / 2,
+    clientY: bounds.top + bounds.height / 2,
+  })
+  onViewChange()
+  return true
 }
 
 export function zoomOutCamera() {
@@ -168,7 +194,7 @@ function zoom(factor, point) {
   updateView()
 }
 
-export function initCamera(onChange, startMove, initialState = null, onCameraChange = () => {}) {
+export function initCamera(onChange, startMove, initialState = null, onCameraChange = () => {}, onReset = () => {}) {
   resetSurfaceScroll()
   const restoreInitialState = isValidCameraState(initialState)
   onViewChange = onCameraChange
@@ -192,8 +218,17 @@ export function initCamera(onChange, startMove, initialState = null, onCameraCha
   addButton('tool-select', 'เลือกอุปกรณ์และต่อสาย', () => { selectMode(); onChange() }, 'M4 3l16 10-7 1 4 6-3 2-4-7-5 5z')
   addButton('tool-hand', 'ลากอุปกรณ์เพื่อย้าย · ลากพื้นเพื่อเลื่อน · คลิกขวาลากเพื่อหมุนฉาก · ล้อเมาส์เพื่อซูม', () => { setHand(true); onChange() },
     'M7 12V5a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-13 4l-4-6c-1-2 1-3 3-2l2 2Z')
-  addButton('tool-reset', 'จัดมุมมองให้อยู่กึ่งกลาง', resetCamera,
-    'M12 3v4m0 10v4M3 12h4m10 0h4M6.3 6.3l2.8 2.8m5.8 5.8 2.8 2.8m0-11.4-2.8 2.8m-5.8 5.8-2.8 2.8')
+  addButton('tool-reset', 'รีเซ็ตมุมกล้องและจัดบอร์ดให้ตรงกลาง', () => {
+    resetCamera()
+    onReset()
+  }, 'M12 3v4m0 10v4M3 12h4m10 0h4M6.3 6.3l2.8 2.8m5.8 5.8 2.8 2.8m0-11.4-2.8 2.8m-5.8 5.8-2.8 2.8')
+  addButton('tool-zoom-out', 'ซูมออก (-)', zoomOutCamera, 'M5 12h14')
+  const zoomPct = document.createElement('span')
+  zoomPct.id = 'camera-zoom-pct'
+  zoomPct.className = 'camera-zoom-pct'
+  zoomPct.setAttribute('aria-live', 'polite')
+  tools.append(zoomPct)
+  addButton('tool-zoom-in', 'ซูมเข้า (+)', zoomInCamera, 'M12 5v14M5 12h14')
   ;(surface.querySelector('#camera-dock-slot') || surface).append(tools)
   selectMode()
   updateView()
