@@ -133,6 +133,11 @@ function closeManual() {
 $('open-manual').onclick = openManual
 $('picker-open-manual').onclick = openManual
 $('back-to-lab').onclick = closeManual
+$('manual-start-lab')?.addEventListener('click', closeManual)
+$('help-open-manual')?.addEventListener('click', () => {
+  $('help')?.close?.()
+  openManual()
+})
 
 function activateManualPoint(number) {
   document.querySelectorAll('[data-guide]').forEach(element => {
@@ -4176,36 +4181,98 @@ function diagnoseCircuit(level) {
   const list = $('diag-list')
   if (badge && list) {
     const errors = issues.filter(i => i.severity === 'error')
+    const usbOk = $('usb-toggle')?.getAttribute('aria-pressed') === 'true'
+    const powerOk = ($('oled-inline-meta')?.textContent || '').includes('Power: ON')
+    const codeText = $('code')?.value || ''
+    const codeOk = codeText.trim().length > 0
+    const hasButtonWait = /(IO15|SW1)\s*\(/i.test(codeText)
+    const wiringOk = errors.length === 0 && issues.length === 0
+
+    const checklist = [
+      {
+        ok: usbOk,
+        title: 'USB Type-C',
+        detail: usbOk ? 'เสียบสาย USB อยู่' : 'ยังไม่เสียบสาย USB เข้าบอร์ด',
+        actionLabel: usbOk ? null : 'เสียบ USB',
+        action: () => $('usb-toggle')?.click(),
+      },
+      {
+        ok: powerOk,
+        title: 'สวิตช์ Power',
+        detail: powerOk ? 'เปิดไฟเลี้ยง ON แล้ว' : 'สวิตช์ Power บนบอร์ดยัง OFF อยู่',
+        actionLabel: null,
+      },
+      {
+        ok: wiringOk,
+        title: 'สายไฟ & ขาอุปกรณ์',
+        detail: wiringOk ? 'ไม่พบสายชนหรือขาด' : `พบ ${issues.length} จุดที่ต้องตรวจ`,
+        actionLabel: wiringOk ? null : 'เปิดแท็บอุปกรณ์',
+        action: () => $('toggle-left-drawer')?.click(),
+      },
+      {
+        ok: codeOk,
+        title: 'โค้ดโปรแกรม',
+        detail: codeOk ? 'มีโค้ดพร้อมรัน' : 'ยังไม่มีโค้ดในช่องเขียนโค้ด',
+        actionLabel: codeOk ? null : 'เปิดคู่มือ',
+        action: () => openManual(),
+      },
+    ]
+
+    const missingCount = checklist.filter(c => !c.ok).length
     badge.classList.remove('diag-ok', 'diag-warn', 'diag-error')
     if (errors.length) {
       badge.classList.add('diag-error')
       badge.textContent = `✕ ลัดวงจร (${errors.length})`
-    } else if (issues.length) {
+    } else if (missingCount > 0) {
       badge.classList.add('diag-warn')
-      badge.textContent = `⚠ ${issues.length} คำเตือน`
+      badge.textContent = `⚠ ขาด ${missingCount} อย่าง`
     } else {
       badge.classList.add('diag-ok')
-      badge.textContent = '✓ วงจรปกติ'
+      badge.textContent = '✓ พร้อมรัน'
     }
+
     list.replaceChildren()
-    if (!issues.length) {
-      const ok = document.createElement('div')
-      ok.className = 'diag-empty'
-      ok.textContent = '✓ ไม่พบจุดลัดวงจรหรือการต่อไฟผิดพลาด'
-      list.append(ok)
-    } else {
-      for (const issue of issues) {
-        const btn = document.createElement('button')
-        btn.type = 'button'
-        btn.className = `diag-item ${issue.severity}`
-        btn.innerHTML = `<strong>${issue.title}</strong><span>${issue.detail}</span>`
-        btn.onclick = () => {
+    const checkWrap = document.createElement('div')
+    checkWrap.className = 'diag-checklist'
+    for (const item of checklist) {
+      const row = document.createElement('div')
+      row.className = `diag-check-row ${item.ok ? 'is-pass' : 'is-fail'}`
+      const text = document.createElement('div')
+      text.className = 'diag-check-text'
+      text.innerHTML = `<strong>${item.ok ? '✓' : '!'} ${item.title}</strong><span>${item.detail}</span>`
+      row.append(text)
+      if (item.actionLabel && item.action) {
+        const qBtn = document.createElement('button')
+        qBtn.type = 'button'
+        qBtn.className = 'diag-quick-btn'
+        qBtn.textContent = item.actionLabel
+        qBtn.onclick = () => {
           $('diag-menu').open = false
-          if (issue.unit) selectUnit(issue.unit)
-          else if (issue.wireIndex >= 0) selectWireAt(issue.wireIndex)
+          item.action()
         }
-        list.append(btn)
+        row.append(qBtn)
       }
+      checkWrap.append(row)
+    }
+    if (hasButtonWait) {
+      const tip = document.createElement('div')
+      tip.className = 'diag-check-row is-tip'
+      tip.innerHTML = '<div class="diag-check-text"><strong>ℹ คำแนะนำปุ่ม SW1</strong><span>โค้ดมี IO15() / SW1() — หลังกด Run ให้กดปุ่มแดง SW1 บนบอร์ด</span></div>'
+      checkWrap.append(tip)
+    }
+    list.append(checkWrap)
+
+    for (const issue of issues) {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = `diag-item ${issue.severity}`
+      btn.innerHTML = `<strong>${issue.title}</strong><span>${issue.detail}</span>`
+      btn.onclick = () => {
+        $('diag-menu').open = false
+        if (issue.unit) selectUnit(issue.unit)
+        else if (issue.wireIndex >= 0) selectWireAt(issue.wireIndex)
+      }
+      list.append(btn)
     }
   }
 
@@ -4770,11 +4837,40 @@ function start() {
   advance()
 }
 
+$('pre-run-fix')?.addEventListener('click', () => $('pre-run-dialog')?.close?.())
+$('pre-run-anyway')?.addEventListener('click', () => {
+  $('pre-run-dialog')?.close?.()
+  start()
+})
+
 $('run').onclick = () => {
   if (running) {
     stop()
     log('หยุดการจำลองแล้ว')
-  } else start()
+    return
+  }
+  const missing = []
+  if ($('usb-toggle')?.getAttribute('aria-pressed') !== 'true') {
+    missing.push('สาย USB Type-C ยังไม่ได้เสียบ')
+  }
+  if (!($('oled-inline-meta')?.textContent || '').includes('Power: ON')) {
+    missing.push('สวิตช์ Power บนบอร์ดยังปิด (OFF) อยู่')
+  }
+  if (!($('code')?.value || '').trim()) {
+    missing.push('ยังไม่มีโค้ดในช่องเขียนโค้ด')
+  }
+  const dlg = $('pre-run-dialog')
+  const mList = $('pre-run-missing-list')
+  if (missing.length && dlg && mList) {
+    mList.replaceChildren(...missing.map(m => {
+      const li = document.createElement('li')
+      li.textContent = m
+      return li
+    }))
+    dlg.showModal()
+    return
+  }
+  start()
 }
 
 // ---------- Basic CSS 3D fallback for simple parts (LED, resistor, switch, IC) ----------
