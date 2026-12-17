@@ -1,7 +1,11 @@
-import { createWaterLab, waterReading, waterSketch } from './water-ui.js'
-import { createSoilLab, soilReading, soilSketch } from './soil-ui.js'
+import { compile } from './arduino/compiler.js'
+import { createInterpreter } from './arduino/interpreter.js'
+import { SKETCH_PRESETS } from './arduino/presets.js'
+import { parsePlotterLine, playBeepSound } from './arduino/extras.js'
+import { markSketchError } from './editor.js'
+import { createWaterLab, waterReading } from './water-ui.js'
+import { createSoilLab, soilReading } from './soil-ui.js'
 import { soilAdc } from './soil-simulation.js'
-import { compileSketch, resolvePinName, parsePlotterLine, playBeepSound } from './arduino-runtime.js'
 import { createLabScene } from './shared-scene.js'
 import {
   initCamera, setTopView, cameraScale, visibleWorldBounds, getCameraState, isValidCameraState,
@@ -172,333 +176,6 @@ const components = {
   home: { label: 'Home', shortLabel: 'Home', pins: [], prop: true, hint: 'โมเดลบ้าน 3D' },
 }
 
-const SKETCH_PRESETS = [
-  {
-    name: 'ตัวอย่างโค้ด: ปุ่ม SW1 + Knob บน OLED',
-    code: `int count = 0;
-int lastButton = 0;
-
-void setup() {
-  oled.clear();
-  oled.println("SW1 & KNOB READY");
-}
-
-void loop() {
-  int now = digitalRead(15);
-  if (now == 1 && lastButton == 0) {
-    count = count + 1;
-  }
-  lastButton = now;
-  oled.clear();
-  oled.println("SW1 Press: " + count);
-  oled.println("Knob: " + knobRead());
-  delay(50);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: ไฟกะพริบ (Blink GPIO13)',
-    code: `void setup() {
-  pinMode(13, OUTPUT);
-}
-
-void loop() {
-  digitalWrite(13, HIGH);
-  delay(500);
-  digitalWrite(13, LOW);
-  delay(500);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: สวิตช์คุม LED',
-    code: `// ต่อสวิตช์ระหว่าง GPIO13 กับ GND และ LED ผ่านตัวต้านทานที่ GPIO23
-void setup() {
-  pinMode(13, INPUT_PULLUP);
-  pinMode(23, OUTPUT);
-}
-
-void loop() {
-  digitalWrite(23, !digitalRead(13));
-  delay(20);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: หมุน Servo 0°–180° (SERVO1 / GPIO23)',
-    code: `// เสียบสาย Servo 3-pin (เหลือง–แดง–ดำ) จาก Servo Motor เข้าช่อง SERVO1 (GPIO23)
-#include <Servo.h>
-Servo myServo;
-
-void setup() {
-  myServo.attach(23);
-}
-
-void loop() {
-  myServo.write(0);
-  delay(500);
-  myServo.write(90);
-  delay(500);
-  myServo.write(180);
-  delay(500);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: ควบคุม Relay RM01 (A2) ตัดต่ออุปกรณ์',
-    code: `// ต่อสาย JST 2.0: Relay RM01 ↔ พอร์ต A2 (GPIO32)
-// ต่อสายจัมเปอร์: 5V ↔ C, NO ↔ ขั้วบวก (+) ปั๊มน้ำ/LED, ขั้วลบ (-) ↔ GND
-void setup() {
-  Serial.begin(115200);
-  pinMode(A2, OUTPUT);
-}
-
-void loop() {
-  digitalWrite(A2, HIGH);
-  Serial.println("Relay ON (C <-> NO)");
-  delay(1500);
-  digitalWrite(A2, LOW);
-  Serial.println("Relay OFF (C <-> NC)");
-  delay(1500);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: อ่านค่า DHT22 แสดงผล Serial',
-    code: `// ต่อ VCC, GND และ DATA ของ DHT22 เข้ากับบอร์ด (ตัวอย่างใช้ DATA ที่ GPIO13)
-void setup() {
-  Serial.begin(115200);
-}
-
-void loop() {
-  Serial.print("อุณหภูมิ: ");
-  Serial.println(dhtReadTemp(13));
-  Serial.print("ความชื้น: ");
-  Serial.println(dhtReadHumid(13));
-  delay(1000);
-}`,
-  },
-  {
-    probeType: 'soil01',
-    name: 'ตัวอย่างโค้ด: รดน้ำอัตโนมัติ (Soil01 A0 → ปั๊มน้ำ M1)',
-    code: `// ต่อสาย JST 2.0: Soil01 ↔ พอร์ต A0
-// ต่อสายจัมเปอร์: ปั๊มน้ำ (+) ↔ M1, (-) ↔ GND
-void setup() {
-  Serial.begin(115200);
-  pinMode(M1, OUTPUT);
-}
-
-void loop() {
-  int soil = analogRead(A0);
-  Serial.println(soil);
-  if (soil < 1800) {
-    digitalWrite(M1, HIGH);
-    Serial.println("ดินแห้ง -> เปิดปั๊มน้ำ");
-  } else {
-    digitalWrite(M1, LOW);
-    Serial.println("ดินชื้น -> ปิดปั๊มน้ำ");
-  }
-  delay(800);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: วัดแสงอัตโนมัติ (LDR01 A0 → GPIO23)',
-    code: `// ต่อสาย JST 2.0: LDR01 ↔ พอร์ต A0
-// ต่อ LED ผ่านตัวต้านทานเข้ากับ GPIO23 และ GND
-void setup() {
-  Serial.begin(115200);
-  pinMode(23, OUTPUT);
-}
-
-void loop() {
-  int light = analogRead(A0);
-  Serial.println(light);
-  if (light < 1500) {
-    digitalWrite(23, HIGH);
-    Serial.println("มืด -> เปิดไฟ");
-  } else {
-    digitalWrite(23, LOW);
-    Serial.println("สว่าง -> ปิดไฟ");
-  }
-  delay(600);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: IR Sensor ตรวจจับวัตถุ (DO → A2)',
-    code: `// ต่อสายจัมเปอร์: IR VCC↔5V, GND↔GND, DO↔GPIO32(A2)
-void setup() {
-  Serial.begin(115200);
-  pinMode(A2, INPUT);
-  pinMode(23, OUTPUT);
-}
-
-void loop() {
-  int detected = digitalRead(A2);
-  if (detected == 0) {
-    digitalWrite(23, HIGH);
-    Serial.println("ตรวจพบวัตถุ/เปลวไฟ!");
-  } else {
-    digitalWrite(23, LOW);
-    Serial.println("ปกติ");
-  }
-  delay(500);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: อ่านค่า DHT11 (JST → A0)',
-    code: `// ต่อสาย JST 2.0: DHT11 ↔ พอร์ต A0
-void setup() {
-  Serial.begin(115200);
-}
-
-void loop() {
-  float temp = dhtReadTemp(A0);
-  float humid = dhtReadHumid(A0);
-  Serial.println(temp);
-  Serial.println(humid);
-  delay(1000);
-}`,
-  },
-  {
-    probeType: 'ds18b20',
-    name: 'ตัวอย่างโค้ด: วัดอุณหภูมิในน้ำ DS18B20 (JST → A0)',
-    code: `// ต่อสาย JST 2.0: DS18B20 (WT02) ↔ พอร์ต A0
-void setup() {
-  Serial.begin(115200);
-  pinMode(M1, OUTPUT);
-}
-
-void loop() {
-  float waterTemp = ds18b20Read(A0);
-  Serial.println(waterTemp);
-  if (waterTemp > 35) {
-    digitalWrite(M1, HIGH);
-    Serial.println("น้ำร้อน -> เปิดปั๊มระบาย");
-  } else {
-    digitalWrite(M1, LOW);
-  }
-  delay(800);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: คำสั่ง NKP_ONE แท้ (knob + servo + for + beep)',
-    code: `#include <NKP_ONE.h>
-#define SERVO_CH 1
-
-void sweepServo(int stepDeg) {
-  for (int deg = 0; deg <= 180; deg += stepDeg) {
-    servo(SERVO_CH, deg);
-    oled.clear();
-    oled.println("NKP_ONE Sweep");
-    oled.println("Angle: " + deg);
-    oled.println("Knob : " + knob(100) + "%");
-    Serial.println("Angle:" + deg + " Knob:" + knob(100));
-    delay(250);
-  }
-}
-
-void setup() {
-  NKP_ONE();
-  beep(880, 120);
-}
-
-void loop() {
-  int val = knob(180);
-  servo(SERVO_CH, val);
-  oled.clear();
-  oled.println("Knob -> Servo1");
-  oled.println("Angle: " + val + " deg");
-  oled.println("Press SW1 to Sweep");
-  Serial.println("Knob:" + knob() + " Angle:" + val);
-  if (SW1() == 1) {
-    beep(1200, 100);
-    sweepServo(45);
-  }
-  delay(200);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: Serial Monitor 2 ทาง + กราฟสด (Plotter)',
-    code: `// พิมพ์ ON หรือ OFF ในช่องส่งข้อความใต้ Serial Monitor
-// แล้วสลับไปแท็บ "กราฟสด" เพื่อดูกราฟค่า A0 และ Knob แบบเรียลไทม์
-void setup() {
-  Serial.begin(115200);
-  pinMode(M1, OUTPUT);
-  Serial.println("พิมพ์ ON / OFF หรือ BEEP เพื่อสั่งบอร์ด");
-}
-
-void loop() {
-  if (Serial.available() > 0) {
-    String cmd = Serial.readString();
-    cmd.trim();
-    if (cmd == "ON" || cmd == "on") {
-      digitalWrite(M1, HIGH);
-      beep(1000, 120);
-      Serial.println("รับคำสั่ง ON -> เปิด M1 แล้ว");
-    } else if (cmd == "OFF" || cmd == "off") {
-      digitalWrite(M1, LOW);
-      beep(520, 120);
-      Serial.println("รับคำสั่ง OFF -> ปิด M1 แล้ว");
-    } else if (cmd == "BEEP" || cmd == "beep") {
-      beep(1320, 160);
-      Serial.println("BEEP!");
-    } else {
-      Serial.println("ได้รับข้อความ: " + cmd);
-    }
-  }
-  int a0 = analog(0);
-  int k = knob();
-  Serial.println("A0:" + a0 + " Knob:" + k);
-  delay(350);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: Ultrasonic HC-SR04 วัดระยะ + Buzzer แจ้งเตือน',
-    code: `// ต่อ HC-SR04: VCC -> 5V, GND -> GND, TRIG -> GPIO23, ECHO -> GPIO19
-// ต่อ Buzzer: (+) -> M1, (-) -> GND
-void setup() {
-  Serial.begin(115200);
-  pinMode(M1, OUTPUT);
-}
-
-void loop() {
-  int dist = ultrasonicRead(23, 19);
-  Serial.println("Distance:" + dist);
-  oled.clear();
-  oled.println("HC-SR04 SONAR");
-  oled.println("Dist: " + dist + " cm");
-  if (dist > 0 && dist < 25) {
-    digitalWrite(M1, HIGH);
-    oled.println("ALERT: ใกล้เกิน 25cm!");
-  } else {
-    digitalWrite(M1, LOW);
-    oled.println("STATUS: ปลอดภัย");
-  }
-  delay(350);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: Relay RM01 (A2) คุมพัดลม 5V / มอเตอร์ DC',
-    code: `// ต่อ Relay RM01 (JST 2.0) -> A2
-// ต่อไฟผ่านรีเลย์: 5V -> C, NO -> พัดลม 5V หรือ DC Motor (+), (-) -> GND
-void setup() {
-  Serial.begin(115200);
-  pinMode(A2, OUTPUT);
-}
-
-void loop() {
-  int k = knob(100);
-  oled.clear();
-  oled.println("Knob: " + k + "%");
-  if (k >= 50) {
-    digitalWrite(A2, HIGH);
-    oled.println("RELAY ON -> FAN/MOTOR");
-  } else {
-    digitalWrite(A2, LOW);
-    oled.println("RELAY OFF");
-  }
-  Serial.println("Knob:" + k);
-  delay(300);
-}`,
-  },
-]
-
-SKETCH_PRESETS.push({ ...soilSketch, probeType:'soil01' }, { ...waterSketch, probeType:'ds18b20' })
 const presetSelect = $('sketch-preset')
 let presetWiring = null
 const availableSketches = new Map()
@@ -561,7 +238,6 @@ let oledBuffer = []
 let sw1Pressed = false
 let knobValue = 2048
 let powerOn = true
-let ioWaitConsoleShown = false
 
 function drawFittedOledLine(ctx, rawText, x, y, maxWidth, baseSize = 26, minSize = 14) {
   const text = String(rawText ?? '')
@@ -4334,10 +4010,15 @@ function renderSignals() {
   drawWires()
 }
 
-// ---------- Safe Arduino & NKP_ONE Runtime Executor ----------
-
+// Arduino runtime bridge. Keep live circuit and UI state outside the interpreter.
 let oledExplicitlyUsed = false
 let pwmOutputs = {}
+
+function reportSketchError(error) {
+  setOutputTab('console')
+  $('console').textContent = error.message
+  markSketchError(error.line)
+}
 
 function log(message, { mirrorOled = true, plot = true } = {}) {
   const str = String(message)
@@ -4378,6 +4059,7 @@ function stop() {
 }
 
 function start() {
+  markSketchError()
   if (!powerOn) {
     $('console').textContent = 'สวิตช์ไฟเลี้ยงปิดอยู่ — กรุณาเปิดสวิตช์ Power ก่อนกด Run'
     updateOledPopup()
@@ -4396,9 +4078,9 @@ function start() {
   const board = boards[openedBoard]
   let program
   try {
-    program = compileSketch($('code').value, board, portAliases)
+    program = compile($('code').value, board)
   } catch (error) {
-    $('console').textContent = error.message
+    reportSketchError(error)
     return
   }
   modes = {}
@@ -4407,13 +4089,10 @@ function start() {
   ledSafetyWarningShown = false
   oledBuffer = []
   oledExplicitlyUsed = false
-  ioWaitConsoleShown = false
+  let ioWaitConsoleShown = false
   serialRxBuffer = ''
   let serialLineBuf = ''
   clearPlotter()
-  const simStartTime = performance.now()
-  const globalEnv = {}
-  const scopeStack = [globalEnv]
   running = true
   soilLab.clock.start()
   $('run-state').classList.add('running')
@@ -4440,39 +4119,6 @@ function start() {
     log(message, { mirrorOled: false, plot: false })
   }
 
-  function readVar(name) {
-    for (let i = scopeStack.length - 1; i >= 0; i--) {
-      if (Object.hasOwn(scopeStack[i], name)) return scopeStack[i][name]
-    }
-    return 0
-  }
-
-  function writeVar(name, value, declareLocal = false) {
-    if (declareLocal) {
-      scopeStack[scopeStack.length - 1][name] = value
-      return
-    }
-    for (let i = scopeStack.length - 1; i >= 0; i--) {
-      if (Object.hasOwn(scopeStack[i], name)) {
-        scopeStack[i][name] = value
-        return
-      }
-    }
-    scopeStack[scopeStack.length - 1][name] = value
-  }
-
-  function resolveExprPin(expr) {
-    if (expr.kind === 'pinLit') return expr.resolved
-    if (expr.kind === 'var') {
-      if (Object.hasOwn(portAliases, expr.name)) return portAliases[expr.name]
-      if (Object.hasOwn(board.pins, expr.name)) return expr.name
-      const val = readVar(expr.name)
-      return resolvePinName(val, board, portAliases)
-    }
-    const val = evalExpr(expr)
-    return resolvePinName(val, board, portAliases)
-  }
-
   function driveServoOnPin(pinName, angle, warnKey) {
     const boardPin = units[0]?.pins[pinName]
     const servo = units.find(unit => unit.type === 'servo' && (
@@ -4487,7 +4133,7 @@ function start() {
     }
   }
 
-  function readSerialMethod(method, args) {
+  function serialRead(method, args) {
     if (method === 'available') return serialRxBuffer.length
     if (method === 'read') {
       if (!serialRxBuffer.length) return -1
@@ -4497,7 +4143,7 @@ function start() {
     }
     if (method === 'readString' || method === 'readStringUntil') {
       if (!serialRxBuffer.length) return ''
-      const delim = method === 'readStringUntil' && args.length ? String(evalExpr(args[0])) : '\n'
+      const delim = method === 'readStringUntil' && args.length ? String(args[0]) : '\n'
       const idx = serialRxBuffer.indexOf(delim)
       if (idx >= 0) {
         const out = serialRxBuffer.slice(0, idx)
@@ -4520,35 +4166,30 @@ function start() {
     return 0
   }
 
-  function evalHwRead(fn, args) {
+  function ultrasonicRead(trigPinName, echoPinName) {
+    const trigPin = units[0]?.pins[trigPinName]
+    const echoPin = units[0]?.pins[echoPinName]
+    const signalLevel = signalNetwork()
+    const sensor = units.find(unit => unit.type === 'ultrasonic' && (
+      trigPinName !== echoPinName
+        ? (directlyConnected(trigPin, unit.pins.TRIG) && directlyConnected(echoPin, unit.pins.ECHO))
+        : (directlyConnected(echoPin, unit.pins.ECHO) || directlyConnected(trigPin, unit.pins.TRIG))
+    ))
+    if (sensor && signalLevel(sensor.pins.VCC) === 1 && signalLevel(sensor.pins.GND) === 0) {
+      return Math.round(sensor.sim.distance ?? 45)
+    }
+    if (sensor) {
+      warnSensorOnce('ultrasonic:' + trigPinName, 'จ่ายไฟ VCC (5V) และ GND ให้ HC-SR04 ก่อนอ่าน ultrasonicRead()')
+    } else {
+      warnSensorOnce('ultrasonic:' + trigPinName, `ต่อขา TRIG (${trigPinName}) และ ECHO (${echoPinName}) ของ HC-SR04 ก่อนเรียก ultrasonicRead()`)
+    }
+    return 0
+  }
+
+  function read(fn, pin) {
     if (fn === 'SW1' || fn === 'sw1' || fn === 'buttonRead') return sw1Pressed ? 1 : 0
-    if (fn === 'knobRead') return knobValue
-    if (fn === 'knob') {
-      if (args.length === 0) return knobValue
-      if (args.length === 1) {
-        const maxOut = Number(evalExpr(args[0])) || 100
-        return Math.round((knobValue / 4095) * maxOut)
-      }
-      const lo = Number(evalExpr(args[0])) || 0
-      const hi = Number(evalExpr(args[1])) || 100
-      return Math.round(lo + (knobValue / 4095) * (hi - lo))
-    }
-    if (fn === 'nkpAnalog') {
-      const ch = Math.round(Number(evalExpr(args[0])))
-      if (!Number.isInteger(ch) || ch < 0 || ch > 8) {
-        warnSensorOnce('analog:' + ch, 'analog() รองรับช่อง A0–A8 (ระบุเลข 0 ถึง 8)')
-        return 0
-      }
-      return evalHwRead('analogRead', [{ kind: 'pinLit', raw: 'A' + ch, resolved: portAliases['A' + ch] }])
-    }
+    if (fn === 'knobRead' || (fn === 'analogRead' && pin === 'GPIO36')) return knobValue
     if (fn === 'analogRead') {
-      const rawArg = args[0]
-      const rawVal = rawArg?.kind === 'lit' ? String(rawArg.value)
-        : rawArg?.kind === 'var' && !Object.hasOwn(portAliases, rawArg.name) && !Object.hasOwn(board.pins, rawArg.name)
-          ? String(readVar(rawArg.name))
-          : rawArg?.kind === 'var' ? rawArg.name : null
-      if (rawVal === '36' || rawVal === 'GPIO36') return knobValue
-      const pin = resolveExprPin(rawArg)
       const analogSensor = findJstSensorOnPin(pin)
       const boardPin = units[0]?.pins[pin]
       const level = signalNetwork()
@@ -4575,17 +4216,10 @@ function start() {
       return readAnalogValue(pin)
     }
     if (fn === 'digitalRead') {
-      const rawArg = args[0]
-      const rawVal = rawArg?.kind === 'lit' ? String(rawArg.value)
-        : rawArg?.kind === 'var' && !Object.hasOwn(portAliases, rawArg.name) && !Object.hasOwn(board.pins, rawArg.name)
-          ? String(readVar(rawArg.name))
-          : rawArg?.kind === 'var' ? rawArg.name : null
-      if (rawVal === '15' || rawVal === 'GPIO15') return sw1Pressed ? 0 : 1
-      const pin = resolveExprPin(rawArg)
+      if (pin === 'GPIO15') return sw1Pressed ? 0 : 1
       return signalNetwork()(units[0].pins[pin]) ?? 0
     }
     if (fn === 'dhtReadTemp' || fn === 'dhtReadHumid') {
-      const pin = resolveExprPin(args[0])
       const s = findJstSensorOnPin(pin)
       if (s?.type === 'dht11' && isJstUnitPowered(s)) {
         return fn === 'dhtReadTemp' ? s.sim.temp : s.sim.humid
@@ -4597,454 +4231,127 @@ function start() {
         return fn === 'dhtReadTemp' ? sensor.sim.temp : sensor.sim.humid
       }
       if (sensor) {
-        warnSensorOnce(fn + ':' + pin, `จ่ายไฟ VCC และต่อ GND ให้เซนเซอร์ DHT ก่อนเรียก ${fn}(${pin})`)
+        warnSensorOnce(fn + ':' + pin,
+          `จ่ายไฟ VCC และต่อ GND ให้เซนเซอร์ DHT ก่อนเรียก ${fn}(${pin})`)
       } else if (s) {
-        warnSensorOnce(fn + ':' + pin, `จ่ายไฟให้เซนเซอร์ DHT ก่อนเรียก ${fn}(${pin})`)
+        warnSensorOnce(fn + ':' + pin,
+          `จ่ายไฟให้เซนเซอร์ DHT ก่อนเรียก ${fn}(${pin})`)
       } else {
-        warnSensorOnce(fn + ':' + pin, `ต่อเซนเซอร์ DHT11/DHT22 ที่พิน ${pin} ก่อนเรียก ${fn}(${pin})`)
+        warnSensorOnce(fn + ':' + pin,
+          `ต่อเซนเซอร์ DHT11/DHT22 ที่พิน ${pin} ก่อนเรียก ${fn}(${pin})`)
       }
       return 0
     }
     if (fn === 'ds18b20Read') {
-      const pin = resolveExprPin(args[0])
       const s = findJstSensorOnPin(pin)
       if (s?.type === 'ds18b20' && isJstUnitPowered(s)) return waterReading(s)
       if (s?.type === 'ds18b20') {
-        warnSensorOnce('ds18b20Read:' + pin, `จ่ายไฟให้เซนเซอร์ DS18B20 ก่อนเรียก ds18b20Read(${pin})`)
+        warnSensorOnce('ds18b20Read:' + pin,
+          `จ่ายไฟให้เซนเซอร์ DS18B20 ก่อนเรียก ds18b20Read(${pin})`)
       } else {
-        warnSensorOnce('ds18b20Read:' + pin, `ต่อเซนเซอร์ DS18B20 ที่พิน ${pin} ก่อนเรียก ds18b20Read(${pin})`)
+        warnSensorOnce('ds18b20Read:' + pin,
+          `ต่อเซนเซอร์ DS18B20 ที่พิน ${pin} ก่อนเรียก ds18b20Read(${pin})`)
       }
       return 0
     }
-    if (fn === 'ultrasonicRead') {
-      const trigPinName = resolveExprPin(args[0])
-      const echoPinName = args.length >= 2 ? resolveExprPin(args[1]) : trigPinName
-      const trigPin = units[0]?.pins[trigPinName]
-      const echoPin = units[0]?.pins[echoPinName]
-      const signalLevel = signalNetwork()
-      const sensor = units.find(unit => unit.type === 'ultrasonic' && (
-        args.length >= 2
-          ? (directlyConnected(trigPin, unit.pins.TRIG) && directlyConnected(echoPin, unit.pins.ECHO))
-          : (directlyConnected(echoPin, unit.pins.ECHO) || directlyConnected(trigPin, unit.pins.TRIG))
-      ))
-      if (sensor && signalLevel(sensor.pins.VCC) === 1 && signalLevel(sensor.pins.GND) === 0) {
-        return Math.round(sensor.sim.distance ?? 45)
-      }
-      if (sensor) {
-        warnSensorOnce('ultrasonic:' + trigPinName, 'จ่ายไฟ VCC (5V) และ GND ให้ HC-SR04 ก่อนอ่าน ultrasonicRead()')
-      } else {
-        warnSensorOnce('ultrasonic:' + trigPinName, `ต่อขา TRIG (${trigPinName}) และ ECHO (${echoPinName}) ของ HC-SR04 ก่อนเรียก ultrasonicRead()`)
-      }
-      return 0
-    }
-    return 0
+    throw new Error('ไม่รู้จักคำสั่งอ่านค่า ' + fn)
   }
 
-  function evalBuiltin(fn, args) {
-    if (fn === 'millis') return Math.floor(performance.now() - simStartTime)
-    if (fn === 'micros') return Math.floor((performance.now() - simStartTime) * 1000)
-    const vals = args.map(evalExpr)
-    if (fn === 'abs') return Math.abs(Number(vals[0]) || 0)
-    if (fn === 'min') return Math.min(Number(vals[0]) || 0, Number(vals[1]) || 0)
-    if (fn === 'max') return Math.max(Number(vals[0]) || 0, Number(vals[1]) || 0)
-    if (fn === 'constrain') {
-      const x = Number(vals[0]) || 0
-      const lo = Number(vals[1]) || 0
-      const hi = Number(vals[2]) || 0
-      return Math.max(lo, Math.min(hi, x))
-    }
-    if (fn === 'map') {
-      const [x, inMin, inMax, outMin, outMax] = vals.map(v => Number(v) || 0)
-      if (inMax === inMin) return outMin
-      return Math.round(((x - inMin) * (outMax - outMin)) / (inMax - inMin) + outMin)
-    }
-    if (fn === 'sqrt') return Math.sqrt(Math.max(0, Number(vals[0]) || 0))
-    if (fn === 'pow') return Math.pow(Number(vals[0]) || 0, Number(vals[1]) || 0)
-    if (fn === 'round') return Math.round(Number(vals[0]) || 0)
-    if (fn === 'random') {
-      if (vals.length === 1) return Math.floor(Math.random() * Math.max(1, Number(vals[0]) || 1))
-      const lo = Number(vals[0]) || 0
-      const hi = Number(vals[1]) || 1
-      return Math.floor(lo + Math.random() * Math.max(1, hi - lo))
-    }
-    if (fn === 'String') return String(vals[0] ?? '')
-    if (fn === 'int') return Math.trunc(Number(vals[0]) || 0)
-    if (fn === 'float') return Number(vals[0]) || 0
-    return 0
-  }
-
-  // Synchronous evaluator for value-returning user functions inside expressions
-  function runFunctionSync(fnDef, argValues, depth = 0) {
-    if (depth > 32) throw Error('เรียกฟังก์ชันซ้อนกันลึกเกินไป: ' + fnDef.name)
-    const localScope = {}
-    fnDef.params.forEach((p, idx) => { localScope[p] = argValues[idx] ?? 0 })
-    scopeStack.push(localScope)
-    let retVal = 0
-    let steps = 0
-    const execBlockSync = stmts => {
-      for (const s of stmts) {
-        if (++steps > 2000) throw Error('ลูปในฟังก์ชัน ' + fnDef.name + ' ทำงานนานเกินไป')
-        if (s.kind === 'noop') continue
-        if (s.kind === 'return') { retVal = s.expr ? evalExpr(s.expr, depth + 1) : 0; return 'return' }
-        if (s.kind === 'break') return 'break'
-        if (s.kind === 'continue') return 'continue'
-        if (s.kind === 'decl') writeVar(s.name, evalExpr(s.expr, depth + 1), true)
-        else if (s.kind === 'assign') writeVar(s.name, evalExpr(s.expr, depth + 1), false)
-        else if (s.kind === 'arrayDecl') {
-          const vals = s.elements.map(e => evalExpr(e, depth + 1))
-          const len = s.sizeExpr ? Math.max(vals.length, Number(evalExpr(s.sizeExpr, depth + 1)) || 0) : vals.length
-          while (vals.length < len) vals.push(0)
-          writeVar(s.name, vals, true)
-        } else if (s.kind === 'arrayAssign') {
-          const arr = readVar(s.name)
-          const idx = Math.trunc(Number(evalExpr(s.index, depth + 1)) || 0)
-          if (Array.isArray(arr) && idx >= 0) arr[idx] = evalExpr(s.expr, depth + 1)
-        } else if (s.kind === 'if') {
-          const sig = execBlockSync(evalExpr(s.cond, depth + 1) ? s.thenBody : s.elseBody)
-          if (sig) return sig
-        } else if (s.kind === 'for') {
-          if (s.init) execBlockSync([s.init])
-          while (evalExpr(s.cond, depth + 1)) {
-            const sig = execBlockSync(s.body)
-            if (sig === 'return') return 'return'
-            if (sig === 'break') break
-            if (s.step) execBlockSync([s.step])
-          }
-        } else if (s.kind === 'while') {
-          while (evalExpr(s.cond, depth + 1)) {
-            const sig = execBlockSync(s.body)
-            if (sig === 'return') return 'return'
-            if (sig === 'break') break
-          }
-        } else if (s.kind === 'doWhile') {
-          do {
-            const sig = execBlockSync(s.body)
-            if (sig === 'return') return 'return'
-            if (sig === 'break') break
-          } while (evalExpr(s.cond, depth + 1))
-        } else if (s.kind === 'exprStmt') {
-          evalExpr(s.expr, depth + 1)
-        }
-      }
-      return null
-    }
-    try {
-      execBlockSync(fnDef.body)
-    } finally {
-      scopeStack.pop()
-    }
-    return retVal
-  }
-
-  function evalExpr(expr, depth = 0) {
-    if (!expr) return 0
-    if (expr.kind === 'lit') return expr.value
-    if (expr.kind === 'pinLit') return expr.raw
-    if (expr.kind === 'var') return readVar(expr.name)
-    if (expr.kind === 'index') {
-      const arr = readVar(expr.name)
-      const i = Math.trunc(Number(evalExpr(expr.index, depth)) || 0)
-      return Array.isArray(arr) && i >= 0 && i < arr.length ? arr[i] : 0
-    }
-    if (expr.kind === 'updateExpr') {
-      const cur = Number(readVar(expr.name)) || 0
-      const next = expr.op === '++' ? cur + 1 : cur - 1
-      writeVar(expr.name, next, false)
-      return expr.prefix ? next : cur
-    }
-    if (expr.kind === 'unary') {
-      const v = evalExpr(expr.arg, depth)
-      if (expr.op === '!') return Number(!v)
-      if (expr.op === '+') return Number(v)
-      return -Number(v)
-    }
-    if (expr.kind === 'bin') {
-      const l = evalExpr(expr.left, depth)
-      if (expr.op === '&&') return Number(Boolean(l) && Boolean(evalExpr(expr.right, depth)))
-      if (expr.op === '||') return Number(Boolean(l) || Boolean(evalExpr(expr.right, depth)))
-      const r = evalExpr(expr.right, depth)
-      switch (expr.op) {
-        case '+': return typeof l === 'string' || typeof r === 'string' ? String(l) + String(r) : Number(l) + Number(r)
-        case '-': return Number(l) - Number(r)
-        case '*': return Number(l) * Number(r)
-        case '/': return Number(r) === 0 ? 0 : Number(l) / Number(r)
-        case '%': return Number(r) === 0 ? 0 : Number(l) % Number(r)
-        case '<': return Number(l < r)
-        case '<=': return Number(l <= r)
-        case '>': return Number(l > r)
-        case '>=': return Number(l >= r)
-        case '==': return Number(l == r)
-        case '!=': return Number(l != r)
-      }
-    }
-    if (expr.kind === 'strMethod') {
-      const s = String(readVar(expr.target) ?? '')
-      if (expr.method === 'length') return s.length
-      if (expr.method === 'trim') return s.trim()
-      if (expr.method === 'toInt') return parseInt(s, 10) || 0
-      if (expr.method === 'toFloat') return parseFloat(s) || 0
-      if (expr.method === 'toUpperCase') return s.toUpperCase()
-      if (expr.method === 'toLowerCase') return s.toLowerCase()
-    }
-    if (expr.kind === 'serialRead') return readSerialMethod(expr.method, expr.args)
-    if (expr.kind === 'hwRead') return evalHwRead(expr.fn, expr.args)
-    if (expr.kind === 'builtin') return evalBuiltin(expr.fn, expr.args)
-    if (expr.kind === 'callExpr') {
-      const fnDef = program.functions.get(expr.name)
-      if (!fnDef) throw Error('ไม่พบฟังก์ชัน ' + expr.name)
-      return runFunctionSync(fnDef, expr.args.map(a => evalExpr(a, depth)), depth)
-    }
-    return 0
-  }
-
-  // Initialize global variables before running setup()
-  try {
-    for (const g of program.globals) {
-      if (g.kind === 'decl') {
-        globalEnv[g.name] = evalExpr(g.expr)
-      } else if (g.kind === 'arrayDecl') {
-        const vals = g.elements.map(e => evalExpr(e))
-        const len = g.sizeExpr ? Math.max(vals.length, Number(evalExpr(g.sizeExpr)) || 0) : vals.length
-        while (vals.length < len) vals.push(0)
-        globalEnv[g.name] = vals
-      }
-    }
-  } catch (err) {
-    log('ผิดพลาด: ' + err.message, { plot: false })
-    stop()
-    return
-  }
-
-  let stack = [{ stmts: program.setup, i: 0 }]
-  let phase = 'setup'
-
-  function popFrame() {
-    const popped = stack.pop()
-    if (popped?.ownsScope && scopeStack.length > 1) scopeStack.pop()
-    return popped
-  }
-
-  function advance() {
-    if (!running) return
-    let guard = 0
-    try {
-      while (stack.length && guard++ < 500) {
-        const frame = stack[stack.length - 1]
-        if (frame.i >= frame.stmts.length) {
-          if (frame.loopKind === 'while' || frame.loopKind === 'doWhile') {
-            if (evalExpr(frame.loopNode.cond)) {
-              frame.i = 0
-              continue
-            }
-          } else if (frame.loopKind === 'for') {
-            if (frame.loopNode.step) {
-              const step = frame.loopNode.step
-              if (step.kind === 'assign') writeVar(step.name, evalExpr(step.expr), false)
-              else if (step.kind === 'arrayAssign') {
-                const arr = readVar(step.name)
-                const idx = Math.trunc(Number(evalExpr(step.index)) || 0)
-                if (Array.isArray(arr) && idx >= 0) arr[idx] = evalExpr(step.expr)
-              }
-            }
-            if (evalExpr(frame.loopNode.cond)) {
-              frame.i = 0
-              continue
-            }
-          }
-          popFrame()
-          continue
-        }
-        const stmt = frame.stmts[frame.i++]
-        if (stmt.kind === 'noop') continue
-        if (stmt.kind === 'ioWait') {
-          if (!sw1Pressed) {
-            oledPrintLine('press sw1 to start')
-            if (!ioWaitConsoleShown) {
-              ioWaitConsoleShown = true
-              log('กำลังรอการกดปุ่มแดง SW1 (IO15)', { mirrorOled: false, plot: false })
-            }
-            frame.i--
-            timer = setTimeout(advance, 40)
-            return
-          }
-          oledBuffer = []
-          units[0]?.model.setOledLines?.([])
-          updateOledPopup()
-          ioWaitConsoleShown = false
-          continue
-        }
-        if (stmt.kind === 'nkpInit') {
-          oledExplicitlyUsed = true
-          oledBuffer = ['NKP_ONE READY', 'Serial 115200']
-          units[0]?.model.setOledLines?.(oledBuffer)
-          updateOledPopup()
-          continue
-        }
-        if (stmt.kind === 'delay') {
-          const ms = Math.max(10, Math.min(60000, Number(evalExpr(stmt.expr)) || 10))
-          renderSignals()
-          timer = setTimeout(advance, ms)
-          return
-        }
-        if (stmt.kind === 'mode') {
-          const pin = resolveExprPin(stmt.pinExpr)
-          const mode = String(evalExpr(stmt.modeExpr))
-          if (!['OUTPUT', 'INPUT', 'INPUT_PULLUP'].includes(mode)) throw Error('โหมด pinMode ไม่ถูกต้อง: ' + mode)
-          if (mode === 'OUTPUT' && board.pins[pin]?.startsWith('อินพุตเท่านั้น')) throw Error(pin + ' เป็นอินพุตเท่านั้น')
-          modes[pin] = mode
-        } else if (stmt.kind === 'write') {
-          const pin = resolveExprPin(stmt.pinExpr)
-          if (modes[pin] !== 'OUTPUT') {
-            log('ตั้ง pinMode ของ ' + pin + ' เป็น OUTPUT ก่อนใช้ digitalWrite', { plot: false })
-            stop()
-            return
-          }
-          const v = Number(Boolean(evalExpr(stmt.expr)))
-          outputs[pin] = v
-          pwmOutputs[pin] = v ? 1 : 0
-        } else if (stmt.kind === 'pwmWrite') {
-          const pin = resolveExprPin(stmt.pinExpr)
-          if (board.pins[pin]?.startsWith('อินพุตเท่านั้น')) throw Error(pin + ' เป็นอินพุตเท่านั้น')
-          modes[pin] = 'OUTPUT'
-          const duty = Math.max(0, Math.min(255, Math.round(Number(evalExpr(stmt.expr)) || 0)))
-          outputs[pin] = duty > 0 ? 1 : 0
-          pwmOutputs[pin] = duty / 255
-        } else if (stmt.kind === 'decl') {
-          writeVar(stmt.name, evalExpr(stmt.expr), true)
-        } else if (stmt.kind === 'assign') {
-          writeVar(stmt.name, evalExpr(stmt.expr), false)
-        } else if (stmt.kind === 'arrayDecl') {
-          const vals = stmt.elements.map(e => evalExpr(e))
-          const len = stmt.sizeExpr ? Math.max(vals.length, Number(evalExpr(stmt.sizeExpr)) || 0) : vals.length
-          while (vals.length < len) vals.push(0)
-          writeVar(stmt.name, vals, true)
-        } else if (stmt.kind === 'arrayAssign') {
-          const arr = readVar(stmt.name)
-          const idx = Math.trunc(Number(evalExpr(stmt.index)) || 0)
-          if (Array.isArray(arr) && idx >= 0) arr[idx] = evalExpr(stmt.expr)
-        } else if (stmt.kind === 'exprStmt') {
-          evalExpr(stmt.expr)
-        } else if (stmt.kind === 'servoAttach') {
-          const pin = resolveExprPin(stmt.pinExpr)
-          if (!SERVO_CHANNEL_PINS.includes(pin)) {
-            throw Error('Servo รองรับพอร์ต SERVO 1–4 (GPIO23, GPIO19, GPIO18, GPIO5) เท่านั้น')
-          }
-          servoAttachments.set(stmt.name, pin)
-        } else if (stmt.kind === 'servoWrite') {
-          const pinName = servoAttachments.get(stmt.name)
-          if (!pinName) {
-            warnServoOnce(stmt.name, `เรียก ${stmt.name}.attach(pin) ก่อน write()`)
-          } else {
-            driveServoOnPin(pinName, evalExpr(stmt.expr), stmt.name)
-          }
-        } else if (stmt.kind === 'nkpServo') {
-          const ch = Math.round(Number(evalExpr(stmt.channelExpr)))
-          if (ch < 1 || ch > 4) throw Error('servo() รองรับช่อง 1 ถึง 4 เท่านั้น')
-          driveServoOnPin(SERVO_CHANNEL_PINS[ch - 1], evalExpr(stmt.angleExpr), 'servo:' + ch)
-        } else if (stmt.kind === 'nkpMotor') {
-          const ch = Math.round(Number(evalExpr(stmt.channelExpr)))
-          if (ch < 1 || ch > 2) throw Error('motor() รองรับช่อง 1 (M1) หรือ 2 (M2) เท่านั้น')
-          const pin = ch === 1 ? 'M1' : 'M2'
-          const spd = Math.max(-100, Math.min(100, Number(evalExpr(stmt.speedExpr)) || 0))
-          modes[pin] = 'OUTPUT'
-          outputs[pin] = spd !== 0 ? 1 : 0
-          pwmOutputs[pin] = Math.abs(spd) / 100
-        } else if (stmt.kind === 'nkpMotorStop') {
-          const ch = stmt.channelExpr ? Math.round(Number(evalExpr(stmt.channelExpr))) : 0
-          const targets = ch === 1 ? ['M1'] : ch === 2 ? ['M2'] : ['M1', 'M2']
-          for (const pin of targets) {
-            modes[pin] = 'OUTPUT'
-            outputs[pin] = 0
-            pwmOutputs[pin] = 0
-          }
-        } else if (stmt.kind === 'beep') {
-          const freq = Number(evalExpr(stmt.freqExpr)) || 880
-          const dur = Number(evalExpr(stmt.durExpr)) || 140
-          playBeepSound(freq, dur)
-        } else if (stmt.kind === 'print') {
-          const chunk = String(evalExpr(stmt.expr))
-          if (stmt.newline === false) {
-            serialLineBuf += chunk
-          } else {
-            log(serialLineBuf + chunk)
-            serialLineBuf = ''
-          }
-        } else if (stmt.kind === 'oledPrint') {
-          oledPrintLine(String(evalExpr(stmt.expr)))
-        } else if (stmt.kind === 'oledClear') {
-          oledExplicitlyUsed = true
-          oledBuffer = []
-          units[0]?.model.setOledLines?.([])
-          updateOledPopup()
-        } else if (stmt.kind === 'if') {
-          const branch = evalExpr(stmt.cond) ? stmt.thenBody : stmt.elseBody
-          if (branch.length) stack.push({ stmts: branch, i: 0 })
-        } else if (stmt.kind === 'while') {
-          if (evalExpr(stmt.cond) && stmt.body.length) {
-            stack.push({ stmts: stmt.body, i: 0, loopKind: 'while', loopNode: stmt })
-          }
-        } else if (stmt.kind === 'doWhile') {
-          if (stmt.body.length) {
-            stack.push({ stmts: stmt.body, i: 0, loopKind: 'doWhile', loopNode: stmt })
-          }
-        } else if (stmt.kind === 'for') {
-          const ownsScope = stmt.init?.kind === 'decl'
-          if (ownsScope) scopeStack.push({})
-          if (stmt.init) {
-            if (stmt.init.kind === 'decl') writeVar(stmt.init.name, evalExpr(stmt.init.expr), true)
-            else if (stmt.init.kind === 'assign') writeVar(stmt.init.name, evalExpr(stmt.init.expr), false)
-          }
-          if (evalExpr(stmt.cond) && stmt.body.length) {
-            stack.push({ stmts: stmt.body, i: 0, loopKind: 'for', loopNode: stmt, ownsScope })
-          } else if (ownsScope) {
-            scopeStack.pop()
-          }
-        } else if (stmt.kind === 'break') {
-          while (stack.length) {
-            const top = popFrame()
-            if (top.loopKind) break
-          }
-        } else if (stmt.kind === 'continue') {
-          while (stack.length && !stack[stack.length - 1].loopKind) popFrame()
-          if (stack.length) stack[stack.length - 1].i = stack[stack.length - 1].stmts.length
-        } else if (stmt.kind === 'callStmt') {
-          const fnDef = program.functions.get(stmt.name)
-          if (!fnDef) throw Error('ไม่พบฟังก์ชัน ' + stmt.name)
-          if (scopeStack.length > 32) throw Error('เรียกฟังก์ชันซ้อนกันลึกเกินไป: ' + stmt.name)
-          const argValues = stmt.args.map(a => evalExpr(a))
-          const localScope = {}
-          fnDef.params.forEach((p, idx) => { localScope[p] = argValues[idx] ?? 0 })
-          scopeStack.push(localScope)
-          stack.push({ stmts: fnDef.body, i: 0, isFunction: true, ownsScope: true })
-        } else if (stmt.kind === 'return') {
-          if (stmt.expr) evalExpr(stmt.expr)
-          while (stack.length) {
-            const top = popFrame()
-            if (top.isFunction) break
-          }
-        }
-        renderSignals()
-      }
-    } catch (runtimeErr) {
-      log('ผิดพลาดขณะรัน: ' + runtimeErr.message, { plot: false })
-      stop()
+  function servoWrite(name, angle) {
+    const pinName = servoAttachments.get(name)
+    if (!pinName) {
+      warnServoOnce(name, `เรียก ${name}.attach(pin) ก่อน write()`)
       return
     }
-    if (!stack.length) {
-      if (phase === 'setup') {
-        phase = 'loop'
-        if (!program.loop.length) {
-          stop()
-          log('จำลอง setup() เสร็จแล้ว', { plot: false })
-          return
-        }
+    driveServoOnPin(pinName, angle, name)
+  }
+
+  function oledClear() {
+    oledExplicitlyUsed = true
+    oledBuffer = []
+    units[0]?.model.setOledLines?.([])
+    updateOledPopup()
+  }
+
+  const hardware = {
+    read, ultrasonicRead, serialRead, servoWrite, oledClear,
+    isRunning: () => running,
+    render: renderSignals,
+    mode(pin, value) { modes[pin] = value },
+    write(pin, value) {
+      outputs[pin] = value
+      pwmOutputs[pin] = value ? 1 : 0
+    },
+    pwmWrite(pin, duty) {
+      modes[pin] = 'OUTPUT'
+      outputs[pin] = duty > 0 ? 1 : 0
+      pwmOutputs[pin] = duty / 255
+    },
+    servoAttach(name, pin) { servoAttachments.set(name, pin) },
+    nkpServo(ch, angle) {
+      driveServoOnPin(SERVO_CHANNEL_PINS[ch - 1], angle, 'servo:' + ch)
+    },
+    nkpMotor(ch, spd) {
+      const pin = ch === 1 ? 'M1' : 'M2'
+      modes[pin] = 'OUTPUT'
+      outputs[pin] = spd !== 0 ? 1 : 0
+      pwmOutputs[pin] = Math.abs(spd) / 100
+    },
+    nkpMotorStop(ch) {
+      const targets = ch === 1 ? ['M1'] : ch === 2 ? ['M2'] : ['M1', 'M2']
+      for (const pin of targets) {
+        modes[pin] = 'OUTPUT'
+        outputs[pin] = 0
+        pwmOutputs[pin] = 0
       }
-      stack = [{ stmts: program.loop, i: 0 }]
-      timer = setTimeout(advance, 40)
-    } else {
-      timer = setTimeout(advance, 16)
+    },
+    beep(freq, dur) { playBeepSound(freq, dur) },
+    printRaw(chunk) { serialLineBuf += chunk },
+    print(chunk) {
+      log(serialLineBuf + chunk)
+      serialLineBuf = ''
+    },
+    oledPrint: oledPrintLine,
+    nkpInit() {
+      oledExplicitlyUsed = true
+      oledBuffer = ['NKP_ONE READY', 'Serial 115200']
+      units[0]?.model.setOledLines?.(oledBuffer)
+      updateOledPopup()
+    },
+    ioWait() {
+      if (!sw1Pressed) {
+        if (!ioWaitConsoleShown) {
+          ioWaitConsoleShown = true
+          oledPrintLine('press sw1 to start')
+          log('กำลังรอการกดปุ่มแดง SW1 (IO15)', { mirrorOled: false, plot: false })
+        }
+        return false
+      }
+      oledClear()
+      ioWaitConsoleShown = false
+      return true
+    },
+  }
+
+  let interpreter
+  function advance() {
+    if (!running) return
+    try {
+      interpreter ??= createInterpreter(program, hardware, board)
+      const delay = interpreter.advance()
+      if (!running) return // Circuit diagnostics may have stopped the sketch.
+      if (delay === null) {
+        stop()
+        log('จำลอง setup() เสร็จแล้ว', { plot: false })
+        return
+      }
+      timer = setTimeout(advance, delay)
+    } catch (error) {
+      stop()
+      reportSketchError(error)
     }
   }
+  renderSignals()
   advance()
 }
 

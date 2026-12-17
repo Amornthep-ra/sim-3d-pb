@@ -1,0 +1,744 @@
+import { nkpBoard, portAliases } from '../nkp-board.js'
+
+const dataTypes = new Set(['int', 'float', 'long', 'double', 'bool', 'boolean', 'byte', 'char', 'short', 'String'])
+const typeModifiers = new Set(['unsigned', 'signed', 'static'])
+const modes = new Set(['OUTPUT', 'INPUT', 'INPUT_PULLUP'])
+const servoPins = new Set(['GPIO23', 'GPIO19', 'GPIO18', 'GPIO5'])
+const levels = new Map([['HIGH', 1], ['LOW', 0], ['true', 1], ['false', 0]])
+const allowedIncludes = new Set(['Servo', 'NKP_ONE', 'DHT', 'DallasTemperature', 'OneWire', 'Arduino'])
+const serialReadMethods = new Map([
+  ['available', 0],
+  ['read', 0],
+  ['readString', 0],
+  ['readStringUntil', 1],
+  ['parseInt', 0],
+  ['parseFloat', 0],
+])
+const stringMethods = new Set(['length', 'trim', 'toInt', 'toFloat', 'toUpperCase', 'toLowerCase'])
+const builtinArities = new Map([
+  ['millis', [0, 0]],
+  ['micros', [0, 0]],
+  ['abs', [1, 1]],
+  ['min', [2, 2]],
+  ['max', [2, 2]],
+  ['constrain', [3, 3]],
+  ['map', [5, 5]],
+  ['sqrt', [1, 1]],
+  ['pow', [2, 2]],
+  ['round', [1, 1]],
+  ['random', [1, 2]],
+  ['String', [1, 1]],
+  ['int', [1, 1]],
+  ['float', [1, 1]],
+])
+const compoundOps = new Map([['+=', '+'], ['-=', '-'], ['*=', '*'], ['/=', '/'], ['%=', '%']])
+const precedence = new Map([
+  ['||', 1], ['&&', 2], ['==', 3], ['!=', 3],
+  ['<', 4], ['>', 4], ['<=', 4], ['>=', 4],
+  ['+', 5], ['-', 5], ['*', 6], ['/', 6], ['%', 6],
+])
+
+export function resolvePinName(raw, board = nkpBoard, fn) {
+  const name = Object.hasOwn(portAliases, raw) ? portAliases[raw]
+    : /^\d+$/.test(raw) ? board.prefix + Number(raw) : String(raw)
+  if (name === 'GND' || name === '5V') throw Error(name + ' เป็นขาไฟเลี้ยง ใช้เป็น GPIO ไม่ได้')
+  if (!Object.hasOwn(board.pins, name) &&
+      !(fn === 'digitalRead' && name === 'GPIO15') &&
+      !(fn === 'analogRead' && name === 'GPIO36')) {
+    throw Error('ไม่พบพิน ' + raw)
+  }
+  return name
+}
+
+function fail(line, message) {
+  const error = new SyntaxError(`บรรทัด ${line}: ${message}`)
+  error.line = line
+  throw error
+}
+
+function tokenize(code) {
+  if (code.length > 20000) fail(1, 'โค้ดต้องมีความยาวไม่เกิน 20,000 ตัวอักษร')
+  const source = code.replace(/\r\n?/g, '\n')
+  const tokens = []
+  const pattern = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])'|#[ \t]*(?:include|define)\b|\+\+|--|\+=|-=|\*=|\/=|%=|<=|>=|==|!=|&&|\|\||0[xX][\da-fA-F]+|\d+(?:\.\d+)?|[A-Za-z_]\w*|[{}()[\];,=<>!+\-*/%.]/gy
+  let line = 1
+  for (let pos = 0; pos < source.length;) {
+    pattern.lastIndex = pos
+    const match = pattern.exec(source)
+    if (!match) fail(line, 'ไวยากรณ์ไม่ถูกต้องใกล้ ' + source.slice(pos, pos + 18))
+    const raw = match[0]
+    pos = pattern.lastIndex
+    if (/^\s|^\/[/\*]/.test(raw)) {
+      line += raw.split('\n').length - 1
+    } else if (raw.startsWith('"')) {
+      let value
+      try { value = JSON.parse(raw) } catch { fail(line, 'ข้อความมีอักขระหลีกไม่ถูกต้อง') }
+      tokens.push({ kind: 'string', value, line })
+    } else if (raw.startsWith("'")) {
+      const inner = raw.slice(1, -1)
+      let value
+      try { value = JSON.parse('"' + inner.replace(/"/g, '\\"') + '"') } catch { fail(line, 'อักขระไม่ถูกต้อง') }
+      tokens.push({ kind: 'string', value, line })
+    } else if (/^\d/.test(raw)) {
+      const value = Number(raw)
+      if (!Number.isFinite(value)) fail(line, 'ตัวเลขเกินช่วงที่รองรับ')
+      tokens.push({ kind: 'number', value, line })
+    } else if (raw.startsWith('#')) {
+      if (tokens.at(-1)?.line === line) fail(line, 'ให้ขึ้นบรรทัดใหม่ก่อน #')
+      tokens.push({ kind: 'directive', value: raw.replace(/[ \t]/g, ''), line })
+    } else {
+      tokens.push({ kind: /^[A-Za-z_]/.test(raw) ? 'id' : 'symbol', value: raw, line })
+    }
+  }
+  tokens.push({ kind: 'end', value: 'จบโค้ด', line })
+  return tokens
+}
+
+export function compile(code, board = nkpBoard) {
+  const tokens = tokenize(code)
+  const program = { globals: [], functions: new Map() }
+  const scopes = [new Map()]
+  const servos = new Set()
+  const defines = new Map()
+  let index = 0
+  let loopDepth = 0
+  const peek = (offset = 0) => tokens[index + offset] ?? tokens[tokens.length - 1]
+  const at = value => peek().kind !== 'string' && peek().value === value
+  function take(value) {
+    if (!at(value)) return false
+    index++
+    return true
+  }
+  function expect(value) {
+    if (take(value)) return
+    const last = tokens[index - 1]
+    const line = value === ';' && last ? last.line : peek().line
+    fail(line, `คาดหวัง '${value}' แต่พบ '${peek().value}'`)
+  }
+  function id() {
+    if (peek().kind !== 'id') fail(peek().line, 'ต้องระบุชื่อ')
+    return tokens[index++].value
+  }
+  function lookup(name, line) {
+    for (let i = scopes.length - 1; i >= 0; i--) {
+      if (scopes[i].has(name)) return scopes[i].get(name)
+    }
+    fail(line, 'ยังไม่ได้ประกาศตัวแปร ' + name)
+  }
+  function pinValue(name) {
+    const pin = Object.hasOwn(portAliases, name) ? portAliases[name] : name
+    if (/^GPIO\d+$/.test(pin)) return Number(pin.slice(4))
+    if (pin === 'M1' || pin === 'M2') return pin
+  }
+  function freshName() {
+    const { line } = peek()
+    const name = id()
+    if (defines.has(name) || scopes.at(-1).has(name) || servos.has(name)) fail(line, 'ประกาศชื่อซ้ำ ' + name)
+    if (pinValue(name) !== undefined || levels.has(name) || modes.has(name) || dataTypes.has(name) ||
+        typeModifiers.has(name) ||
+        ['void', 'setup', 'loop', 'if', 'else', 'while', 'for', 'do', 'break', 'continue', 'return',
+          'const', 'Servo', 'Serial', 'OLED', 'oled'].includes(name)) {
+      fail(line, 'ไม่สามารถใช้ชื่อนี้เป็นตัวแปร ' + name)
+    }
+    return name
+  }
+  function pinFor(expr, fn, line) {
+    if (expr.kind !== 'lit') return expr
+    let pin
+    try { pin = resolvePinName(expr.value, board, fn) } catch (err) { fail(line, err.message) }
+    if (fn === 'attach' && !servoPins.has(pin)) fail(line, 'Servo รองรับพอร์ต SERVO 1–4 เท่านั้น')
+    return pin
+  }
+  function argumentsList() {
+    expect('(')
+    const args = []
+    if (!at(')')) {
+      do { args.push(expression()) } while (take(','))
+    }
+    expect(')')
+    return args
+  }
+  function arity(fn, args, count, line) {
+    if (args.length !== count) fail(line, `${fn} ต้องระบุพารามิเตอร์ ${count} ค่า`)
+  }
+  function arityRange(fn, args, min, max, line) {
+    if (args.length < min || args.length > max) {
+      fail(line, min === max
+        ? `${fn} ต้องระบุพารามิเตอร์ ${min} ค่า`
+        : `${fn} ต้องระบุพารามิเตอร์ ${min} ถึง ${max} ค่า`)
+    }
+  }
+  function isTypeStart(offset = 0) {
+    let i = offset
+    if (peek(i).kind === 'id' && peek(i).value === 'const') i++
+    while (peek(i).kind === 'id' && typeModifiers.has(peek(i).value)) i++
+    if (peek(i).kind !== 'id') return false
+    const typeTok = peek(i).value
+    if (!dataTypes.has(typeTok)) return false
+    // Distinguish cast like `int(x)` / `String(x)` from declaration `int x`
+    return peek(i + 1).kind === 'id'
+  }
+  function readDataType(line) {
+    while (peek().kind === 'id' && typeModifiers.has(peek().value)) index++
+    const dataType = id()
+    if (!dataTypes.has(dataType)) fail(line, 'ชนิดตัวแปรที่ยังไม่รองรับ ' + dataType)
+    return dataType
+  }
+
+  function primary() {
+    const { kind, value, line } = peek()
+    if (kind === 'number' || kind === 'string') {
+      index++
+      return { kind: 'lit', value, line }
+    }
+    if (take('(')) {
+      const node = expression()
+      expect(')')
+      return node
+    }
+    if (take('!') || take('-') || take('+')) {
+      const arg = expression(7)
+      return value === '+' ? arg : { kind: 'unary', op: value, arg, line }
+    }
+    if (kind !== 'id') fail(line, 'ไม่สามารถอ่านนิพจน์ใกล้ ' + value)
+    const name = id()
+    if (name === 'Serial' && take('.')) {
+      const method = id()
+      const args = argumentsList()
+      if (!serialReadMethods.has(method)) fail(line, 'ไม่รองรับ Serial.' + method + ' ในนิพจน์')
+      arity('Serial.' + method, args, serialReadMethods.get(method), line)
+      return { kind: 'serialRead', method, args, line }
+    }
+    if (at('(')) {
+      const args = argumentsList()
+      if (['SW1', 'sw1', 'buttonRead', 'knobRead'].includes(name)) {
+        arity(name, args, 0, line)
+        return { kind: 'hwRead', fn: name, pin: '', line }
+      }
+      if (name === 'knob') {
+        arityRange(name, args, 0, 2, line)
+        return { kind: 'nkpKnob', args, line }
+      }
+      if (name === 'analog') {
+        arity(name, args, 1, line)
+        return { kind: 'nkpAnalog', arg: args[0], line }
+      }
+      if (name === 'ultrasonicRead') {
+        arityRange(name, args, 1, 2, line)
+        const trigPin = pinFor(args[0], name, line)
+        const echoPin = args.length >= 2 ? pinFor(args[1], name, line) : trigPin
+        return { kind: 'ultrasonicRead', trigPin, echoPin, line }
+      }
+      if (['digitalRead', 'analogRead', 'dhtReadTemp', 'dhtReadHumid', 'ds18b20Read'].includes(name)) {
+        arity(name, args, 1, line)
+        const pin = pinFor(args[0], name, line)
+        const fn = name === 'analogRead' && pin === 'GPIO36' ? 'knobRead' : name
+        return { kind: 'hwRead', fn, pin, line }
+      }
+      if (builtinArities.has(name)) {
+        const [min, max] = builtinArities.get(name)
+        arityRange(name, args, min, max, line)
+        return { kind: 'builtin', fn: name, args, line }
+      }
+      // Validated against program.functions after all top-level functions are parsed.
+      return { kind: 'callExpr', name, args, line }
+    }
+    if (take('.')) {
+      lookup(name, line)
+      const method = id()
+      const args = argumentsList()
+      if (!stringMethods.has(method)) fail(line, 'ไม่รองรับเมธอด ' + name + '.' + method)
+      arity(name + '.' + method, args, 0, line)
+      return { kind: 'strMethod', target: name, method, args, line }
+    }
+    if (take('[')) {
+      lookup(name, line)
+      const idx = expression()
+      expect(']')
+      return { kind: 'index', name, index: idx, line }
+    }
+    if (defines.has(name)) return { kind: 'lit', value: defines.get(name), line }
+    if (levels.has(name)) return { kind: 'lit', value: levels.get(name), line }
+    const pin = pinValue(name)
+    if (pin !== undefined) return { kind: 'lit', value: pin, line }
+    lookup(name, line)
+    return { kind: 'var', name, line }
+  }
+
+  // Bound both parser recursion and long flat chains before recursive evaluation.
+  let depth = 0
+  function expression(min = 1) {
+    if (++depth > 96) fail(peek().line, 'นิพจน์ซ้อนกันมากเกินไป')
+    let left = primary()
+    let count = 0
+    while (peek().kind === 'symbol' && precedence.get(peek().value) >= min) {
+      const { value: op, line } = tokens[index++]
+      if (++count > 128) fail(line, 'นิพจน์ยาวเกินไป')
+      left = { kind: 'bin', op, left, right: expression(precedence.get(op) + 1), line }
+    }
+    depth--
+    return left
+  }
+
+  function declaration(expectSemicolon = true) {
+    const { line } = peek()
+    const constant = take('const')
+    const dataType = readDataType(line)
+    const name = freshName()
+    if (take('[')) {
+      const sizeExpr = at(']') ? null : expression()
+      expect(']')
+      const elements = []
+      if (take('=')) {
+        expect('{')
+        if (!at('}')) {
+          do { elements.push(expression()) } while (take(','))
+        }
+        expect('}')
+      } else if (constant) {
+        fail(line, 'ต้องกำหนดค่าเริ่มต้นให้ const ' + name)
+      }
+      if (expectSemicolon) expect(';')
+      scopes.at(-1).set(name, { constant, isArray: true })
+      return { kind: 'arrayDecl', dataType, constant, name, sizeExpr, elements, line }
+    }
+    const initialized = take('=')
+    if (constant && !initialized) fail(line, 'ต้องกำหนดค่าเริ่มต้นให้ const ' + name)
+    const defaultVal = dataType === 'String' ? '' : 0
+    const expr = initialized ? expression() : { kind: 'lit', value: defaultVal, line }
+    if (expectSemicolon) expect(';')
+    scopes.at(-1).set(name, { constant })
+    return { kind: 'declare', dataType, constant, name, expr, line }
+  }
+
+  function ensureMutable(name, line) {
+    if (defines.has(name) || lookup(name, line).constant) {
+      fail(line, 'แก้ไขค่าคงที่ไม่ได้ ' + name)
+    }
+  }
+
+  function assignOrStep(expectSemicolon = true) {
+    const { line } = peek()
+    // Statement-only prefix ++x / --x (never allowed inside expressions)
+    if (take('++') || take('--')) {
+      const op = tokens[index - 1].value === '++' ? '+' : '-'
+      const name = id()
+      ensureMutable(name, line)
+      if (expectSemicolon) expect(';')
+      return {
+        kind: 'assign',
+        name,
+        expr: { kind: 'bin', op, left: { kind: 'var', name, line }, right: { kind: 'lit', value: 1, line }, line },
+        line,
+      }
+    }
+    const name = id()
+    if (take('[')) {
+      ensureMutable(name, line)
+      const idx = expression()
+      expect(']')
+      if (take('=')) {
+        const expr = expression()
+        if (expectSemicolon) expect(';')
+        return { kind: 'arrayAssign', name, index: idx, expr, line }
+      }
+      if (peek().kind === 'symbol' && compoundOps.has(peek().value)) {
+        const op = compoundOps.get(tokens[index++].value)
+        const rhs = expression()
+        if (expectSemicolon) expect(';')
+        return {
+          kind: 'arrayAssign',
+          name,
+          index: idx,
+          expr: { kind: 'bin', op, left: { kind: 'index', name, index: idx, line }, right: rhs, line },
+          line,
+        }
+      }
+      fail(line, 'คาดหวังเครื่องหมายกำหนดค่าให้สมาชิกอาร์เรย์ ' + name)
+    }
+    if (take('=')) {
+      ensureMutable(name, line)
+      const expr = expression()
+      if (expectSemicolon) expect(';')
+      return { kind: 'assign', name, expr, line }
+    }
+    if (peek().kind === 'symbol' && compoundOps.has(peek().value)) {
+      ensureMutable(name, line)
+      const op = compoundOps.get(tokens[index++].value)
+      const rhs = expression()
+      if (expectSemicolon) expect(';')
+      return {
+        kind: 'assign',
+        name,
+        expr: { kind: 'bin', op, left: { kind: 'var', name, line }, right: rhs, line },
+        line,
+      }
+    }
+    if (take('++') || take('--')) {
+      ensureMutable(name, line)
+      const op = tokens[index - 1].value === '++' ? '+' : '-'
+      if (expectSemicolon) expect(';')
+      return {
+        kind: 'assign',
+        name,
+        expr: { kind: 'bin', op, left: { kind: 'var', name, line }, right: { kind: 'lit', value: 1, line }, line },
+        line,
+      }
+    }
+    fail(line, 'คำสั่งกำหนดค่าไม่ถูกต้องใกล้ ' + name)
+  }
+
+  function methodCall(name, line) {
+    const method = id()
+    const args = argumentsList()
+    expect(';')
+    if (name === 'Serial') {
+      if (method === 'begin') return { kind: 'noop', line }
+      if (method === 'print' || method === 'println') {
+        if (args.length > 1) fail(line, 'Serial.' + method + ' รองรับค่าเดียว')
+        return { kind: 'print', expr: args[0] ?? { kind: 'lit', value: '', line }, newline: method === 'println', line }
+      }
+      if (serialReadMethods.has(method)) {
+        arity('Serial.' + method, args, serialReadMethods.get(method), line)
+        return { kind: 'exprStmt', expr: { kind: 'serialRead', method, args, line }, line }
+      }
+      fail(line, 'ไม่รองรับ Serial.' + method)
+    }
+    if (name === 'oled' || name === 'OLED') {
+      if (method === 'clear' || method === 'fill') return { kind: 'oledClear', line }
+      if (method === 'show') return { kind: 'noop', line }
+      if (method === 'print' || method === 'println') {
+        return { kind: 'oledPrint', expr: args[0] ?? { kind: 'lit', value: '', line }, line }
+      }
+      if (method === 'text') {
+        const msgExpr = args.length >= 3 ? args[2] : (args[0] ?? { kind: 'lit', value: '', line })
+        return { kind: 'oledPrint', expr: msgExpr, line }
+      }
+      fail(line, 'ไม่รองรับ ' + name + '.' + method)
+    }
+    if (servos.has(name)) {
+      arity(name + '.' + method, args, 1, line)
+      if (method === 'attach') return { kind: 'servoAttach', name, pin: pinFor(args[0], method, line), line }
+      if (method === 'write') return { kind: 'servoWrite', name, expr: args[0], line }
+      fail(line, 'ไม่รองรับ Servo.' + method)
+    }
+    if (method === 'trim') {
+      ensureMutable(name, line)
+      arity(name + '.trim', args, 0, line)
+      return { kind: 'assign', name, expr: { kind: 'strMethod', target: name, method: 'trim', args: [], line }, line }
+    }
+    fail(line, 'ยังไม่ได้ประกาศ Servo ' + name)
+  }
+
+  function call(fn, line) {
+    if (fn === 'pinMode') {
+      expect('(')
+      const pin = pinFor(expression(), fn, line)
+      expect(',')
+      const value = id()
+      if (!modes.has(value)) fail(line, 'โหมด pinMode ไม่ถูกต้อง ' + value)
+      expect(')')
+      expect(';')
+      if (typeof pin === 'string' && value === 'OUTPUT' && board.pins[pin].startsWith('อินพุตเท่านั้น')) {
+        fail(line, pin + ' เป็นอินพุตเท่านั้น')
+      }
+      return { kind: 'mode', pin, value, line }
+    }
+    const args = argumentsList()
+    expect(';')
+    if (fn === 'digitalWrite') {
+      arity(fn, args, 2, line)
+      return { kind: 'write', pin: pinFor(args[0], fn, line), expr: args[1], line }
+    }
+    if (fn === 'analogWrite') {
+      arity(fn, args, 2, line)
+      const pin = pinFor(args[0], fn, line)
+      if (typeof pin === 'string' && board.pins[pin].startsWith('อินพุตเท่านั้น')) {
+        fail(line, pin + ' เป็นอินพุตเท่านั้น')
+      }
+      return { kind: 'pwmWrite', pin, expr: args[1], line }
+    }
+    if (fn === 'delay') {
+      arity(fn, args, 1, line)
+      return { kind: 'delay', expr: args[0], line }
+    }
+    if (fn === 'delayMicroseconds') {
+      arity(fn, args, 1, line)
+      return { kind: 'delay', expr: { kind: 'bin', op: '/', left: args[0], right: { kind: 'lit', value: 1000, line }, line }, line }
+    }
+    if (fn === 'oled' || fn === 'OLED') {
+      return { kind: 'oledPrint', expr: args[0] ?? { kind: 'lit', value: '', line }, line }
+    }
+    if (fn === 'NKP_ONE') {
+      arity(fn, args, 0, line)
+      return { kind: 'nkpInit', line }
+    }
+    if (fn === 'IO15' || fn === 'wait' || fn === 'OK') {
+      arity(fn, args, 0, line)
+      return { kind: 'ioWait', line }
+    }
+    if (fn === 'sw1') {
+      arity(fn, args, 0, line)
+      return { kind: 'readWait', line }
+    }
+    if (fn === 'servo') {
+      arity(fn, args, 2, line)
+      return { kind: 'nkpServo', channelExpr: args[0], angleExpr: args[1], line }
+    }
+    if (fn === 'motor') {
+      arity(fn, args, 2, line)
+      return { kind: 'nkpMotor', channelExpr: args[0], speedExpr: args[1], line }
+    }
+    if (fn === 'ao' || fn === 'motor_stop') {
+      arityRange(fn, args, 0, 1, line)
+      return { kind: 'nkpMotorStop', channelExpr: args[0] ?? null, line }
+    }
+    if (fn === 'beep' || fn === 'sound') {
+      arityRange(fn, args, 0, 2, line)
+      return {
+        kind: 'beep',
+        freqExpr: args[0] ?? { kind: 'lit', value: 880, line },
+        durExpr: args[1] ?? { kind: 'lit', value: 140, line },
+        line,
+      }
+    }
+    if (fn === 'tone') {
+      arityRange(fn, args, 2, 3, line)
+      return {
+        kind: 'beep',
+        freqExpr: args[1],
+        durExpr: args[2] ?? { kind: 'lit', value: 180, line },
+        line,
+      }
+    }
+    if (fn === 'noTone') {
+      arityRange(fn, args, 0, 1, line)
+      return { kind: 'noop', line }
+    }
+    // Validated against program.functions after all top-level functions are parsed.
+    return { kind: 'callStmt', name: fn, args, line }
+  }
+
+  function block() {
+    expect('{')
+    scopes.push(new Map())
+    const body = []
+    while (!take('}')) {
+      if (peek().kind === 'end') fail(peek().line, 'ขาด } ปิดบล็อก')
+      body.push(statement())
+    }
+    scopes.pop()
+    return body
+  }
+
+  function statementOrBlock() {
+    return at('{') ? block() : [statement()]
+  }
+
+  function statement() {
+    const { line } = peek()
+    if (++depth > 96) fail(line, 'คำสั่งซ้อนกันมากเกินไป')
+    let node
+    if (take(';')) {
+      node = { kind: 'noop', line }
+    } else if (at('if')) {
+      id()
+      expect('(')
+      const cond = expression()
+      expect(')')
+      const thenBody = statementOrBlock()
+      const elseBody = take('else') ? (at('if') ? [statement()] : statementOrBlock()) : []
+      node = { kind: 'if', cond, thenBody, elseBody, line }
+    } else if (at('while')) {
+      id()
+      expect('(')
+      const cond = expression()
+      expect(')')
+      loopDepth++
+      const body = statementOrBlock()
+      loopDepth--
+      node = { kind: 'while', cond, body, line }
+    } else if (at('do')) {
+      id()
+      loopDepth++
+      const body = statementOrBlock()
+      loopDepth--
+      expect('while')
+      expect('(')
+      const cond = expression()
+      expect(')')
+      expect(';')
+      node = { kind: 'doWhile', cond, body, line }
+    } else if (at('for')) {
+      id()
+      expect('(')
+      scopes.push(new Map())
+      let init = null
+      if (!at(';')) {
+        init = isTypeStart() ? declaration(false) : assignOrStep(false)
+      }
+      expect(';')
+      const cond = at(';') ? { kind: 'lit', value: 1, line } : expression()
+      expect(';')
+      const step = at(')') ? null : assignOrStep(false)
+      expect(')')
+      loopDepth++
+      const body = statementOrBlock()
+      loopDepth--
+      scopes.pop()
+      node = { kind: 'for', init, cond, step, body, line }
+    } else if (take('break')) {
+      if (loopDepth === 0) fail(line, 'ใช้ break ได้เฉพาะในลูป for / while / do-while')
+      expect(';')
+      node = { kind: 'break', line }
+    } else if (take('continue')) {
+      if (loopDepth === 0) fail(line, 'ใช้ continue ได้เฉพาะในลูป for / while / do-while')
+      expect(';')
+      node = { kind: 'continue', line }
+    } else if (take('return')) {
+      const expr = at(';') ? null : expression()
+      expect(';')
+      node = { kind: 'return', expr, line }
+    } else if (isTypeStart()) {
+      node = declaration()
+    } else if (at('++') || at('--')) {
+      node = assignOrStep(true)
+    } else if (peek().kind === 'id') {
+      const next = peek(1)
+      if (next.kind === 'symbol' && (next.value === '=' || next.value === '[' ||
+          next.value === '++' || next.value === '--' || compoundOps.has(next.value))) {
+        node = assignOrStep(true)
+      } else {
+        const name = id()
+        if (take('.')) node = methodCall(name, line)
+        else if (at('(')) node = call(name, line)
+        else fail(line, 'คำสั่งที่ยังไม่รองรับ ' + name)
+      }
+    } else {
+      fail(line, 'คำสั่งที่ไม่ถูกต้องใกล้ ' + peek().value)
+    }
+    depth--
+    return node
+  }
+
+  // Only literal object-like constants. Never evaluate or expand source text.
+  function directive() {
+    const { value, line } = tokens[index++]
+    if (peek().line !== line) fail(line, 'คำสั่ง ' + value + ' ไม่สมบูรณ์')
+    if (value === '#include') {
+      if (take('<')) {
+        const library = id()
+        expect('.')
+        expect('h')
+        expect('>')
+        if (!allowedIncludes.has(library)) fail(line, 'ยังไม่รองรับไลบรารี ' + library + '.h')
+      } else if (peek().kind === 'string') {
+        const raw = tokens[index++].value
+        const library = raw.replace(/\.h$/, '')
+        if (!allowedIncludes.has(library)) fail(line, 'ยังไม่รองรับไลบรารี ' + raw)
+      } else {
+        fail(line, 'รูปแบบ #include ไม่ถูกต้อง')
+      }
+    } else {
+      const name = freshName()
+      if (peek().line !== line || peek().kind === 'end') fail(line, 'ต้องระบุค่า #define ' + name)
+      const literal = primary()
+      if (literal.kind === 'lit') defines.set(name, literal.value)
+      else if (literal.kind === 'unary' && literal.op === '-' && literal.arg.kind === 'lit' &&
+               typeof literal.arg.value === 'number') defines.set(name, -literal.arg.value)
+      else fail(line, '#define รองรับค่าคงที่แบบง่ายเท่านั้น')
+    }
+    if (tokens[index - 1].line !== line || (peek().line === line && peek().kind !== 'end')) {
+      fail(line, 'รูปแบบ ' + value + ' ไม่ถูกต้อง')
+    }
+  }
+
+  function isFunctionHeader() {
+    let i = 0
+    while (peek(i).kind === 'id' && typeModifiers.has(peek(i).value)) i++
+    if (peek(i).kind !== 'id') return false
+    const ret = peek(i).value
+    if (ret !== 'void' && !dataTypes.has(ret)) return false
+    return peek(i + 1).kind === 'id' && peek(i + 2).kind === 'symbol' && peek(i + 2).value === '('
+  }
+
+  function parseFunction(line) {
+    while (peek().kind === 'id' && typeModifiers.has(peek().value)) index++
+    const returnType = id()
+    const name = id()
+    if (name === 'setup' || name === 'loop') {
+      if (returnType !== 'void') fail(line, 'ฟังก์ชัน ' + name + ' ต้องเป็นชนิด void')
+      if (Object.hasOwn(program, name)) fail(line, 'ประกาศฟังก์ชันซ้ำ ' + name)
+      expect('(')
+      expect(')')
+      program[name] = block()
+      return
+    }
+    if (program.functions.has(name) || defines.has(name) || scopes[0].has(name) || servos.has(name)) {
+      fail(line, 'ประกาศฟังก์ชันซ้ำ ' + name)
+    }
+    expect('(')
+    const params = []
+    const paramNames = new Set()
+    if (!at(')')) {
+      do {
+        const pLine = peek().line
+        const constant = take('const')
+        const pType = readDataType(pLine)
+        const pName = id()
+        if (paramNames.has(pName)) fail(pLine, 'ชื่อพารามิเตอร์ซ้ำ ' + pName)
+        paramNames.add(pName)
+        params.push({ name: pName, dataType: pType, constant })
+      } while (take(','))
+    }
+    expect(')')
+    scopes.push(new Map(params.map(p => [p.name, { constant: p.constant }])))
+    expect('{')
+    const body = []
+    while (!take('}')) {
+      if (peek().kind === 'end') fail(peek().line, 'ขาด } ปิดบล็อก')
+      body.push(statement())
+    }
+    scopes.pop()
+    program.functions.set(name, { name, returnType, params, body, line })
+  }
+
+  while (peek().kind !== 'end') {
+    const { line } = peek()
+    if (peek().kind === 'directive') directive()
+    else if (take('Servo')) {
+      const name = freshName()
+      expect(';')
+      servos.add(name)
+    } else if (isFunctionHeader()) {
+      parseFunction(line)
+    } else {
+      program.globals.push(declaration())
+    }
+  }
+  if (!program.setup || !program.loop) fail(peek().line, 'ต้องมี void setup() และ void loop() อย่างละหนึ่งชุด')
+
+  // Validate all user-defined function calls with exact line numbers & parameter counts.
+  function validateCalls(node) {
+    if (!node || typeof node !== 'object') return
+    if (Array.isArray(node)) { node.forEach(validateCalls); return }
+    if (node.kind === 'callExpr' || node.kind === 'callStmt') {
+      const fn = program.functions.get(node.name)
+      if (!fn) {
+        fail(node.line, (node.kind === 'callExpr' ? 'ฟังก์ชันที่ยังไม่รองรับ ' : 'คำสั่งที่ยังไม่รองรับ ') + node.name)
+      }
+      if (node.args.length !== fn.params.length) {
+        fail(node.line, `${node.name} ต้องระบุพารามิเตอร์ ${fn.params.length} ค่า`)
+      }
+    }
+    for (const val of Object.values(node)) {
+      if (val && typeof val === 'object') validateCalls(val)
+    }
+  }
+  validateCalls(program.globals)
+  validateCalls(program.setup)
+  validateCalls(program.loop)
+  for (const fn of program.functions.values()) validateCalls(fn.body)
+
+  return program
+}

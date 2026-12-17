@@ -28,6 +28,7 @@ function synchronizeScroll() {
 }
 
 function highlight() {
+  code.removeAttribute('aria-invalid')
   const source = code.value
   const output = document.createDocumentFragment()
   let offset = 0
@@ -47,6 +48,24 @@ function highlight() {
   colors.replaceChildren(output)
   const lineCount = source.split('\n').length
   lines.textContent = Array.from({ length: lineCount }, (_, index) => index + 1).join('\n')
+  synchronizeScroll()
+}
+
+// Mark only the line number. The user's source and selection stay intact.
+export function markSketchError(line) {
+  const marker = lines.querySelector('mark')
+  if (marker) marker.replaceWith(marker.textContent)
+  code.removeAttribute('aria-invalid')
+  if (!Number.isInteger(line) || line < 1) return
+  const numbers = lines.textContent.split('\n')
+  if (line > numbers.length) return
+  const tag = document.createElement('mark')
+  tag.textContent = String(line)
+  lines.replaceChildren(numbers.slice(0, line - 1).join('\n') + (line > 1 ? '\n' : ''),
+    tag, (line < numbers.length ? '\n' : '') + numbers.slice(line).join('\n'))
+  code.setAttribute('aria-invalid', 'true')
+  const height = parseFloat(getComputedStyle(code).lineHeight)
+  code.scrollTop = Math.max(0, (line - 0.5) * height - code.clientHeight / 2)
   synchronizeScroll()
 }
 
