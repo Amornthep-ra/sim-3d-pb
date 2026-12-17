@@ -1329,6 +1329,57 @@
   background: #172842;
   transform: translateY(-1px);
 }
+.part-hover-preview {
+  position: fixed;
+  z-index: 60;
+  width: 244px;
+  box-sizing: border-box;
+  display: grid;
+  gap: 7px;
+  padding: 10px;
+  border: 1px solid #31516c;
+  border-radius: 12px;
+  background: #0c1526;
+  color: var(--text);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+.part-hover-preview[hidden],
+.part-hover-preview [hidden] {
+  display: none !important;
+}
+.part-hover-preview-image-wrap {
+  width: 180px;
+  height: 120px;
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid #21374f;
+  border-radius: 8px;
+  background: radial-gradient(ellipse at center, #172840, #091322 78%);
+}
+.part-hover-preview-image {
+  display: block;
+  width: 180px;
+  height: 120px;
+  object-fit: contain;
+}
+.part-hover-preview-placeholder {
+  color: #a9bfd5;
+  font: 600 12px/1.4 system-ui, "Noto Sans Thai", sans-serif;
+  text-align: center;
+  padding: 8px;
+}
+.part-hover-preview > strong {
+  color: #eef5ff;
+  font-size: 13px;
+  line-height: 1.3;
+}
+.part-hover-preview > small {
+  color: var(--muted);
+  font: 600 10.5px/1.4 var(--mono);
+}
 #part-buttons.drawer-part-list .drawer-part-meta {
   display: grid;
   gap: 2px;
@@ -1583,6 +1634,11 @@
   .context-bar {
     border-radius: 14px;
     top: 8px;
+  }
+}
+@media (hover: none), (max-width: 700px) {
+  .part-hover-preview {
+    display: none !important;
   }
 }
 

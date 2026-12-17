@@ -6,7 +6,7 @@ import { buildBoard } from './nkp-three.js'
 import { nkpSockets } from './nkp-board.js'
 import {
   addBox, addCyl, addPinAnchor, addPlane, makeCanvasTexture, stdMat, disposeScene,
-  buildPartGroup, centerPartGroup, isPrinceBotPart,
+  buildPartGroup, centerPartGroup, isPrinceBotPart, renderSceneSnapshot,
 } from './parts-three.js'
 
 function marking(group, text, width, height, y, z, color = '#eef2f5', x = 0) {
@@ -142,7 +142,9 @@ function buildHomeModel() {
   const targetFootprint = 190
   const size = new THREE.Vector3(targetFootprint, targetFootprint, 120)
   const readyCallbacks = []
+  const errorCallbacks = []
   let loaded = false
+  let loadError = null
   let disposed = false
 
   // Lightweight placeholder box while the GLB streams in
@@ -173,7 +175,14 @@ function buildHomeModel() {
         if (!mat || (!mat.map && !mat.vertexColors)) {
           node.material = houseMaterial
         } else {
-          node.material = Array.isArray(mat) ? mat.map(m => m.clone()) : mat.clone()
+          const cloneMaterial = source => {
+            const clone = source.clone()
+            for (const key of Object.keys(clone)) {
+              if (clone[key]?.isTexture) clone[key] = clone[key].clone()
+            }
+            return clone
+          }
+          node.material = Array.isArray(mat) ? mat.map(cloneMaterial) : cloneMaterial(mat)
         }
         node.castShadow = true
         node.receiveShadow = true
@@ -205,9 +214,13 @@ function buildHomeModel() {
       loaded = true
       for (const fn of readyCallbacks) fn()
       readyCallbacks.length = 0
+      errorCallbacks.length = 0
     })
     .catch(err => {
+      loadError = err
       console.error('Failed to load Home 3D model (/models/home.glb):', err)
+      for (const fn of errorCallbacks) fn(err)
+      errorCallbacks.length = 0
     })
 
   return {
@@ -215,7 +228,16 @@ function buildHomeModel() {
     size,
     onReady(fn) {
       if (loaded) fn()
-      else readyCallbacks.push(fn)
+      else if (!loadError && !disposed) readyCallbacks.push(fn)
+    },
+    whenReady() {
+      if (loaded) return Promise.resolve()
+      if (loadError) return Promise.reject(loadError)
+      if (disposed) return Promise.reject(new Error('Home model was disposed before loading completed'))
+      return new Promise((resolve, reject) => {
+        readyCallbacks.push(resolve)
+        errorCallbacks.push(reject)
+      })
     },
     pinPoint: () => new THREE.Vector3(),
     pinMeta: () => ({ exitDir: [0, 0, 1], rowAxis: [1, 0, 0], sideEntry: false, pinPitch: 0 }),
@@ -231,7 +253,12 @@ function buildHomeModel() {
     tick: () => false,
     dispose() {
       disposed = true
+      if (!loaded && !loadError) {
+        const error = new Error('Home model was disposed before loading completed')
+        for (const fn of errorCallbacks) fn(error)
+      }
       readyCallbacks.length = 0
+      errorCallbacks.length = 0
       disposeScene(group)
     },
   }
@@ -261,6 +288,7 @@ export function buildLabModel(type) {
         pinMetas.set(port, meta)
       }
     }
+
   } else {
     // Cache in pivot coordinates before the scene applies its own transform.
     group.updateMatrixWorld(true)
@@ -311,5 +339,58 @@ export function buildLabModel(type) {
       return true
     },
     dispose: () => disposeScene(group),
+  }
+}
+
+export async function renderLabModelPreview(type, {
+  width = 360,
+  height = 240,
+  pitch = 16,
+  yaw = -16,
+  roll = 0,
+  zoom = 1,
+} = {}) {
+  const model = buildLabModel(type)
+  const scene = new THREE.Scene()
+  const modelRoot = new THREE.Group()
+  modelRoot.add(model.group)
+  scene.add(modelRoot)
+  scene.add(
+    new THREE.HemisphereLight('#f4f8ff', '#1c2b3a', 1.8),
+    new THREE.AmbientLight('#ffffff', 0.45),
+  )
+  const key = new THREE.DirectionalLight('#fff4e4', 2.5)
+  key.position.set(-1.2, -1.6, 2.2)
+  const fill = new THREE.DirectionalLight('#9dc9ff', 1.4)
+  fill.position.set(1.7, 0.8, 1.2)
+  const back = new THREE.DirectionalLight('#d8eaff', 1.1)
+  back.position.set(0.3, 1.5, -1.6)
+  scene.add(key, fill, back)
+  try {
+    await model.whenReady?.()
+    model.group.updateMatrixWorld(true)
+    const bounds = new THREE.Box3().setFromObject(model.group)
+    if (bounds.isEmpty()) throw new Error(`3D model "${type}" has no visible bounds`)
+    const center = bounds.getCenter(new THREE.Vector3())
+    const radius = Math.max(bounds.getBoundingSphere(new THREE.Sphere()).radius, 1)
+    modelRoot.position.copy(center).negate()
+    modelRoot.rotation.set(
+      THREE.MathUtils.degToRad(pitch),
+      THREE.MathUtils.degToRad(yaw),
+      THREE.MathUtils.degToRad(-roll),
+      'XYZ',
+    )
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, radius * 100)
+    camera.up.set(0, 0, 1)
+    const direction = new THREE.Vector3(1, -1.25, 1.05).normalize()
+    const safeZoom = THREE.MathUtils.clamp(zoom, 0.45, 2.6)
+    const fov = THREE.MathUtils.degToRad(camera.fov / 2)
+    camera.position.copy(direction.multiplyScalar(radius / Math.sin(fov) * 1.12 / safeZoom))
+    camera.lookAt(0, 0, 0)
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    return renderSceneSnapshot(scene, camera, width, height)
+  } finally {
+    model.dispose()
   }
 }

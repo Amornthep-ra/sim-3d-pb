@@ -431,5 +431,14 @@
   </div>
 </dialog>
 <dialog id="help"><h2>วิธีใช้งาน</h2><ol><li>เลือกบอร์ด NKP_ONE แล้วกดเริ่มทดลอง (สาย USB Type-C จะเสียบเข้าพอร์ตบอร์ดให้อัตโนมัติ สามารถกดปุ่ม USB Type-C เพื่อเสียบ/ถอดได้)</li><li>โหมดมือ ลากอุปกรณ์เพื่อย้าย ลากพื้นเพื่อเลื่อน คลิกขวาลากเพื่อหมุนฉาก เลื่อนล้อหรือบีบแทร็กแพดเพื่อซูม ใช้ปุ่ม ↺ ↻ เพื่อหมุนอุปกรณ์</li><li>กด "+ เพิ่มอุปกรณ์" เพื่อวางเซนเซอร์ (LDR01, Soil01, DHT11, DS18B20, IR Sensor) หรือปั๊มน้ำ 3–6V</li><li>สำหรับเซนเซอร์หัวต่อ JST 2.0 กด "สาย JST 2.0" (หรือคลิกปุ่ม JST 2.0 บนตัวเซนเซอร์) แล้วคลิกพอร์ต A0–A8 ของบอร์ดเพื่อเสียบสาย 3 เส้น (แดง/ขาว/ดำ) ได้ทันที</li><li>สำหรับ IR Sensor, ปั๊มน้ำ หรือ LED ใช้สายจัมเปอร์คลิกต่อทีละขา (เช่น ปั๊มน้ำ + เข้า M1 และ - เข้า GND)</li><li>เปิดแท็บปรับค่า คลิกชื่อการ์ดเพื่อเปิดหรือพับ แล้วปรับค่าเซนเซอร์ (แสง, ความชื้นดิน, อุณหภูมิ, ระยะ IR + หมุน Trimpot) แล้วเลือกตัวอย่างโค้ดหรือเขียนโค้ดเอง จากนั้นกด Run</li></ol><p>รองรับ pinMode, digitalWrite, digitalRead, analogRead, dhtReadTemp, dhtReadHumid, ds18b20Read, SW1()/buttonRead(), knobRead()/analogRead(36), OLED.print()/println()/clear(), ตัวแปร, เงื่อนไข if/else, delay และ Serial</p><form method="dialog"><button class="primary">เข้าใจแล้ว</button></form></dialog>
+<aside id="part-hover-preview" class="part-hover-preview" hidden aria-hidden="true">
+  <div class="part-hover-preview-image-wrap">
+    <img class="part-hover-preview-image" alt="" hidden>
+    <span class="part-hover-preview-placeholder" aria-hidden="true"></span>
+  </div>
+  <strong></strong>
+  <small class="part-hover-preview-description"></small>
+  <small class="part-hover-preview-pins"></small>
+</aside>
 </body>
 </html>

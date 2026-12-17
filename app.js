@@ -7,6 +7,7 @@ import { createWaterLab, waterReading } from './water-ui.js'
 import { createSoilLab, soilReading } from './soil-ui.js'
 import { soilAdc } from './soil-simulation.js'
 import { createLabScene } from './shared-scene.js'
+import { renderLabModelPreview } from './lab-models.js'
 import {
   initCamera, setTopView, cameraScale, visibleWorldBounds, getCameraState, isValidCameraState,
   resetCamera, fitView, zoomOutCamera, selectMode, handActive,
@@ -164,6 +165,9 @@ const components = {
       shortLabel: part.shortLabel,
       pins: part.pins,
       connector: part.connector,
+      isJst: part.connector === 'jst',
+      category: part.category,
+      description: part.description,
       princebot: true,
     }]),
   ),
@@ -1034,6 +1038,87 @@ $('wire-toggle').onclick = () => {
 }
 
 // Populate Left Smart Drawer component catalog (PrinceBot sensors & pump + basic parts)
+const partPreviewCache = new Map()
+const partPreviewUnavailable = new Set()
+const partHoverPreview = $('part-hover-preview')
+const partHoverImage = partHoverPreview.querySelector('.part-hover-preview-image')
+const partHoverPlaceholder = partHoverPreview.querySelector('.part-hover-preview-placeholder')
+const partHoverTitle = partHoverPreview.querySelector('strong')
+const partHoverDescription = partHoverPreview.querySelector('.part-hover-preview-description')
+const partHoverPins = partHoverPreview.querySelector('.part-hover-preview-pins')
+let partHoverTimer = 0
+let hoveredPartCard = null
+
+function hidePartHoverPreview() {
+  clearTimeout(partHoverTimer)
+  partHoverTimer = 0
+  hoveredPartCard = null
+  partHoverPreview.hidden = true
+  partHoverPreview.setAttribute('aria-hidden', 'true')
+}
+
+function positionPartHoverPreview(button) {
+  const drawer = $('controls-panel')
+  const buttonRect = button.getBoundingClientRect()
+  const drawerRect = drawer.getBoundingClientRect()
+  const cardRect = partHoverPreview.getBoundingClientRect()
+  const margin = 8
+  let left = drawerRect.right + 10
+  if (left + cardRect.width > window.innerWidth - margin) {
+    left = Math.max(margin, window.innerWidth - cardRect.width - margin)
+  }
+  const top = Math.max(margin, Math.min(buttonRect.top, window.innerHeight - cardRect.height - margin))
+  partHoverPreview.style.left = `${left}px`
+  partHoverPreview.style.top = `${top}px`
+}
+
+async function createPartPreviewSnapshot(type) {
+  try {
+    return await renderLabModelPreview(type, { width: 360, height: 240, pitch: 16, yaw: -16 })
+  } catch (error) {
+    console.warn(`ไม่สามารถสร้างภาพพรีวิวอุปกรณ์ ${type} ได้`, error)
+    return null
+  }
+}
+
+async function loadPartPreview(type) {
+  if (partPreviewCache.has(type) || partPreviewUnavailable.has(type)) return
+  const dataUrl = await createPartPreviewSnapshot(type)
+  if (dataUrl) partPreviewCache.set(type, dataUrl)
+  else partPreviewUnavailable.add(type)
+}
+
+function showPartHoverPreview(button, type, part) {
+  hoveredPartCard = button
+  const meta = getPartMeta(type)
+  partHoverTitle.textContent = part.label
+  partHoverDescription.textContent = part.category || meta?.category || meta?.description || part.description || 'อุปกรณ์ 3D'
+  partHoverPins.textContent = part.hint || (part.isJst
+    ? 'JST 2.0 (A0–A8)'
+    : (part.pins?.length ? part.pins.join(' · ') : 'ไม่มีพินเชื่อมต่อ'))
+  const cachedImage = partPreviewCache.get(type)
+  partHoverImage.hidden = !cachedImage
+  partHoverPlaceholder.hidden = Boolean(cachedImage)
+  partHoverPlaceholder.textContent = type === 'home' && !cachedImage ? 'กำลังโหลดโมเดล...' : part.label
+  if (cachedImage) partHoverImage.src = cachedImage
+  partHoverPreview.hidden = false
+  partHoverPreview.setAttribute('aria-hidden', 'false')
+  positionPartHoverPreview(button)
+  if (!cachedImage) {
+    void loadPartPreview(type).then(() => {
+      if (hoveredPartCard !== button || partHoverPreview.hidden) return
+      const dataUrl = partPreviewCache.get(type)
+      if (!dataUrl) {
+        partHoverPlaceholder.textContent = 'โหลดโมเดลไม่สำเร็จ'
+        return
+      }
+      partHoverImage.src = dataUrl
+      partHoverImage.hidden = false
+      partHoverPlaceholder.hidden = true
+    })
+  }
+}
+
 let addedBasicDivider = false
 let addedPropDivider = false
 const pbHeader = document.createElement('div')
@@ -1071,7 +1156,18 @@ for (const [type, part] of Object.entries(components)) {
   plus.setAttribute('aria-hidden', 'true')
   plus.textContent = '+'
   button.append(meta, plus)
+  button.addEventListener('pointerenter', event => {
+    if (event.pointerType !== 'mouse') return
+    clearTimeout(partHoverTimer)
+    hoveredPartCard = button
+    partHoverTimer = window.setTimeout(() => {
+      partHoverTimer = 0
+      showPartHoverPreview(button, type, part)
+    }, 180)
+  })
+  button.addEventListener('pointerleave', hidePartHoverPreview)
   button.onclick = () => {
+    hidePartHoverPreview()
     selectMode()
     cancelPin()
     const unit = addUnit(type)
@@ -1080,6 +1176,7 @@ for (const [type, part] of Object.entries(components)) {
   }
   $('part-buttons').append(button)
 }
+$('drawer-pane-parts').addEventListener('scroll', hidePartHoverPreview, { passive: true })
 
 // Populate landing-page 3D Component Showcase (6 hardware + 2 straight ready-to-plug cable previews)
 const partCardsEl = $('part-cards')
@@ -4471,6 +4568,72 @@ function makePartModel(model, type) {
   }
 }
 
+function createStandaloneThreeModel(type, element) {
+  const canvas = document.createElement('canvas')
+  canvas.width = 360
+  canvas.height = 240
+  const context = canvas.getContext('2d')
+  if (!context) throw new Error('Could not create a 2D context for the 3D model preview')
+  element.classList.add('webgl-model')
+  element.append(canvas)
+
+  let pitch = 20
+  let yaw = -8
+  let roll = 0
+  let zoom = 1
+  let version = 0
+  let disposed = false
+  let ready = Promise.resolve()
+
+  function render() {
+    const renderVersion = ++version
+    ready = renderLabModelPreview(type, {
+      width: canvas.width,
+      height: canvas.height,
+      pitch,
+      yaw,
+      roll,
+      zoom,
+    }).then(dataUrl => new Promise((resolve, reject) => {
+      const image = new Image()
+      image.onload = () => {
+        if (!disposed && renderVersion === version) {
+          context.clearRect(0, 0, canvas.width, canvas.height)
+          context.drawImage(image, 0, 0, canvas.width, canvas.height)
+        }
+        resolve()
+      }
+      image.onerror = () => reject(new Error(`Could not load the ${type} model preview image`))
+      image.src = dataUrl
+    })).catch(error => {
+      console.error(`Could not render the ${type} Three.js model`, error)
+      throw error
+    })
+    ready.catch(() => {})
+    return ready
+  }
+
+  render()
+  return {
+    get ready() { return ready },
+    setRotation(nextPitch, nextYaw, nextRoll = 0) {
+      if (pitch === nextPitch && yaw === nextYaw && roll === nextRoll) return
+      pitch = nextPitch
+      yaw = nextYaw
+      roll = nextRoll
+      render()
+    },
+    zoomBy(deltaY) {
+      zoom = Math.max(0.45, Math.min(2.6, zoom * Math.exp(-deltaY * 0.0015)))
+      render()
+    },
+    dispose() {
+      disposed = true
+      version++
+    },
+  }
+}
+
 function createModel(item, unit) {
   const element = document.createElement('div')
   const model = document.createElement('div')
@@ -4479,7 +4642,13 @@ function createModel(item, unit) {
   element.tabIndex = 0
   const isBoard = typeof item === 'object'
   const isPart3d = !isBoard && isPrinceBotPart(item)
-  const sceneModel = unit ? labScene.createUnit(unit, element, model) : isBoard ? createNkp3d(element, model) : isPart3d ? createPart3d(element, model, item) : null
+  const sceneModel = unit
+    ? labScene.createUnit(unit, element, model)
+    : isBoard
+      ? createNkp3d(element, model)
+      : isPart3d
+        ? createPart3d(element, model, item)
+        : createStandaloneThreeModel(item, element)
   const labelText = isBoard ? item.title : (components[item]?.label ?? getPartMeta(item)?.label ?? item)
   element.setAttribute('role', 'group')
   element.setAttribute('aria-label', labelText + (unit ? ' ใช้โหมดมือเพื่อลากย้าย' : ' หมุนโมเดลด้วยการลากหรือปุ่มลูกศร'))
@@ -4623,6 +4792,7 @@ function createModel(item, unit) {
 
   return {
     element,
+    get ready() { return sceneModel?.ready ?? Promise.resolve() },
     reset,
     setView,
     setRoll,
