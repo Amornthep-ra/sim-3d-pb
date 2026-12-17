@@ -4521,6 +4521,7 @@ function oledPrintLine(message) {
 function stop() {
   soilLab.clock.stop()
   clearTimeout(timer)
+  timer = null
   running = false
   modes = {}
   outputs = {}
@@ -4529,6 +4530,7 @@ function stop() {
   oledExplicitlyUsed = false
   $('run-state').classList.remove('running')
   $('run-state').textContent = 'พร้อมทดลอง'
+  $('run').classList.remove('is-running')
   $('run').textContent = '▷  Run'
   units[0]?.model.setSimState?.({ running: false })
   units[0]?.model.setOledLines?.(['USB-C: READY', 'STOPPED'])
@@ -4576,6 +4578,7 @@ function start() {
   soilLab.clock.start()
   $('run-state').classList.add('running')
   $('run-state').textContent = 'กำลังรัน'
+  $('run').classList.add('is-running')
   $('run').textContent = '■  Stop'
   $('console').textContent = 'อัปโหลดผ่าน USB-C และเริ่มจำลอง ' + board.title
   units[0]?.model.setSimState?.({ running: true })
