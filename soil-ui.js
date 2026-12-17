@@ -2,19 +2,6 @@ import { createSoilClock, soilAdc } from './soil-simulation.js'
 
 const formatSoil = wet => wet + '% (ADC ' + soilAdc(wet) + ')'
 export const soilReading = probe => (probe.boundPot ?? probe).sim.moisture
-export const soilSketch = {
-  name: 'กระถางต้นไม้ • Soil01 (A0)',
-  code: `// Soil01 → JST A0
-void setup() {
-  Serial.begin(115200);
-}
-
-void loop() {
-  int soil = analogRead(A0);
-  Serial.println("Soil ADC: " + soil);
-  delay(500);
-}`,
-}
 
 function button(text, action) {
   const node = document.createElement('button')

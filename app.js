@@ -1,5 +1,9 @@
-import { createWaterLab, waterReading, waterSketch } from './water-ui.js'
-import { createSoilLab, soilReading, soilSketch } from './soil-ui.js'
+import { compile } from './arduino/compiler.js'
+import { createInterpreter } from './arduino/interpreter.js'
+import { SKETCH_PRESETS } from './arduino/presets.js'
+import { markSketchError } from './editor.js'
+import { createWaterLab, waterReading } from './water-ui.js'
+import { createSoilLab, soilReading } from './soil-ui.js'
 import { soilAdc } from './soil-simulation.js'
 import { createLabScene } from './shared-scene.js'
 import {
@@ -171,212 +175,6 @@ const components = {
   home: { label: 'Home', shortLabel: 'Home', pins: [], prop: true, hint: 'โมเดลบ้าน 3D' },
 }
 
-const SKETCH_PRESETS = [
-  {
-    name: 'ตัวอย่างโค้ด: ปุ่ม SW1 + Knob บน OLED',
-    code: `int count = 0;
-int lastButton = 0;
-
-void setup() {
-  oled.clear();
-  oled.println("SW1 & KNOB READY");
-}
-
-void loop() {
-  int now = digitalRead(15);
-  if (now == 1 && lastButton == 0) {
-    count = count + 1;
-  }
-  lastButton = now;
-  oled.clear();
-  oled.println("SW1 Press: " + count);
-  oled.println("Knob: " + knobRead());
-  delay(50);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: ไฟกะพริบ (Blink GPIO13)',
-    code: `void setup() {
-  pinMode(13, OUTPUT);
-}
-
-void loop() {
-  digitalWrite(13, HIGH);
-  delay(500);
-  digitalWrite(13, LOW);
-  delay(500);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: สวิตช์คุม LED',
-    code: `// ต่อสวิตช์ระหว่าง GPIO13 กับ GND และ LED ผ่านตัวต้านทานที่ GPIO23
-void setup() {
-  pinMode(13, INPUT_PULLUP);
-  pinMode(23, OUTPUT);
-}
-
-void loop() {
-  digitalWrite(23, !digitalRead(13));
-  delay(20);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: หมุน Servo 0°–180° (SERVO1 / GPIO23)',
-    code: `// เสียบสาย Servo 3-pin (เหลือง–แดง–ดำ) จาก Servo Motor เข้าช่อง SERVO1 (GPIO23)
-#include <Servo.h>
-Servo myServo;
-
-void setup() {
-  myServo.attach(23);
-}
-
-void loop() {
-  myServo.write(0);
-  delay(500);
-  myServo.write(90);
-  delay(500);
-  myServo.write(180);
-  delay(500);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: ควบคุม Relay RM01 (A2) ตัดต่ออุปกรณ์',
-    code: `// ต่อสาย JST 2.0: Relay RM01 ↔ พอร์ต A2 (GPIO32)
-// ต่อสายจัมเปอร์: 5V ↔ C, NO ↔ ขั้วบวก (+) ปั๊มน้ำ/LED, ขั้วลบ (-) ↔ GND
-void setup() {
-  Serial.begin(115200);
-  pinMode(A2, OUTPUT);
-}
-
-void loop() {
-  digitalWrite(A2, HIGH);
-  Serial.println("Relay ON (C <-> NO)");
-  delay(1500);
-  digitalWrite(A2, LOW);
-  Serial.println("Relay OFF (C <-> NC)");
-  delay(1500);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: อ่านค่า DHT22 แสดงผล Serial',
-    code: `// ต่อ VCC, GND และ DATA ของ DHT22 เข้ากับบอร์ด (ตัวอย่างใช้ DATA ที่ GPIO13)
-void setup() {
-  Serial.begin(115200);
-}
-
-void loop() {
-  Serial.print("อุณหภูมิ: ");
-  Serial.println(dhtReadTemp(13));
-  Serial.print("ความชื้น: ");
-  Serial.println(dhtReadHumid(13));
-  delay(1000);
-}`,
-  },
-  {
-    probeType: 'soil01',
-    name: 'ตัวอย่างโค้ด: รดน้ำอัตโนมัติ (Soil01 A0 → ปั๊มน้ำ M1)',
-    code: `// ต่อสาย JST 2.0: Soil01 ↔ พอร์ต A0
-// ต่อสายจัมเปอร์: ปั๊มน้ำ (+) ↔ M1, (-) ↔ GND
-void setup() {
-  Serial.begin(115200);
-  pinMode(M1, OUTPUT);
-}
-
-void loop() {
-  int soil = analogRead(A0);
-  Serial.println(soil);
-  if (soil < 1800) {
-    digitalWrite(M1, HIGH);
-    Serial.println("ดินแห้ง -> เปิดปั๊มน้ำ");
-  } else {
-    digitalWrite(M1, LOW);
-    Serial.println("ดินชื้น -> ปิดปั๊มน้ำ");
-  }
-  delay(800);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: วัดแสงอัตโนมัติ (LDR01 A0 → GPIO23)',
-    code: `// ต่อสาย JST 2.0: LDR01 ↔ พอร์ต A0
-// ต่อ LED ผ่านตัวต้านทานเข้ากับ GPIO23 และ GND
-void setup() {
-  Serial.begin(115200);
-  pinMode(23, OUTPUT);
-}
-
-void loop() {
-  int light = analogRead(A0);
-  Serial.println(light);
-  if (light < 1500) {
-    digitalWrite(23, HIGH);
-    Serial.println("มืด -> เปิดไฟ");
-  } else {
-    digitalWrite(23, LOW);
-    Serial.println("สว่าง -> ปิดไฟ");
-  }
-  delay(600);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: IR Sensor ตรวจจับวัตถุ (DO → A2)',
-    code: `// ต่อสายจัมเปอร์: IR VCC↔5V, GND↔GND, DO↔GPIO32(A2)
-void setup() {
-  Serial.begin(115200);
-  pinMode(A2, INPUT);
-  pinMode(23, OUTPUT);
-}
-
-void loop() {
-  int detected = digitalRead(A2);
-  if (detected == 0) {
-    digitalWrite(23, HIGH);
-    Serial.println("ตรวจพบวัตถุ/เปลวไฟ!");
-  } else {
-    digitalWrite(23, LOW);
-    Serial.println("ปกติ");
-  }
-  delay(500);
-}`,
-  },
-  {
-    name: 'ตัวอย่างโค้ด: อ่านค่า DHT11 (JST → A0)',
-    code: `// ต่อสาย JST 2.0: DHT11 ↔ พอร์ต A0
-void setup() {
-  Serial.begin(115200);
-}
-
-void loop() {
-  float temp = dhtReadTemp(A0);
-  float humid = dhtReadHumid(A0);
-  Serial.println(temp);
-  Serial.println(humid);
-  delay(1000);
-}`,
-  },
-  {
-    probeType: 'ds18b20',
-    name: 'ตัวอย่างโค้ด: วัดอุณหภูมิในน้ำ DS18B20 (JST → A0)',
-    code: `// ต่อสาย JST 2.0: DS18B20 (WT02) ↔ พอร์ต A0
-void setup() {
-  Serial.begin(115200);
-  pinMode(M1, OUTPUT);
-}
-
-void loop() {
-  float waterTemp = ds18b20Read(A0);
-  Serial.println(waterTemp);
-  if (waterTemp > 35) {
-    digitalWrite(M1, HIGH);
-    Serial.println("น้ำร้อน -> เปิดปั๊มระบาย");
-  } else {
-    digitalWrite(M1, LOW);
-  }
-  delay(800);
-}`,
-  },
-]
-
-SKETCH_PRESETS.push({ ...soilSketch, probeType:'soil01' }, { ...waterSketch, probeType:'ds18b20' })
 const presetSelect = $('sketch-preset')
 let presetWiring = null
 const availableSketches = new Map()
@@ -439,7 +237,6 @@ let oledBuffer = []
 let sw1Pressed = false
 let knobValue = 2048
 let powerOn = true
-let ioWaitConsoleShown = false
 
 function drawFittedOledLine(ctx, rawText, x, y, maxWidth, baseSize = 26, minSize = 14) {
   const text = String(rawText ?? '')
@@ -3927,351 +3724,11 @@ function renderSignals() {
   drawWires()
 }
 
-// ---------- Safe Arduino-Style Parser & Executor ----------
-
-function resolvePinName(raw, board) {
-  if (Object.hasOwn(portAliases, raw)) return portAliases[raw]
-  const name = /^\d+$/.test(raw) ? board.prefix + Number(raw) : raw
-  if (!Object.hasOwn(board.pins, name)) throw Error('ไม่พบพิน ' + raw)
-  return name
-}
-
-function tokenizeCode(src) {
-  const tokens = []
-  const re = /\s*(?:(\/\/[^\n]*|\/\*[\s\S]*?\*\/)|("(?:\\.|[^"\\])*")|(<=|>=|==|!=|&&|\|\|)|(\d+(?:\.\d+)?)|([A-Za-z_]\w*)|([{}();,=<>!+\-*/.]))/gy
-  let pos = 0
-  while (pos < src.length) {
-    re.lastIndex = pos
-    const m = re.exec(src)
-    if (!m) throw Error('ไวยากรณ์ไม่ถูกต้องใกล้: ' + src.slice(pos, pos + 18))
-    pos = re.lastIndex
-    if (m[1]) continue // comment
-    if (m[2]) tokens.push({ type: 'str', value: JSON.parse(m[2]) })
-    else if (m[3]) tokens.push({ type: 'op', value: m[3] })
-    else if (m[4]) tokens.push({ type: 'num', value: Number(m[4]) })
-    else if (m[5]) tokens.push({ type: 'id', value: m[5] })
-    else if (m[6]) tokens.push({ type: 'sym', value: m[6] })
-  }
-  return tokens
-}
-
-function compile(code) {
-  if (code.length > 20000) throw Error('โค้ดต้องมีความยาวไม่เกิน 20,000 ตัวอักษร')
-  const board = boards[openedBoard]
-  const source = code.replace(/^[ \t]*#include[ \t]*<([^>\r\n]+)>[ \t\r]*$/gm, (line, library) => {
-    if (!['Servo.h', 'NKP_ONE.h'].includes(library)) throw Error('ยังไม่รองรับไลบรารี ' + library)
-    return ''
-  })
-  const tokens = tokenizeCode(source)
-  let idx = 0
-  const servoNames = new Set()
-
-  const peek = (offset = 0) => tokens[idx + offset]
-  const consume = (type, value) => {
-    const t = tokens[idx]
-    if (!t || (type && t.type !== type) || (value !== undefined && t.value !== value)) {
-      throw Error(`คาดหวัง '${value ?? type}' แต่พบ '${t ? t.value : 'จบโค้ด'}'`)
-    }
-    idx++
-    return t
-  }
-
-  function parsePrimary() {
-    const t = peek()
-    if (!t) throw Error('นิพจน์ไม่สมบูรณ์')
-    if (t.type === 'num') { idx++; return { kind: 'lit', value: t.value } }
-    if (t.type === 'str') { idx++; return { kind: 'lit', value: t.value } }
-    if (t.type === 'sym' && t.value === '(') {
-      consume('sym', '(')
-      const expr = parseExpr()
-      consume('sym', ')')
-      return expr
-    }
-    if (t.type === 'sym' && (t.value === '!' || t.value === '-')) {
-      idx++
-      return { kind: 'unary', op: t.value, arg: parsePrimary() }
-    }
-    if (t.type === 'id') {
-      idx++
-      if (t.value === 'HIGH' || t.value === 'true') return { kind: 'lit', value: 1 }
-      if (t.value === 'LOW' || t.value === 'false') return { kind: 'lit', value: 0 }
-      if (peek()?.type === 'sym' && peek().value === '(') {
-        consume('sym', '(')
-        const args = []
-        if (!(peek()?.type === 'sym' && peek().value === ')')) {
-          args.push(parseExpr())
-          while (peek()?.type === 'sym' && peek().value === ',') {
-            consume('sym', ',')
-            args.push(parseExpr())
-          }
-        }
-        consume('sym', ')')
-        if (['SW1', 'sw1', 'buttonRead', 'knobRead', 'IO15'].includes(t.value)) {
-          if (args.length) throw Error(t.value + ' ไม่รับพารามิเตอร์')
-          if (t.value === 'IO15') return { kind: 'ioWait', fn: 'IO15', pin: '' }
-          return { kind: 'hwRead', fn: t.value, pin: '' }
-        }
-        if (t.value === 'analogRead' && args.length === 1) {
-          const rawPin = args[0].kind === 'var' ? args[0].name : args[0].kind === 'lit' ? String(args[0].value) : null
-          if (rawPin === '36' || rawPin === 'GPIO36' || rawPin === '36') {
-            return { kind: 'hwRead', fn: 'knobRead', pin: '36' }
-          }
-        }
-        if (['digitalRead', 'analogRead', 'dhtReadTemp', 'dhtReadHumid', 'ds18b20Read'].includes(t.value)) {
-          if (args.length !== 1) throw Error(t.value + ' ต้องระบุพิน 1 ค่า')
-          const rawPin = args[0].kind === 'var' ? args[0].name : args[0].kind === 'lit' ? String(args[0].value) : null
-          if (t.value === 'digitalRead' && (rawPin === '15' || rawPin === 'GPIO15')) {
-            return { kind: 'hwRead', fn: 'digitalRead', pin: 'GPIO15' }
-          }
-          if (!rawPin) throw Error('ระบุชื่อพินไม่ถูกต้องใน ' + t.value)
-          return { kind: 'hwRead', fn: t.value, pin: resolvePinName(rawPin, board) }
-        }
-        throw Error('ฟังก์ชันที่ยังไม่รองรับ: ' + t.value)
-      }
-      return { kind: 'var', name: t.value }
-    }
-    throw Error('ไม่สามารถอ่านนิพจน์ใกล้: ' + t.value)
-  }
-
-  function parseMul() {
-    let left = parsePrimary()
-    while (peek()?.type === 'sym' && (peek().value === '*' || peek().value === '/')) {
-      const op = tokens[idx++].value
-      left = { kind: 'bin', op, left, right: parsePrimary() }
-    }
-    return left
-  }
-
-  function parseAdd() {
-    let left = parseMul()
-    while (peek()?.type === 'sym' && (peek().value === '+' || peek().value === '-')) {
-      const op = tokens[idx++].value
-      left = { kind: 'bin', op, left, right: parseMul() }
-    }
-    return left
-  }
-
-  function parseCmp() {
-    let left = parseAdd()
-    while ((peek()?.type === 'sym' && (peek().value === '<' || peek().value === '>')) ||
-           (peek()?.type === 'op' && ['<=', '>=', '==', '!='].includes(peek().value))) {
-      const op = tokens[idx++].value
-      left = { kind: 'bin', op, left, right: parseAdd() }
-    }
-    return left
-  }
-
-  function parseExpr() {
-    let left = parseCmp()
-    while (peek()?.type === 'op' && (peek().value === '&&' || peek().value === '||')) {
-      const op = tokens[idx++].value
-      left = { kind: 'bin', op, left, right: parseCmp() }
-    }
-    return left
-  }
-
-  function parseBlock() {
-    consume('sym', '{')
-    const stmts = []
-    while (peek() && !(peek().type === 'sym' && peek().value === '}')) {
-      stmts.push(parseStmt())
-    }
-    consume('sym', '}')
-    return stmts
-  }
-
-  function parseStmt() {
-    const t = peek()
-    if (!t) throw Error('คำสั่งไม่สมบูรณ์')
-    if (t.type === 'id' && t.value === 'while') {
-      consume('id', 'while')
-      consume('sym', '(')
-      const cond = parseExpr()
-      consume('sym', ')')
-      const body = parseBlock()
-      return { kind: 'while', cond, body }
-    }
-    if (t.type === 'id' && (t.value === 'NKP_ONE' || t.value === 'IO15')) {
-      const fn = consume('id').value
-      consume('sym', '(')
-      consume('sym', ')')
-      consume('sym', ';')
-      if (fn === 'NKP_ONE') return { kind: 'nkpInit' }
-      return { kind: 'ioWait' }
-    }
-    if (t.type === 'id' && t.value === 'if') {
-      consume('id', 'if')
-      consume('sym', '(')
-      const cond = parseExpr()
-      consume('sym', ')')
-      const thenBody = parseBlock()
-      let elseBody = []
-      if (peek()?.type === 'id' && peek().value === 'else') {
-        consume('id', 'else')
-        elseBody = peek()?.type === 'id' && peek().value === 'if' ? [parseStmt()] : parseBlock()
-      }
-      return { kind: 'if', cond, thenBody, elseBody }
-    }
-    if (t.type === 'id' && ['int', 'float', 'double', 'long', 'bool'].includes(t.value)) {
-      idx++
-      const name = consume('id').value
-      let expr = { kind: 'lit', value: 0 }
-      if (peek()?.type === 'sym' && peek().value === '=') {
-        consume('sym', '=')
-        expr = parseExpr()
-      }
-      consume('sym', ';')
-      return { kind: 'assign', name, expr }
-    }
-    if (t.type === 'id' && t.value === 'Serial') {
-      consume('id', 'Serial')
-      consume('sym', '.')
-      const method = consume('id').value
-      consume('sym', '(')
-      const args = []
-      if (!(peek()?.type === 'sym' && peek().value === ')')) {
-        args.push(parseExpr())
-      }
-      consume('sym', ')')
-      consume('sym', ';')
-      if (method === 'begin') return { kind: 'noop' }
-      if (method === 'println' || method === 'print') {
-        return { kind: 'print', expr: args[0] ?? { kind: 'lit', value: '' } }
-      }
-      throw Error('ไม่รองรับ Serial.' + method)
-    }
-    if (t.type === 'id' && (t.value === 'oled' || t.value === 'OLED')) {
-      consume('id', t.value)
-      if (peek()?.type === 'sym' && peek().value === '.') {
-        consume('sym', '.')
-        const method = consume('id').value
-        consume('sym', '(')
-        const args = []
-        if (!(peek()?.type === 'sym' && peek().value === ')')) {
-          args.push(parseExpr())
-          while (peek()?.type === 'sym' && peek().value === ',') {
-            consume('sym', ',')
-            args.push(parseExpr())
-          }
-        }
-        consume('sym', ')')
-        consume('sym', ';')
-        if (method === 'clear') return { kind: 'oledClear' }
-        if (method === 'print' || method === 'println') {
-          return { kind: 'oledPrint', expr: args[0] ?? { kind: 'lit', value: '' } }
-        }
-        throw Error('ไม่รองรับ OLED.' + method)
-      }
-      consume('sym', '(')
-      const args = []
-      if (!(peek()?.type === 'sym' && peek().value === ')')) args.push(parseExpr())
-      consume('sym', ')')
-      consume('sym', ';')
-      return { kind: 'oledPrint', expr: args[0] ?? { kind: 'lit', value: '' } }
-    }
-    if (t.type === 'id' && peek(1)?.type === 'sym' && peek(1).value === '.') {
-      const name = consume('id').value
-      consume('sym', '.')
-      const method = consume('id').value
-      consume('sym', '(')
-      const args = []
-      if (!(peek()?.type === 'sym' && peek().value === ')')) {
-        args.push(parseExpr())
-        while (peek()?.type === 'sym' && peek().value === ',') {
-          consume('sym', ',')
-          args.push(parseExpr())
-        }
-      }
-      consume('sym', ')')
-      consume('sym', ';')
-      if (!servoNames.has(name)) throw Error('ยังไม่ได้ประกาศ Servo ' + name)
-      if (method === 'attach') {
-        if (args.length !== 1) throw Error(name + '.attach() ต้องระบุพิน 1 ค่า')
-        const rawPin = args[0].kind === 'var' ? args[0].name :
-          args[0].kind === 'lit' ? String(args[0].value) : null
-        if (!rawPin) throw Error('ระบุพินไม่ถูกต้องใน ' + name + '.attach()')
-        const pin = resolvePinName(rawPin, board)
-        if (!['GPIO23', 'GPIO19', 'GPIO18', 'GPIO5'].includes(pin)) {
-          throw Error('Servo รองรับพอร์ต SERVO 1–4 (GPIO23, GPIO19, GPIO18, GPIO5) เท่านั้น')
-        }
-        return { kind: 'servoAttach', name, pin }
-      }
-      if (method === 'write') {
-        if (args.length !== 1) throw Error(name + '.write() ต้องระบุมุม 1 ค่า')
-        return { kind: 'servoWrite', name, expr: args[0] }
-      }
-      throw Error('ไม่รองรับ Servo.' + method)
-    }
-    if (t.type === 'id' && peek(1)?.type === 'sym' && peek(1).value === '=') {
-      const name = consume('id').value
-      consume('sym', '=')
-      const expr = parseExpr()
-      consume('sym', ';')
-      return { kind: 'assign', name, expr }
-    }
-    if (t.type === 'id' && peek(1)?.type === 'sym' && peek(1).value === '(') {
-      const fn = consume('id').value
-      consume('sym', '(')
-      const args = []
-      if (!(peek()?.type === 'sym' && peek().value === ')')) {
-        args.push(parseExpr())
-        while (peek()?.type === 'sym' && peek().value === ',') {
-          consume('sym', ',')
-          args.push(parseExpr())
-        }
-      }
-      consume('sym', ')')
-      consume('sym', ';')
-      if (fn === 'pinMode') {
-        if (args.length !== 2) throw Error('pinMode ต้องมี 2 พารามิเตอร์')
-        const rawPin = args[0].kind === 'var' ? args[0].name : String(args[0].value)
-        const mode = args[1].kind === 'var' ? args[1].name : ''
-        if (!['OUTPUT', 'INPUT', 'INPUT_PULLUP'].includes(mode)) throw Error('โหมด pinMode ไม่ถูกต้อง: ' + mode)
-        const pin = resolvePinName(rawPin, board)
-        if (mode === 'OUTPUT' && board.pins[pin].startsWith('อินพุตเท่านั้น')) throw Error(pin + ' เป็นอินพุตเท่านั้น')
-        return { kind: 'mode', pin, value: mode }
-      }
-      if (fn === 'digitalWrite') {
-        if (args.length !== 2) throw Error('digitalWrite ต้องมี 2 พารามิเตอร์')
-        const rawPin = args[0].kind === 'var' ? args[0].name : String(args[0].value)
-        return { kind: 'write', pin: resolvePinName(rawPin, board), expr: args[1] }
-      }
-      if (fn === 'delay') {
-        if (args.length !== 1) throw Error('delay ต้องมี 1 พารามิเตอร์')
-        return { kind: 'delay', expr: args[0] }
-      }
-      if (fn === 'IO15') {
-        if (args.length) throw Error('IO15 ไม่รับพารามิเตอร์')
-        return { kind: 'ioWait' }
-      }
-      if (fn === 'sw1') {
-        if (args.length) throw Error('sw1 ไม่รับพารามิเตอร์')
-        return { kind: 'readWait' }
-      }
-      throw Error('คำสั่งที่ยังไม่รองรับ: ' + fn)
-    }
-    throw Error('คำสั่งที่ยังไม่รองรับใกล้: ' + t.value)
-  }
-
-  const program = {}
-  while (idx < tokens.length) {
-    if (peek()?.type === 'id' && peek().value === 'Servo') {
-      consume('id', 'Servo')
-      const name = consume('id').value
-      consume('sym', ';')
-      if (servoNames.has(name)) throw Error('ประกาศ Servo ซ้ำกัน: ' + name)
-      servoNames.add(name)
-      continue
-    }
-    consume('id', 'void')
-    const fnName = consume('id').value
-    if (fnName !== 'setup' && fnName !== 'loop') throw Error('รองรับเฉพาะ void setup() และ void loop()')
-    consume('sym', '(')
-    consume('sym', ')')
-    program[fnName] = parseBlock()
-  }
-  if (!program.setup || !program.loop) throw Error('ต้องมี void setup() และ void loop() อย่างละหนึ่งชุด')
-  return program
+// Arduino runtime bridge. Keep live circuit and UI state outside the interpreter.
+function reportSketchError(error) {
+  setOutputTab('console')
+  $('console').textContent = error.message
+  markSketchError(error.line)
 }
 
 function log(message) {
@@ -4304,6 +3761,7 @@ function stop() {
 }
 
 function start() {
+  markSketchError()
   if (!powerOn) {
     $('console').textContent = 'สวิตช์ไฟเลี้ยงปิดอยู่ — กรุณาเปิดสวิตช์ Power ก่อนกด Run'
     updateOledPopup()
@@ -4321,17 +3779,16 @@ function start() {
   }
   let program
   try {
-    program = compile($('code').value)
+    program = compile($('code').value, boards[openedBoard])
   } catch (error) {
-    $('console').textContent = error.message
+    reportSketchError(error)
     return
   }
   modes = {}
   outputs = {}
   ledSafetyWarningShown = false
   oledBuffer = []
-  ioWaitConsoleShown = false
-  const env = {}
+  let ioWaitConsoleShown = false
   running = true
   soilLab.clock.start()
   $('run-state').classList.add('running')
@@ -4356,214 +3813,149 @@ function start() {
     log(message)
   }
 
-  function evalExpr(expr) {
-    if (expr.kind === 'lit') return expr.value
-    if (expr.kind === 'var') return env[expr.name] ?? 0
-    if (expr.kind === 'unary') {
-      const v = evalExpr(expr.arg)
-      return expr.op === '!' ? Number(!v) : -Number(v)
-    }
-    if (expr.kind === 'bin') {
-      const l = evalExpr(expr.left)
-      const r = evalExpr(expr.right)
-      switch (expr.op) {
-        case '+': return typeof l === 'string' || typeof r === 'string' ? String(l) + String(r) : Number(l) + Number(r)
-        case '-': return Number(l) - Number(r)
-        case '*': return Number(l) * Number(r)
-        case '/': return Number(r) === 0 ? 0 : Number(l) / Number(r)
-        case '<': return Number(l < r)
-        case '<=': return Number(l <= r)
-        case '>': return Number(l > r)
-        case '>=': return Number(l >= r)
-        case '==': return Number(l == r)
-        case '!=': return Number(l != r)
-        case '&&': return Number(Boolean(l) && Boolean(r))
-        case '||': return Number(Boolean(l) || Boolean(r))
-      }
-    }
-    if (expr.kind === 'hwRead') {
-      if (expr.fn === 'SW1' || expr.fn === 'sw1' || expr.fn === 'buttonRead') return sw1Pressed ? 1 : 0
-      if (expr.fn === 'knobRead') return knobValue
-      if (expr.fn === 'analogRead') {
-        const analogSensor = findJstSensorOnPin(expr.pin)
-        const boardPin = units[0]?.pins[expr.pin]
-        const level = signalNetwork()
-        let irSensorPowered = false
-        if (boardPin) {
-          const seen = new Set([boardPin])
-          const queue = [boardPin]
-          for (const cur of queue) {
-            for (const c of connections) {
-              if (c.kind !== 'wire') continue
-              const nxt = cur === c.a ? c.b : cur === c.b ? c.a : null
-              if (nxt && !seen.has(nxt)) { seen.add(nxt); queue.push(nxt) }
-            }
+  function read(fn, pin) {
+    if (fn === 'SW1' || fn === 'sw1' || fn === 'buttonRead') return sw1Pressed ? 1 : 0
+    if (fn === 'knobRead' || (fn === 'analogRead' && pin === 'GPIO36')) return knobValue
+    if (fn === 'analogRead') {
+      const analogSensor = findJstSensorOnPin(pin)
+      const boardPin = units[0]?.pins[pin]
+      const level = signalNetwork()
+      let irSensorPowered = false
+      if (boardPin) {
+        const seen = new Set([boardPin])
+        const queue = [boardPin]
+        for (const cur of queue) {
+          for (const c of connections) {
+            if (c.kind !== 'wire') continue
+            const nxt = cur === c.a ? c.b : cur === c.b ? c.a : null
+            if (nxt && !seen.has(nxt)) { seen.add(nxt); queue.push(nxt) }
           }
-          irSensorPowered = queue.some(p => p.unit.type === 'ir_sensor' &&
-            p.name === 'AO' && level(p.unit.pins.VCC) === 1 && level(p.unit.pins.GND) === 0)
         }
-        const analogPowered = analogSensor && isJstUnitPowered(analogSensor) &&
-          (analogSensor.type === 'ldr01' || analogSensor.type === 'soil01')
-        if (!analogPowered && !irSensorPowered) {
-          warnSensorOnce('analogRead:' + expr.pin,
-            `ต่อเซนเซอร์ LDR/Soil01 หรือจ่ายไฟให้เซนเซอร์ก่อนอ่าน analogRead(${expr.pin})`)
-        }
-        return readAnalogValue(expr.pin)
+        irSensorPowered = queue.some(p => p.unit.type === 'ir_sensor' &&
+          p.name === 'AO' && level(p.unit.pins.VCC) === 1 && level(p.unit.pins.GND) === 0)
       }
-      if (expr.fn === 'digitalRead') {
-        if (expr.pin === 'GPIO15') return sw1Pressed ? 0 : 1
-        return signalNetwork()(units[0].pins[expr.pin]) ?? 0
+      const analogPowered = analogSensor && isJstUnitPowered(analogSensor) &&
+        (analogSensor.type === 'ldr01' || analogSensor.type === 'soil01')
+      if (!analogPowered && !irSensorPowered) {
+        warnSensorOnce('analogRead:' + pin,
+          `ต่อเซนเซอร์ LDR/Soil01 หรือจ่ายไฟให้เซนเซอร์ก่อนอ่าน analogRead(${pin})`)
       }
-      if (expr.fn === 'dhtReadTemp' || expr.fn === 'dhtReadHumid') {
-        const s = findJstSensorOnPin(expr.pin)
-        if (s?.type === 'dht11' && isJstUnitPowered(s)) {
-          return expr.fn === 'dhtReadTemp' ? s.sim.temp : s.sim.humid
-        }
-        const boardPin = units[0]?.pins[expr.pin]
-        const signalLevel = signalNetwork()
-        const sensor = units.find(unit => unit.type === 'sensor' && directlyConnected(boardPin, unit.pins.DATA))
-        if (sensor && signalLevel(sensor.pins.VCC) === 1 && signalLevel(sensor.pins.GND) === 0) {
-          return expr.fn === 'dhtReadTemp' ? sensor.sim.temp : sensor.sim.humid
-        }
-        if (sensor) {
-          warnSensorOnce(expr.fn + ':' + expr.pin,
-            `จ่ายไฟ VCC และต่อ GND ให้เซนเซอร์ DHT ก่อนเรียก ${expr.fn}(${expr.pin})`)
-        } else if (s) {
-          warnSensorOnce(expr.fn + ':' + expr.pin,
-            `จ่ายไฟให้เซนเซอร์ DHT ก่อนเรียก ${expr.fn}(${expr.pin})`)
-        } else {
-          warnSensorOnce(expr.fn + ':' + expr.pin,
-            `ต่อเซนเซอร์ DHT11/DHT22 ที่พิน ${expr.pin} ก่อนเรียก ${expr.fn}(${expr.pin})`)
-        }
-        return 0
-      }
-      if (expr.fn === 'ds18b20Read') {
-        const s = findJstSensorOnPin(expr.pin)
-        if (s?.type === 'ds18b20' && isJstUnitPowered(s)) return waterReading(s)
-        if (s?.type === 'ds18b20') {
-          warnSensorOnce('ds18b20Read:' + expr.pin,
-            `จ่ายไฟให้เซนเซอร์ DS18B20 ก่อนเรียก ds18b20Read(${expr.pin})`)
-        } else {
-          warnSensorOnce('ds18b20Read:' + expr.pin,
-            `ต่อเซนเซอร์ DS18B20 ที่พิน ${expr.pin} ก่อนเรียก ds18b20Read(${expr.pin})`)
-        }
-        return 0
-      }
+      return readAnalogValue(pin)
     }
-    return 0
+    if (fn === 'digitalRead') {
+      if (pin === 'GPIO15') return sw1Pressed ? 0 : 1
+      return signalNetwork()(units[0].pins[pin]) ?? 0
+    }
+    if (fn === 'dhtReadTemp' || fn === 'dhtReadHumid') {
+      const s = findJstSensorOnPin(pin)
+      if (s?.type === 'dht11' && isJstUnitPowered(s)) {
+        return fn === 'dhtReadTemp' ? s.sim.temp : s.sim.humid
+      }
+      const boardPin = units[0]?.pins[pin]
+      const signalLevel = signalNetwork()
+      const sensor = units.find(unit => unit.type === 'sensor' && directlyConnected(boardPin, unit.pins.DATA))
+      if (sensor && signalLevel(sensor.pins.VCC) === 1 && signalLevel(sensor.pins.GND) === 0) {
+        return fn === 'dhtReadTemp' ? sensor.sim.temp : sensor.sim.humid
+      }
+      if (sensor) {
+        warnSensorOnce(fn + ':' + pin,
+          `จ่ายไฟ VCC และต่อ GND ให้เซนเซอร์ DHT ก่อนเรียก ${fn}(${pin})`)
+      } else if (s) {
+        warnSensorOnce(fn + ':' + pin,
+          `จ่ายไฟให้เซนเซอร์ DHT ก่อนเรียก ${fn}(${pin})`)
+      } else {
+        warnSensorOnce(fn + ':' + pin,
+          `ต่อเซนเซอร์ DHT11/DHT22 ที่พิน ${pin} ก่อนเรียก ${fn}(${pin})`)
+      }
+      return 0
+    }
+    if (fn === 'ds18b20Read') {
+      const s = findJstSensorOnPin(pin)
+      if (s?.type === 'ds18b20' && isJstUnitPowered(s)) return waterReading(s)
+      if (s?.type === 'ds18b20') {
+        warnSensorOnce('ds18b20Read:' + pin,
+          `จ่ายไฟให้เซนเซอร์ DS18B20 ก่อนเรียก ds18b20Read(${pin})`)
+      } else {
+        warnSensorOnce('ds18b20Read:' + pin,
+          `ต่อเซนเซอร์ DS18B20 ที่พิน ${pin} ก่อนเรียก ds18b20Read(${pin})`)
+      }
+      return 0
+    }
+    throw new Error('ไม่รู้จักคำสั่งอ่านค่า ' + fn)
   }
 
-  let stack = [{ stmts: program.setup, i: 0 }]
-  let phase = 'setup'
+  function servoWrite(name, angle) {
+    const pinName = servoAttachments.get(name)
+    if (!pinName) {
+      warnServoOnce(name, `เรียก ${name}.attach(pin) ก่อน write()`)
+      return
+    }
+    const boardPin = units[0]?.pins[pinName]
+    const servo = units.find(unit => unit.type === 'servo' && (
+      connections.some(c => c.kind === 'servo' &&
+        ((c.a === boardPin && c.b.unit === unit) || (c.b === boardPin && c.a.unit === unit))) ||
+      directlyConnected(boardPin, unit.pins.SIG)
+    ))
+    if (servo) setServoAngle(servo, angle)
+    else warnServoOnce(name, `เสียบสาย Servo จาก ${pinName} (SERVO 1–4) เข้ากับ Servo Motor ก่อน`)
+  }
 
+  function oledClear() {
+    oledBuffer = []
+    units[0]?.model.setOledLines?.([])
+    updateOledPopup()
+  }
+
+  const hardware = {
+    read, servoWrite, oledClear,
+    isRunning: () => running,
+    render: renderSignals,
+    mode(pin, value) { modes[pin] = value },
+    write(pin, value) { outputs[pin] = value },
+    servoAttach(name, pin) { servoAttachments.set(name, pin) },
+    print: log,
+    oledPrint: oledPrintLine,
+    nkpInit() {
+      oledBuffer = ['NKP_ONE READY', 'Serial 115200']
+      units[0]?.model.setOledLines?.(oledBuffer)
+      updateOledPopup()
+    },
+    ioWait() {
+      if (!sw1Pressed) {
+        if (!ioWaitConsoleShown) {
+          ioWaitConsoleShown = true
+          oledPrintLine('press sw1 to start')
+          const output = $('console')
+          output.textContent = [...output.textContent.split('\n').slice(-14), 'กำลังรอการกดปุ่มแดง SW1 (IO15)'].join('\n')
+          output.scrollTop = output.scrollHeight
+        }
+        return false
+      }
+      oledClear()
+      ioWaitConsoleShown = false
+      return true
+    },
+  }
+
+  let interpreter
   function advance() {
     if (!running) return
-    let guard = 0
-    while (stack.length && guard++ < 400) {
-      const frame = stack[stack.length - 1]
-      if (frame.i >= frame.stmts.length) {
-        stack.pop()
-        if (frame.repeatWhile && evalExpr(frame.repeatWhile.cond)) {
-          stack.push({ stmts: frame.repeatWhile.body, i: 0, repeatWhile: frame.repeatWhile })
-        }
-        continue
-      }
-      const stmt = frame.stmts[frame.i++]
-      if (stmt.kind === 'noop') continue
-      if (stmt.kind === 'ioWait') {
-        if (!sw1Pressed) {
-          oledPrintLine('press sw1 to start')
-          if (!ioWaitConsoleShown) {
-            ioWaitConsoleShown = true
-            const output = $('console')
-            output.textContent = [...output.textContent.split('\n').slice(-14), 'กำลังรอการกดปุ่มแดง SW1 (IO15)'].join('\n')
-            output.scrollTop = output.scrollHeight
-          }
-          frame.i--
-          timer = setTimeout(advance, 40)
-          return
-        }
-        oledBuffer = []
-        units[0]?.model.setOledLines?.([])
-        updateOledPopup()
-        ioWaitConsoleShown = false
-        continue
-      }
-      if (stmt.kind === 'nkpInit') {
-        oledBuffer = ['NKP_ONE READY', 'Serial 115200']
-        units[0]?.model.setOledLines?.(oledBuffer)
-        updateOledPopup()
-        continue
-      }
-      if (stmt.kind === 'delay') {
-        const ms = Math.max(10, Math.min(60000, Number(evalExpr(stmt.expr)) || 10))
-        renderSignals()
-        timer = setTimeout(advance, ms)
+    try {
+      interpreter ??= createInterpreter(program, hardware)
+      const delay = interpreter.advance()
+      if (!running) return // Circuit diagnostics may have stopped the sketch.
+      if (delay === null) {
+        stop()
+        log('จำลอง setup() เสร็จแล้ว')
         return
       }
-      if (stmt.kind === 'mode') {
-        modes[stmt.pin] = stmt.value
-      } else if (stmt.kind === 'write') {
-        if (modes[stmt.pin] !== 'OUTPUT') {
-          log('ตั้ง pinMode ของ ' + stmt.pin + ' เป็น OUTPUT ก่อนใช้ digitalWrite')
-          stop()
-          return
-        }
-        outputs[stmt.pin] = Number(Boolean(evalExpr(stmt.expr)))
-      } else if (stmt.kind === 'assign') {
-        env[stmt.name] = evalExpr(stmt.expr)
-      } else if (stmt.kind === 'servoAttach') {
-        servoAttachments.set(stmt.name, stmt.pin)
-      } else if (stmt.kind === 'servoWrite') {
-        const pinName = servoAttachments.get(stmt.name)
-        if (!pinName) {
-          warnServoOnce(stmt.name, `เรียก ${stmt.name}.attach(pin) ก่อน write()`)
-        } else {
-          const boardPin = units[0]?.pins[pinName]
-          const servo = units.find(unit => unit.type === 'servo' && (
-            connections.some(c => c.kind === 'servo' &&
-              ((c.a === boardPin && c.b.unit === unit) || (c.b === boardPin && c.a.unit === unit))) ||
-            directlyConnected(boardPin, unit.pins.SIG)
-          ))
-          if (servo) {
-            setServoAngle(servo, Math.round(Math.max(0, Math.min(180, Number(evalExpr(stmt.expr)) || 0))))
-          } else {
-            warnServoOnce(stmt.name, `เสียบสาย Servo จาก ${pinName} (SERVO 1–4) เข้ากับ Servo Motor ก่อน`)
-          }
-        }
-      } else if (stmt.kind === 'print') {
-        log(String(evalExpr(stmt.expr)))
-      } else if (stmt.kind === 'oledPrint') {
-        oledPrintLine(String(evalExpr(stmt.expr)))
-      } else if (stmt.kind === 'oledClear') {
-        oledBuffer = []
-        units[0]?.model.setOledLines?.([])
-        updateOledPopup()
-      } else if (stmt.kind === 'if') {
-        const branch = evalExpr(stmt.cond) ? stmt.thenBody : stmt.elseBody
-        if (branch.length) stack.push({ stmts: branch, i: 0 })
-      } else if (stmt.kind === 'while') {
-        if (evalExpr(stmt.cond) && stmt.body.length) {
-          stack.push({ stmts: stmt.body, i: 0, repeatWhile: stmt })
-        }
-      }
-      renderSignals()
-    }
-    if (!stack.length) {
-      if (phase === 'setup') {
-        phase = 'loop'
-        if (!program.loop.length) {
-          stop()
-          log('จำลอง setup() เสร็จแล้ว')
-          return
-        }
-      }
-      stack = [{ stmts: program.loop, i: 0 }]
-      timer = setTimeout(advance, 40)
-    } else {
-      timer = setTimeout(advance, 16)
+      timer = setTimeout(advance, delay)
+    } catch (error) {
+      stop()
+      reportSketchError(error)
     }
   }
+  renderSignals()
   advance()
 }
 

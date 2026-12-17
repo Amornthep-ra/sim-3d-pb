@@ -1,17 +1,4 @@
 export const waterReading = probe => (probe.boundTank ?? probe).sim.waterTemp
-export const waterSketch = {
-  name: 'ถังน้ำ • DS18B20 (A1)',
-  code: `// DS18B20 → JST A1
-void setup() {
-  Serial.begin(115200);
-}
-
-void loop() {
-  float waterTemp = ds18b20Read(A1);
-  Serial.println("Water C: " + waterTemp);
-  delay(500);
-}`,
-}
 
 const format = t => t.toFixed(1) + '°C'
 const name = tank => 'ถังน้ำ #' + tank.id
