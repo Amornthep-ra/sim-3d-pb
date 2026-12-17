@@ -94,3 +94,10 @@
 }
 .sketch-editor #sketch-colors { color: var(--text); }
 .sketch-editor.highlighted #code { caret-color: var(--text); }
+
+#sketch-lines mark {
+  background: #622339;
+  color: #ffe4e6;
+  padding: 0 3px;
+  border-radius: 3px;
+}
