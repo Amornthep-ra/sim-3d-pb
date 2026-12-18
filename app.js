@@ -4184,7 +4184,7 @@ function diagnoseCircuit(level) {
     const usbOk = $('usb-toggle')?.getAttribute('aria-pressed') === 'true'
     const powerOk = ($('oled-inline-meta')?.textContent || '').includes('Power: ON')
     const codeText = $('code')?.value || ''
-    const codeOk = codeText.trim().length > 0
+    const circuitOnly = isCircuitOnlyCode(codeText)
     const hasButtonWait = /(IO15|SW1)\s*\(/i.test(codeText)
     const wiringOk = errors.length === 0 && issues.length === 0
 
@@ -4210,11 +4210,12 @@ function diagnoseCircuit(level) {
         action: () => $('toggle-left-drawer')?.click(),
       },
       {
-        ok: codeOk,
+        ok: true,
         title: 'โค้ดโปรแกรม',
-        detail: codeOk ? 'มีโค้ดพร้อมรัน' : 'ยังไม่มีโค้ดในช่องเขียนโค้ด',
-        actionLabel: codeOk ? null : 'เปิดคู่มือ',
-        action: () => openManual(),
+        detail: circuitOnly
+          ? 'ไม่บังคับ — จะรันโหมดทดลองวงจรเปล่า (Power/เซนเซอร์/OLED)'
+          : 'มีโค้ดพร้อมรัน',
+        actionLabel: null,
       },
     ]
 
@@ -4538,6 +4539,16 @@ function stop() {
   renderSignals()
 }
 
+function isCircuitOnlyCode(rawCode = '') {
+  const stripped = String(rawCode)
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/\/\/.*$/gm, '')
+    .replace(/\bvoid\s+(setup|loop)\s*\(\s*\)\s*\{/g, '')
+    .replace(/[{}]/g, '')
+    .trim()
+  return stripped.length === 0
+}
+
 function start() {
   markSketchError()
   if (!powerOn) {
@@ -4556,12 +4567,16 @@ function start() {
     return
   }
   const board = boards[openedBoard]
-  let program
-  try {
-    program = compile($('code').value, board)
-  } catch (error) {
-    reportSketchError(error)
-    return
+  const rawCode = $('code').value
+  const circuitOnlyMode = isCircuitOnlyCode(rawCode)
+  let program = null
+  if (!circuitOnlyMode) {
+    try {
+      program = compile(rawCode, board)
+    } catch (error) {
+      reportSketchError(error)
+      return
+    }
   }
   modes = {}
   outputs = {}
@@ -4580,10 +4595,21 @@ function start() {
   $('run-state').textContent = 'กำลังรัน'
   $('run').classList.add('is-running')
   $('run').textContent = '■  Stop'
-  $('console').textContent = 'อัปโหลดผ่าน USB-C และเริ่มจำลอง ' + board.title
+  $('console').textContent = circuitOnlyMode
+    ? 'พร้อมทดลองวงจร (ไม่มีโค้ด) — ปรับค่าเซนเซอร์และดูสถานะไฟ/อุปกรณ์ได้ทันที'
+    : 'อัปโหลดผ่าน USB-C และเริ่มจำลอง ' + board.title
   units[0]?.model.setSimState?.({ running: true })
-  units[0]?.model.setOledLines?.(['RUNNING...'])
+  units[0]?.model.setOledLines?.(circuitOnlyMode ? ['NO CODE:', 'CIRCUIT MONITOR'] : ['RUNNING...'])
   updateOledPopup()
+  if (circuitOnlyMode) {
+    renderSignals()
+    function idleTick() {
+      if (!running) return
+      timer = setTimeout(idleTick, 250)
+    }
+    idleTick()
+    return
+  }
 
   const servoAttachments = new Map()
   const servoWarnings = new Set()
@@ -4860,9 +4886,6 @@ $('run').onclick = () => {
   }
   if (!($('oled-inline-meta')?.textContent || '').includes('Power: ON')) {
     missing.push('สวิตช์ Power บนบอร์ดยังปิด (OFF) อยู่')
-  }
-  if (!($('code')?.value || '').trim()) {
-    missing.push('ยังไม่มีโค้ดในช่องเขียนโค้ด')
   }
   const dlg = $('pre-run-dialog')
   const mList = $('pre-run-missing-list')
