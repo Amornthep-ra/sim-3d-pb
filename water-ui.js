@@ -1,12 +1,34 @@
 export const waterReading = probe => (probe.boundTank ?? probe).sim.waterTemp
 
 const format = t => t.toFixed(1) + '°C'
+const clampLevel = value => Math.max(0, Math.min(100, value))
+const formatLevel = value => value > 0 && value < 1 ? '<1%' : Math.floor(value) + '%'
 const name = tank => 'ถังน้ำ #' + tank.id
 
 export function createWaterLab({ all, range, changed, save, syncPanel }) {
   const tanks = () => all().filter(u => u.type === 'tank')
   const probes = () => all().filter(u => u.type === 'ds18b20')
   const owner = tank => probes().find(p => p.boundTank === tank)
+
+  function updateLevel(tank) {
+    const { level } = tank.sim
+    tank.levelControl.input.value = level
+    tank.levelControl.valEl.textContent = formatLevel(level)
+    tank.refill.disabled = level >= 100
+    tank.emptyWarning.hidden = level > 0
+    tank.model.setSimState({ level })
+  }
+
+  // Simulation ticks update geometry and readouts, without triggering nested
+  // signal calculations or saving a history entry for each drop.
+  function addLevel(tank, delta) {
+    if (!tank || !tanks().includes(tank) || !Number.isFinite(delta)) return false
+    const next = clampLevel(tank.sim.level + delta)
+    if (tank.sim.level === next) return false
+    tank.sim.level = next
+    updateLevel(tank)
+    return true
+  }
 
   function update(unit) {
     const t = waterReading(unit)
@@ -65,6 +87,24 @@ export function createWaterLab({ all, range, changed, save, syncPanel }) {
     box.classList.add('soil-controls')
     if (unit.type === 'tank') {
       title.textContent = name(unit)
+      unit.sim.level = Number.isFinite(unit.sim.level) ? clampLevel(unit.sim.level) : 100
+      const setLevel = value => {
+        if (!addLevel(unit, value - unit.sim.level)) return
+        changed()
+        save()
+      }
+      unit.levelControl = range('ระดับน้ำ', 0, 100, 0.1, unit.sim.level, formatLevel, setLevel)
+      unit.refill = document.createElement('button')
+      unit.refill.type = 'button'
+      unit.refill.className = 'soil-action'
+      unit.refill.textContent = 'เติมน้ำให้เต็มถัง'
+      unit.refill.onclick = () => setLevel(100)
+      unit.emptyWarning = document.createElement('small')
+      unit.emptyWarning.className = 'tank-empty-warning'
+      unit.emptyWarning.setAttribute('role', 'status')
+      unit.emptyWarning.textContent = 'น้ำหมด ปั๊มส่งน้ำไม่ได้'
+      box.append(unit.levelControl.row, unit.emptyWarning, unit.refill)
+      updateLevel(unit)
       unit.sim.showThermometer = unit.sim.showThermometer !== false
       const actions = document.createElement('div')
       actions.className = 'water-presets'
@@ -96,5 +136,5 @@ export function createWaterLab({ all, range, changed, save, syncPanel }) {
     }
     refresh()
   }
-  return { attach, bind, owner, restore, refresh }
+  return { attach, bind, owner, restore, refresh, addLevel }
 }

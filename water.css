@@ -10,3 +10,8 @@
 #world .tank-unit .unit-caption { position:absolute; left:50%; top:100%; transform:translateX(-50%) }
 #world .in-water .rotate-gizmo { display:none }
 #world .in-water { z-index:2 }
+
+.soil-controls .tank-empty-warning {
+  color:#fdba74;
+  font-weight:600;
+}

@@ -1075,79 +1075,61 @@ export function buildTemplateWorkspaceState({ globals = [], setup = [], loop = [
 
 export const EMPTY_BLOCKLY_STATE = buildTemplateWorkspaceState({})
 
-// 4 bundled teacher templates matching SKETCH_PRESETS ids ['board', 'farm', 'climate', 'water']
+// The direct and relay pump lessons differ only by the output pin.
+function actuatorWorkspace(pin, variable) {
+  const fan = variable === 'temp'
+  const [reader, label, device] = {
+    temp: ['sf_dht_temp', 'Air C: ', 'Fan'],
+    soil: ['sf_soil_read', 'Soil ADC: ', 'Pump'],
+    light: ['sf_ldr_read', 'Light ADC: ', 'LED'],
+  }[variable]
+  const compare = (name, op, value) => ({
+    block: { type: 'nkp_compare', fields: { OP: op }, inputs: { A: blkVar(name), B: blkNum(value) } },
+  })
+  const remember = (op, limit, flag) => ({
+    type: 'nkp_if',
+    inputs: {
+      COND: compare('temp', op, limit),
+      DO: chainBlocks([{ type: 'nkp_var_set', fields: { NAME: 'fanOn' }, inputs: { VALUE: blkNum(flag) } }]),
+    },
+  })
+  const output = on => {
+    const state = device + (on ? ' ON' : ' OFF')
+    const message = variable === 'soil' ? (on ? 'ดินแห้ง เปิดปั๊มน้ำ' : 'ดินชื้น ปิดปั๊มน้ำ') : state
+    return chainBlocks([
+      { type: 'sf_relay_module', fields: { PIN: pin, STATUS: on ? 'HIGH' : 'LOW' } },
+      { type: 'serial_println', inputs: { TEXT: blkText(message) } },
+      { type: 'oled_println', inputs: { TEXT: blkText(state) } },
+    ])
+  }
+  return buildTemplateWorkspaceState({
+    globals: fan ? [{ type: 'nkp_global_var', fields: { TYPE: 'int', NAME: 'fanOn' }, inputs: { VALUE: blkNum(0) } }] : [],
+    setup: [
+      { type: 'serial_begin', fields: { BAUD: '115200' } },
+      { type: 'nkp_pin_mode', fields: { PIN: pin, MODE: 'OUTPUT' } },
+    ],
+    loop: [
+      {
+        type: 'nkp_var_decl', fields: { TYPE: fan ? 'float' : 'int', NAME: variable },
+        inputs: { VALUE: { block: { type: reader, fields: { PIN: 'A0' } } } },
+      },
+      { type: 'serial_println', inputs: { TEXT: blkJoin(blkText(label), blkVar(variable)) } },
+      { type: 'oled_clear' },
+      { type: 'oled_println', inputs: { TEXT: blkJoin(blkText(label), blkVar(variable)) } },
+      ...(fan ? [remember('>', 30, 1), remember('<', 28, 0)] : []),
+      {
+        type: 'nkp_if_else',
+        inputs: {
+          COND: fan ? compare('fanOn', '==', 1) : compare(variable, '<', variable === 'soil' ? 1800 : 1638),
+          DO: output(true), ELSE: output(false),
+        },
+      },
+      { type: 'nkp_delay', inputs: { MS: blkNum(800) } },
+    ],
+  })
+}
+
 export const BLOCK_TEMPLATES = [
-  {
-    id: 'board',
-    blockly: buildTemplateWorkspaceState({
-      globals: [
-        { type: 'nkp_global_var', fields: { TYPE: 'int', NAME: 'count' }, inputs: { VALUE: blkNum(0) } },
-        { type: 'nkp_global_var', fields: { TYPE: 'int', NAME: 'lastButton' }, inputs: { VALUE: blkConst('HIGH') } },
-      ],
-      setup: [
-        { type: 'oled_clear' },
-        { type: 'oled_println', inputs: { TEXT: blkText('SW1 & KNOB READY') } },
-      ],
-      loop: [
-        { type: 'nkp_var_decl', fields: { TYPE: 'int', NAME: 'now' }, inputs: { VALUE: { block: { type: 'nkp_sw1_digital' } } } },
-        {
-          type: 'nkp_if',
-          inputs: {
-            COND: {
-              block: {
-                type: 'nkp_logic_op',
-                fields: { OP: '&&' },
-                inputs: {
-                  A: { block: { type: 'nkp_compare', fields: { OP: '==' }, inputs: { A: blkVar('now'), B: blkConst('LOW') } } },
-                  B: { block: { type: 'nkp_compare', fields: { OP: '==' }, inputs: { A: blkVar('lastButton'), B: blkConst('HIGH') } } },
-                },
-              },
-            },
-            DO: chainBlocks([
-              { type: 'nkp_var_change', fields: { NAME: 'count' }, inputs: { DELTA: blkNum(1) } },
-            ]),
-          },
-        },
-        { type: 'nkp_var_set', fields: { NAME: 'lastButton' }, inputs: { VALUE: blkVar('now') } },
-        { type: 'oled_clear' },
-        { type: 'oled_println', inputs: { TEXT: blkJoin(blkText('SW1 Press: '), blkVar('count')) } },
-        { type: 'oled_println', inputs: { TEXT: blkJoin(blkText('Knob: '), { block: { type: 'nkp_knob_read' } }) } },
-        { type: 'nkp_delay', inputs: { MS: blkNum(50) } },
-      ],
-    }),
-  },
-  {
-    id: 'farm',
-    blockly: buildTemplateWorkspaceState({
-      setup: [
-        { type: 'serial_begin', fields: { BAUD: '115200' } },
-        { type: 'nkp_pin_mode', fields: { PIN: 'M1', MODE: 'OUTPUT' } },
-      ],
-      loop: [
-        { type: 'nkp_var_decl', fields: { TYPE: 'int', NAME: 'soil' }, inputs: { VALUE: { block: { type: 'sf_soil_read', fields: { PIN: 'A0' } } } } },
-        { type: 'serial_println', inputs: { TEXT: blkJoin(blkText('Soil ADC: '), blkVar('soil')) } },
-        { type: 'oled_clear' },
-        { type: 'oled_println', inputs: { TEXT: blkJoin(blkText('Soil ADC: '), blkVar('soil')) } },
-        {
-          type: 'nkp_if_else',
-          inputs: {
-            COND: { block: { type: 'nkp_compare', fields: { OP: '<' }, inputs: { A: blkVar('soil'), B: blkNum(1800) } } },
-            DO: chainBlocks([
-              { type: 'sf_relay_module', fields: { PIN: 'M1', STATUS: 'HIGH' } },
-              { type: 'serial_println', inputs: { TEXT: blkText('ดินแห้ง เปิดปั๊มน้ำ') } },
-              { type: 'oled_println', inputs: { TEXT: blkText('Pump ON') } },
-            ]),
-            ELSE: chainBlocks([
-              { type: 'sf_relay_module', fields: { PIN: 'M1', STATUS: 'LOW' } },
-              { type: 'serial_println', inputs: { TEXT: blkText('ดินชื้น ปิดปั๊มน้ำ') } },
-              { type: 'oled_println', inputs: { TEXT: blkText('Pump OFF') } },
-            ]),
-          },
-        },
-        { type: 'nkp_delay', inputs: { MS: blkNum(800) } },
-      ],
-    }),
-  },
   {
     id: 'climate',
     blockly: buildTemplateWorkspaceState({
@@ -1188,6 +1170,9 @@ export const BLOCK_TEMPLATES = [
       ],
     }),
   },
+  { id: 'fan', blockly: actuatorWorkspace('A2', 'temp') },
+  { id: 'farm-relay', blockly: actuatorWorkspace('A2', 'soil') },
+  { id: 'lighting', blockly: actuatorWorkspace('A2', 'light') },
 ]
 
 export function compileWorkspaceToCode(workspace) {

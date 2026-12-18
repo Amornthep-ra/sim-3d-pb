@@ -1,0 +1,7 @@
+#world .unit.scenario-unit {width:250px}
+#world .scenario-unit .model-control {height:180px}
+#scenarios {padding:10px 12px;background:#101e32;border:1px solid #2e455c;border-radius:10px;margin-bottom:12px}
+#scenarios summary {font-size:14px;font-weight:700;color:var(--sky);cursor:pointer}
+#scenarios p {font-size:12px;color:var(--muted)}
+#scenario-list {display:grid;gap:6px}
+#scenario-list .drawer-part-card {width:100%;text-align:left}

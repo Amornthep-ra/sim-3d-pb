@@ -24,7 +24,13 @@ export function createSoilLab({ all, range, changed, save, redraw, persistTick, 
       persistTick()
     },
   })
+  function updatePlantStatus(pot) {
+    const wet = pot.sim.moisture
+    pot.plantStatus.textContent = wet < 15 ? 'ดินแห้งมาก · ใบเหี่ยว' :
+      wet < 45 ? 'ดินค่อนข้างแห้ง · ใบลู่ลง' : 'ดินชื้น · ใบกางเต็มที่'
+  }
   function update(pot) {
+    updatePlantStatus(pot)
     const wet = pot.sim.moisture
     pot.model.setSimState({ moisture: wet })
     pot.slider.input.value = wet
@@ -92,7 +98,9 @@ export function createSoilLab({ all, range, changed, save, redraw, persistTick, 
         update(unit)
         save()
       }))
-      box.append(slider.row, actions)
+      unit.plantStatus = document.createElement('small')
+      updatePlantStatus(unit)
+      box.append(slider.row, unit.plantStatus, actions)
       unit.model.setSimState({moisture:unit.sim.moisture})
       unit.water.disabled = unit.sim.moisture >= 100
     } else {
@@ -101,13 +109,13 @@ export function createSoilLab({ all, range, changed, save, redraw, persistTick, 
     }
     refresh()
   }
-  function addMoisture(pot, delta = 3) {
+  function addMoisture(pot, delta = 3, { persist = true } = {}) {
     if (!pot || !pots().includes(pot)) return false
     const next = Math.min(100, Math.max(0, Math.round(pot.sim.moisture + delta)))
     if (next === pot.sim.moisture) return false
     pot.sim.moisture = next
     update(pot)
-    persistTick()
+    if (persist) persistTick()
     return true
   }
   return { attach, bind, refresh, restore, clock, owner, addMoisture }

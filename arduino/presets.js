@@ -1,56 +1,5 @@
 export const SKETCH_PRESETS = [
   {
-    id: 'board',
-    hint: 'แล้วลองกด SW1 หรือหมุน Knob',
-    name: 'ปุ่ม SW1 + Knob บน OLED',
-    code: `int count = 0;
-int lastButton = HIGH;
-
-void setup() {
-  oled.clear();
-  oled.println("SW1 & KNOB READY");
-}
-
-void loop() {
-  int now = digitalRead(15);
-  if (now == LOW && lastButton == HIGH) {
-    count = count + 1;
-  }
-  lastButton = now;
-  oled.clear();
-  oled.println("SW1 Press: " + count);
-  oled.println("Knob: " + knobRead());
-  delay(50);
-}`,
-  },
-  {
-    id: 'farm',
-    host: 'pot', sensor: 'soil01', hint: 'เพื่อดูปั๊ม M1 รดน้ำเมื่อดินแห้ง',
-    name: 'Smart Farm · รดน้ำอัตโนมัติ',
-    code: `// Soil01 → A0, ปั๊มน้ำ → M1 และ GND
-void setup() {
-  Serial.begin(115200);
-  pinMode(M1, OUTPUT);
-}
-
-void loop() {
-  int soil = analogRead(A0);
-  Serial.println("Soil ADC: " + soil);
-  oled.clear();
-  oled.println("Soil ADC: " + soil);
-  if (soil < 1800) {
-    digitalWrite(M1, HIGH);
-    Serial.println("ดินแห้ง เปิดปั๊มน้ำ");
-    oled.println("Pump ON");
-  } else {
-    digitalWrite(M1, LOW);
-    Serial.println("ดินชื้น ปิดปั๊มน้ำ");
-    oled.println("Pump OFF");
-  }
-  delay(800);
-}`,
-  },
-  {
     id: 'climate',
     host: 'climate_chamber', sensor: 'dht11', hint: 'แล้วปรับค่าในห้องจำลอง',
     name: 'วัดอุณหภูมิและความชื้น · DHT11',
@@ -84,6 +33,95 @@ void loop() {
   oled.clear();
   oled.println("Water: " + waterTemp + " C");
   delay(1000);
+}`,
+  },
+  {
+    id: 'fan', relay: true, host: 'climate_chamber', sensor: 'dht11',
+    name: 'Smart Fan · พัดลม',
+    hint: 'แล้วปรับอุณหภูมิสูงกว่า 30°C เพื่อเปิดพัดลม หรือต่ำกว่า 28°C เพื่อปิด',
+    code: `// DHT11 → A0, Relay RM01 → A2
+int fanOn = 0;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(A2, OUTPUT);
+}
+
+void loop() {
+  float temp = dhtReadTemp(A0);
+  Serial.println("Air C: " + temp);
+  oled.clear();
+  oled.println("Air C: " + temp);
+  if (temp > 30) {
+    fanOn = 1;
+  }
+  if (temp < 28) {
+    fanOn = 0;
+  }
+  if (fanOn == 1) {
+    digitalWrite(A2, HIGH);
+    Serial.println("Fan ON");
+    oled.println("Fan ON");
+  } else {
+    digitalWrite(A2, LOW);
+    Serial.println("Fan OFF");
+    oled.println("Fan OFF");
+  }
+  delay(800);
+}`,
+  },
+  {
+    id: 'farm-relay', relay: true, host: 'pot', sensor: 'soil01',
+    name: 'Smart Farm',
+    hint: 'เพื่อดูรีเลย์ A2 เปิดปั๊มเมื่อความชื้นดินต่ำกว่า 1800 ADC',
+    code: `// Soil01 → A0, Relay RM01 → A2 ควบคุมปั๊มผ่าน C และ NO
+void setup() {
+  Serial.begin(115200);
+  pinMode(A2, OUTPUT);
+}
+
+void loop() {
+  int soil = analogRead(A0);
+  Serial.println("Soil ADC: " + soil);
+  oled.clear();
+  oled.println("Soil ADC: " + soil);
+  if (soil < 1800) {
+    digitalWrite(A2, HIGH);
+    Serial.println("ดินแห้ง เปิดปั๊มน้ำ");
+    oled.println("Pump ON");
+  } else {
+    digitalWrite(A2, LOW);
+    Serial.println("ดินชื้น ปิดปั๊มน้ำ");
+    oled.println("Pump OFF");
+  }
+  delay(800);
+}`,
+  },
+  {
+    id: 'lighting', relay: true, host: 'light_source', sensor: 'ldr01',
+    name: 'Smart Lighting · ไฟอัตโนมัติ',
+    hint: 'แล้วปรับแสงให้ต่ำกว่า 40% เพื่อเปิดไฟ',
+    code: `// LDR01 → A0, Relay RM01 → A2
+void setup() {
+  Serial.begin(115200);
+  pinMode(A2, OUTPUT);
+}
+
+void loop() {
+  int light = analogRead(A0);
+  Serial.println("Light ADC: " + light);
+  oled.clear();
+  oled.println("Light ADC: " + light);
+  if (light < 1638) {
+    digitalWrite(A2, HIGH);
+    Serial.println("LED ON");
+    oled.println("LED ON");
+  } else {
+    digitalWrite(A2, LOW);
+    Serial.println("LED OFF");
+    oled.println("LED OFF");
+  }
+  delay(800);
 }`,
   },
 ]
