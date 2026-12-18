@@ -59,13 +59,14 @@ export function buildWaterLab() {
 
   const depth = WATER_LEVEL - 6
   const water = add(cylinder(WATER_RADIUS, depth, 6 + depth / 2), '#239ad7', 0.61, 1)
-  add(rim(WATER_RADIUS - 1, 1.3, WATER_LEVEL), '#c1faff', 0.56, 2)
+  water.name = 'tank-water'
+  const meniscus = add(rim(WATER_RADIUS - 1, 1.3, WATER_LEVEL), '#c1faff', 0.56, 2)
   // Short glints trace the meniscus and the submerged probe.
   const ripples = [[72, 0.45, 1.15], [67, 0.8, 0.46], [74, 4.53, 0.92],
     [19, 1.2, 3.6], [25, 2.1, 1.15]].map(([r, a, sweep]) =>
     new THREE.TorusGeometry(r, 0.95, 6, 32, sweep)
       .rotateZ(a).translate(r < 30 ? 40 : 0, 0, WATER_LEVEL + 0.4))
-  add(combine(ripples), '#e1faff', 0.65, 2)
+  const glints = add(combine(ripples), '#e1faff', 0.65, 2)
 
   // A glass thermometer clipped across the left edge, graduated every 5 °C (removable).
   const thermometerGroup = new THREE.Group()
@@ -104,14 +105,20 @@ export function buildWaterLab() {
     new THREE.MeshBasicMaterial({ map:texture, toneMapped:false }))
   screen.position.set(9, -71, 102.6)
   group.add(screen)
-  function drawTemperature(t) {
+  function drawReadings(t, level) {
     ctx.fillStyle = '#041a24'
     ctx.fillRect(0, 0, display.width, display.height)
     ctx.fillStyle = t >= 50 ? '#ffa577' : t < 10 ? '#89e6ff' : '#68ffdf'
-    ctx.font = 'bold 118px monospace'
+    ctx.font = 'bold 86px monospace'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(t.toFixed(1) + '°C', 256, 85, 484)
+    ctx.fillText(level ? t.toFixed(1) + '°C' : 'EMPTY', 256, 54, 480)
+    ctx.fillStyle = '#143e53'
+    ctx.fillRect(26, 110, 286, 30)
+    ctx.fillStyle = level > 15 ? '#5ad9ff' : '#fdba74'
+    ctx.fillRect(26, 110, 2.86 * level, 30)
+    ctx.font = 'bold 54px monospace'
+    ctx.fillText(level > 0 && level < 1 ? '<1%' : Math.floor(level) + '%', 409, 125, 152)
     texture.needsUpdate = true
   }
 
@@ -141,26 +148,36 @@ export function buildWaterLab() {
   const cold = new THREE.Color('#64dfff')
   const ambient = new THREE.Color('#167fca')
   const hot = new THREE.Color('#ec602e')
-  let last
-  function setSimState({ waterTemp, showThermometer } = {}) {
+  let lastTemp, lastLevel = 100
+  function setSimState({ waterTemp, showThermometer, level } = {}) {
     if (typeof showThermometer === 'boolean') {
       thermometerGroup.visible = showThermometer
     }
-    if (!Number.isFinite(waterTemp)) return
-    const t = THREE.MathUtils.clamp(waterTemp, 0, 100)
-    if (last === t) return
-    last = t
-    drawTemperature(t)
-    bubbles.visible = t > 60
+    const t = Number.isFinite(waterTemp) ? THREE.MathUtils.clamp(waterTemp, 0, 100) : lastTemp
+    const fill = Number.isFinite(level) ? THREE.MathUtils.clamp(level, 0, 100) : lastLevel
+    if (lastTemp === t && lastLevel === fill) return
+    if (lastTemp !== t || Math.floor(lastLevel) !== Math.floor(fill) || (lastLevel === 0) !== (fill === 0)) {
+      drawReadings(t, fill)
+    }
+    lastTemp = t
+    lastLevel = fill
+    // Anchor the water column at the glass base, moving only the surface details.
+    const fraction = fill / 100
+    water.visible = meniscus.visible = glints.visible = fill > 0
+    water.scale.z = bubbles.scale.z = fraction
+    water.position.z = bubbles.position.z = 6 * (1 - fraction)
+    meniscus.position.z = glints.position.z = steam.position.z = depth * (fraction - 1)
+    bubbles.visible = fill > 0 && t > 60
     bubbles.material.opacity = 0.76 * THREE.MathUtils.smoothstep(t, 60, 98)
     mercury.scale.y = (t + 4) / 100
     water.material.color.copy(cold).lerp(ambient, THREE.MathUtils.smoothstep(t, 0, 26))
       .lerp(hot, THREE.MathUtils.smoothstep(t, 30, 92))
     for (const cube of cubes) {
-      cube.visible = t < 10
+      cube.visible = fill > 0 && t < 10
+      cube.position.z = Math.max(23, 6 + depth * fraction - 2)
       cube.scale.setScalar(1 - THREE.MathUtils.smoothstep(t, 0, 10))
     }
-    steam.visible = t > 50
+    steam.visible = fill > 0 && t > 50
     steam.material.opacity = 0.85 * THREE.MathUtils.smoothstep(t, 50, 95)
   }
   setSimState({ waterTemp: 26.5, showThermometer: true })

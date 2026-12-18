@@ -52,7 +52,10 @@ function simulate(code, read = () => 0) {
 }
 
 test('all bundled examples compile and produce output with mock hardware', async t => {
-  assert.deepEqual(SKETCH_PRESETS.map(p => p.id), ['board', 'farm', 'climate', 'water'])
+  assert.deepEqual(SKETCH_PRESETS.map(p => p.id), ['climate', 'water', 'fan', 'farm-relay', 'lighting'])
+  assert.deepEqual(BLOCK_TEMPLATES.map(t => t.id), SKETCH_PRESETS.map(p => p.id))
+  assert.deepEqual(SKETCH_PRESETS.filter(p => p.name.includes('Smart Farm')).map(p => p.name), ['Smart Farm'])
+  assert.ok(SKETCH_PRESETS.every(p => !p.name.includes('ผ่านรีเลย์')))
   for (const { name, code } of SKETCH_PRESETS) {
     await t.test(name, () => {
       const sim = simulate(code + '\r\n  ')
@@ -62,16 +65,16 @@ test('all bundled examples compile and produce output with mock hardware', async
   }
 })
 
-test('Smart Farm switches M1 at the A0 moisture threshold and reports pump status', () => {
+test('Smart Farm switches A2 at the A0 moisture threshold and reports pump status', () => {
   const readings = [1799, 1800]
-  const sim = simulate(SKETCH_PRESETS.find(p => p.id === 'farm').code, (fn, pin) => {
+  const sim = simulate(SKETCH_PRESETS.find(p => p.id === 'farm-relay').code, (fn, pin) => {
     assert.equal(fn, 'analogRead')
     assert.equal(pin, 'GPIO39')
     return readings.shift() ?? 1800
   })
   sim.step(8)
   assert.deepEqual(sim.events.filter(([type]) => type === 'write').slice(0, 2), [
-    ['write', 'M1', 1], ['write', 'M1', 0],
+    ['write', 'GPIO32', 1], ['write', 'GPIO32', 0],
   ])
   assert.deepEqual(sim.output('oled').slice(0, 4), ['Soil ADC: 1799', 'Pump ON', 'Soil ADC: 1800', 'Pump OFF'])
   assert.ok(sim.output('serial').includes('Soil ADC: 1799'))
@@ -93,11 +96,28 @@ test('climate and water examples display A0 readings on Serial and OLED', () => 
   }
 })
 
-test('SW1 preset counts presses, not idle, holds or releases', () => {
+test('SW1 sketch counts presses, not idle, holds or releases', () => {
   const levels = [1, 0, 0, 1, 0]
   let reads = 0
-  const example = SKETCH_PRESETS.find(p => p.id === 'board')
-  const sim = simulate(example.code, (fn, pin) => {
+  const sim = simulate(`int count = 0;
+int lastButton = HIGH;
+
+void setup() {
+  oled.clear();
+  oled.println("SW1 & KNOB READY");
+}
+
+void loop() {
+  int now = digitalRead(15);
+  if (now == LOW && lastButton == HIGH) {
+    count = count + 1;
+  }
+  lastButton = now;
+  oled.clear();
+  oled.println("SW1 Press: " + count);
+  oled.println("Knob: " + knobRead());
+  delay(50);
+}`, (fn, pin) => {
     if (fn === 'knobRead') return 237
     const level = levels[reads++] ?? 1
     if (fn === 'digitalRead') {
@@ -210,10 +230,10 @@ test('fixed supply rails cannot be addressed as GPIO', () => {
 test('Student starts empty and cannot apply a teacher example', () => {
   let dev = false
   const editor = initBlocksEditor({ container: {}, codeEl: new EventTarget(), isDevMode: () => dev })
-  editor.applyTemplate('farm')
+  editor.applyTemplate('farm-relay')
   assert.equal(compileBlocksToCode(editor.serializeBlocks()), EMPTY_SKETCH)
   dev = true
-  editor.applyTemplate('farm')
+  editor.applyTemplate('farm-relay')
   assert.match(compileBlocksToCode(editor.serializeBlocks()), /analogRead\(A0\)/)
 })
 
@@ -229,5 +249,27 @@ test('cancel switching to blocks keeps handwritten code', () => {
     assert.equal(codeEl.value, '// my sketch')
   } finally {
     delete globalThis.window
+  }
+})
+
+test('relay lessons drive RM01 on A2 from A0 in both editors, including fan hysteresis', () => {
+  for (const [id, values, levels] of [
+    ['fan', [30, 31, 29, 28, 27, 29], [0, 1, 1, 1, 0, 0]],
+    ['farm-relay', [1799, 1800], [1, 0]],
+    ['lighting', [1637, 1638], [1, 0]],
+  ]) {
+    const preset = SKETCH_PRESETS.find(p => p.id === id)
+    assert.equal(preset.relay, true)
+    for (const code of [preset.code, compileBlocksToCode(BLOCK_TEMPLATES.find(t => t.id === id))]) {
+      let i = 0
+      const sim = simulate(code, (fn, pin) => {
+        assert.equal(pin, 'GPIO39')
+        assert.equal(fn, id === 'fan' ? 'dhtReadTemp' : 'analogRead')
+        return values[i++] ?? values.at(-1)
+      })
+      sim.step(16)
+      assert.deepEqual(sim.events.filter(([type]) => type === 'write').slice(0, levels.length),
+        levels.map(level => ['write', 'GPIO32', level]), id)
+    }
   }
 })

@@ -12,6 +12,8 @@
 <link rel="stylesheet" href="camera.css">
 <link rel="stylesheet" href="fold.css">
 <link rel="stylesheet" href="soil.css">
+<link rel="stylesheet" href="environment.css">
+<link rel="stylesheet" href="phase4.css">
 <link rel="stylesheet" href="water.css">
 <script type="module" src="./app.js"></script>
 <script type="module" src="./editor.js"></script>
@@ -289,6 +291,11 @@
               <button id="drawer-tab-environment" class="drawer-tab" type="button" role="tab" aria-selected="false" aria-controls="drawer-pane-environment">สภาพแวดล้อม</button>
             </div>
             <div id="drawer-pane-environment" class="drawer-pane" role="tabpanel" aria-labelledby="drawer-tab-environment" hidden>
+              <div id="environment-clock"></div>
+              <details id="scenarios"><summary>ฉากทดลอง 3D</summary>
+                <p>เลือกฉากเพื่อดูผลจากวงจรที่ต่อไว้ หากมีอุปกรณ์ชนิดเดียวกันหลายตัว ฉากใช้เซ็นเซอร์หรือเซอร์โวตัวแรก</p>
+                <div id="scenario-list"></div>
+              </details>
               <div class="soil-art light-source-art">
                 <svg viewBox="0 0 200 145" aria-hidden="true">
                   <defs>

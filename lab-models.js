@@ -1,3 +1,4 @@
+import { SCENARIOS, buildScenario } from './scenarios.js'
 import { buildWaterLab } from './water-lab.js'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -265,6 +266,7 @@ function buildHomeModel() {
 }
 
 export function buildLabModel(type) {
+  if (Object.hasOwn(SCENARIOS, type)) return buildScenario(type)
   if (type === 'home') return buildHomeModel()
   if (type === 'tank') return buildWaterLab()
   if (type === 'pot') return buildSoilPot()

@@ -1,3 +1,6 @@
+import { createEnvironment } from './environment.js'
+import { integrate, transfer, evaporation, chamberStep } from './environment-physics.js'
+import { SCENARIOS } from './scenarios.js'
 import { compile } from './arduino/compiler.js'
 import { createInterpreter } from './arduino/interpreter.js'
 import { SKETCH_PRESETS } from './arduino/presets.js'
@@ -184,6 +187,7 @@ setTimeout(() => $('welcome').remove(), 1400)
 const world = $('world')
 let labScene
 const components = {
+  ...Object.fromEntries(Object.entries(SCENARIOS).map(([type,label]) => [type, {label, pins:[], prop:true}])),
   tank: { label: 'ถังน้ำ', pins: [] },
   pot: { label: 'กระถางต้นไม้', pins: [] },
   light_source: { label: 'ไฟฉาย', pins: [] },
@@ -237,7 +241,7 @@ function loadExample(preset) {
   const board = units[0]
   if (!board) return
   const hasWork = running || units.length > 1 || connections.length ||
-    $('code').value !== SKETCH_PRESETS[0].code
+    $('code').value !== EMPTY_SKETCH
   if (hasWork && !window.confirm('เปิดชุด “' + preset.name + '” และแทนที่วงจรกับโค้ดปัจจุบันหรือไม่?\nกดเลิกทำเพื่อย้อนกลับได้')) return
 
   clearTimeout(saveTimer)
@@ -255,26 +259,47 @@ function loadExample(preset) {
     updateUsbUi()
     const left = board.element.offsetLeft - board.element.offsetWidth / 2 - 110
     const center = board.element.offsetTop
-    function place(type, y) {
+    function place(type, y, right = left) {
       const part = addUnit(type)
-      part.element.style.left = (left - part.element.offsetWidth) + 'px'
+      part.element.style.left = (right - part.element.offsetWidth) + 'px'
       part.element.style.top = (y - part.element.offsetHeight / 2) + 'px'
       return part
     }
+    function wire(a, b, kind = 'wire') {
+      if (!a || !b) throw Error('ไม่พบพินของชุดทดลอง')
+      connections.push({ a, b, kind, ...(kind === 'wire' ? {color: smartWireColor(a)} : {}), points: [] })
+    }
     if (preset.host) {
-      const farm = preset.id === 'farm'
-      const host = place(preset.host, center - (farm ? 158 : 0))
+      const farm = preset.host === 'pot'
+      const host = place(preset.host, center - (farm || preset.relay ? 165 : 0))
       const sensor = place(preset.sensor, host.element.offsetTop)
       if (!bindSensorToEnvironment(sensor, host)) throw Error('จับคู่เซ็นเซอร์ไม่ได้')
-      connections.push({ a: sensor.pins['JST 2.0'], b: board.pins.A0, kind: 'jst', points: [] })
+      wire(sensor.pins['JST 2.0'], board.pins.A0, 'jst')
+      let supply = board.pins.M1
+      if (preset.relay) {
+        const relay = place('relay01', center + 130)
+        wire(relay.pins['JST 2.0'], board.pins.A2, 'jst')
+        wire(board.pins['5V'], relay.pins.C)
+        supply = relay.pins.NO
+      }
       if (farm) {
-        const tank = place('tank', center + 165)
+        const tank = place('tank', center + 150, left - (preset.relay ? 270 : 0))
         const pump = place('water_pump', tank.element.offsetTop)
         dockPump(pump, tank, { silent: true })
-        for (const [terminal, pin] of [['+', 'M1'], ['-', 'GND']]) {
-          const a = pump.pins[terminal]
-          connections.push({ a, b: board.pins[pin], kind: 'wire', color: smartWireColor(a), points: [] })
-        }
+        wire(pump.pins['+'], supply)
+        wire(pump.pins['-'], board.pins.GND)
+      } else if (preset.id === 'fan') {
+        const fan = place('mini_fan', center + 130, left - 265)
+        wire(fan.pins['+'], supply)
+        wire(fan.pins['-'], board.pins.GND)
+        syncClimatePair(host, 35, 60)
+      } else if (preset.id === 'lighting') {
+        const resistor = place('resistor', center + 145, left - 240)
+        const led = place('led', center - 65, left - 305)
+        wire(supply, resistor.pins['1'])
+        wire(resistor.pins['2'], led.pins.A)
+        wire(led.pins.K, board.pins.GND)
+        syncLightPair(host, 15)
       }
       setDrawerTab('controls')
     }
@@ -285,7 +310,7 @@ function loadExample(preset) {
     renderSignals()
     resetCamera()
     drawWires()
-    setOutputTab(preset.id === 'board' ? 'oled' : 'console')
+    setOutputTab('console')
     const hint = preset.name + ' · พร้อมทดลอง กด Run ' + preset.hint
     $('console').textContent = hint
     $('circuit-tip').textContent = hint
@@ -786,7 +811,7 @@ function serializeState() {
     blocks: blocksEditor.serializeBlocks(),
     editorExpanded,
     usbConnected,
-    environment: { ...environmentState },
+    environment: { ...environmentState, clock: weather.serialize() },
     camera: getCameraState(),
   }
 }
@@ -1008,7 +1033,7 @@ function openLab(restoredState = null) {
   updateViewToggle()
 
   if (isNewLab) {
-    if (!restoredState) resetCamera()
+    if (!restoredState) { restoreWeather(null); resetCamera() }
     if (restoredState) {
       try {
         applyEnvironmentState(restoredState.environment)
@@ -1041,13 +1066,13 @@ function openLab(restoredState = null) {
         addUnit('board')
         usbConnected = true
         updateUsbUi()
-        $('code').value = devMode ? SKETCH_PRESETS[0].code : EMPTY_SKETCH
+        $('code').value = EMPTY_SKETCH
       }
     } else {
       addUnit('board')
       usbConnected = true
       updateUsbUi()
-      $('code').value = devMode ? SKETCH_PRESETS[0].code : EMPTY_SKETCH
+      $('code').value = EMPTY_SKETCH
     }
     $('code').dispatchEvent(new Event('input'))
     blocksEditor.restoreBlocks(restoredState?.blocks)
@@ -1084,7 +1109,6 @@ $('confirm-back-ok')?.addEventListener('click', () => {
   stop()
   activePumpStreams = []
   labScene?.setPumpStreams([])
-  updatePumpWaterTimer()
   cancelPin()
   saveState(false)
   $('lab').hidden = true
@@ -1221,7 +1245,7 @@ pbHeader.textContent = 'PRINCEBOT 3D PARTS'
 $('part-buttons').append(pbHeader)
 for (const [type, part] of Object.entries(components)) {
   if (type === 'pot' || type === 'tank' || type === 'light_source' || type === 'climate_chamber' || type === 'ir_object') continue
-  if (part.prop && !addedPropDivider) {
+  if (part.prop && !Object.hasOwn(SCENARIOS, type) && !addedPropDivider) {
     addedPropDivider = true
     const divider = document.createElement('div')
     divider.className = 'part-menu-divider'
@@ -1268,7 +1292,19 @@ for (const [type, part] of Object.entries(components)) {
     renderSignals()
     unit.visual.focus({preventScroll:true})
   }
-  $('part-buttons').append(button)
+  if (Object.hasOwn(SCENARIOS, type)) {
+    small.textContent = {
+      scene_home: 'LED · พัดลม',
+      scene_greenhouse: 'ความชื้นดิน · แสง · พัดลม',
+      scene_door: 'เซอร์โว · ระยะวัตถุ',
+      scene_parking: 'ระยะวัตถุ · เซอร์โว · LED',
+      scene_traffic: 'LED 3 ดวง ตามลำดับแดง เหลือง เขียว',
+      scene_water: 'ระดับน้ำในถัง · ปั๊มน้ำ',
+      scene_factory: 'มอเตอร์ · ระยะวัตถุ',
+      scene_security: 'ระยะวัตถุ · Buzzer · LED',
+    }[type]
+    $('scenario-list').append(button)
+  } else $('part-buttons').append(button)
 }
 $('drawer-pane-parts').addEventListener('scroll', hidePartHoverPreview, { passive: true })
 
@@ -1438,6 +1474,7 @@ function restoreEnvironmentBindings() {
 }
 
 function applyEnvironmentState(saved) {
+  restoreWeather(saved?.clock)
   if (!saved) return
   environmentState.light = clampEnvValue(saved.light, 0, 100, 55)
   environmentState.temp = clampEnvValue(saved.temp, 0, 50, 26)
@@ -1805,6 +1842,7 @@ function formatSensorReadout(sensor) {
     return `ความชื้นที่วัดได้: ${wet}% (ADC ${soilAdc(wet)})`
   }
   if (sensor.type === 'ds18b20') {
+    if (sensor.boundTank?.sim.level === 0) return 'ถังน้ำว่าง ไม่มีน้ำให้วัดอุณหภูมิ'
     return `อุณหภูมิน้ำที่วัดได้: ${waterReading(sensor).toFixed(1)}°C`
   }
   if (sensor.type === 'ldr01') {
@@ -2147,26 +2185,104 @@ function resolvePumpTargetPot(pump) {
   return bestDist <= maxRange ? nearest : null
 }
 
-let pumpWaterTimer = null
 let activePumpStreams = []
+let environmentTimer = null
+let lastTick = 0
+let lastPersist = 0
+let fanSpeed = 0
+let sceneSeconds = 0
+const weather = createEnvironment({
+  container: $('environment-clock'),
+  onChange(resetTime) {
+    lastTick = performance.now()
+    if (resetTime) sceneSeconds = weather.serialize().time
+    advanceEnvironment(0, resetTime)
+    saveState()
+  },
+})
 
-function updatePumpWaterTimer() {
-  if (activePumpStreams.length > 0 && !pumpWaterTimer) {
-    pumpWaterTimer = setInterval(() => {
-      let watered = false
-      for (const { pump, pot } of activePumpStreams) {
-        if (!units.includes(pump) || !units.includes(pot)) continue
-        if (soilLab.addMoisture(pot, 3)) watered = true
-      }
-      if (!watered && activePumpStreams.length === 0) {
-        clearInterval(pumpWaterTimer)
-        pumpWaterTimer = null
-      }
-    }, 350)
-  } else if (activePumpStreams.length === 0 && pumpWaterTimer) {
-    clearInterval(pumpWaterTimer)
-    pumpWaterTimer = null
+function restoreWeather(snapshot) {
+  weather.setDevMode(devMode)
+  weather.restore(snapshot)
+  sceneSeconds = weather.serialize().time
+}
+
+function startEnvironment() {
+  clearInterval(environmentTimer)
+  lastTick = lastPersist = performance.now()
+  advanceEnvironment(0)
+  environmentTimer = setInterval(() => {
+    const now = performance.now()
+    const elapsed = Math.min(0.5, (now - lastTick) / 1000)
+    lastTick = now
+    if (!running || document.hidden || $('lab').hidden) return
+    advanceEnvironment(elapsed)
+    if (now - lastPersist >= 1500) {
+      saveState(false)
+      lastPersist = now
+    }
+  }, 200)
+}
+
+function advanceEnvironment(delta, resetTime = false) {
+  const air = weather.tick(delta)
+  const dt = air.seconds
+  if (delta && !dt) return
+  sceneSeconds += dt
+  if (delta && !activePumpStreams.length && !units.some(u =>
+    u.type === 'pot' || u.type === 'climate_chamber' || (air.auto && u.type === 'light_source') ||
+    (u.type === 'ir_object' && u.sim.moving) || Object.hasOwn(SCENARIOS, u.type))) return
+  const water = new Map()
+  if (dt) {
+    for (const {pump, pot} of activePumpStreams) {
+      const tank = pump.dockedTank
+      const {used, delivered} = transfer(tank?.sim.level ?? Infinity, dt)
+      if (tank) waterLab.addLevel(tank, -used)
+      if (pot) water.set(pot, (water.get(pot) ?? 0) + delivered)
+    }
   }
+  const illuminated = units.some(u => u.type === 'led' && u.visual.classList.contains('lit'))
+  for (const unit of units) {
+    const sim = unit.sim
+    if (unit.type === 'pot' && dt) {
+      const change = (water.get(unit) ?? 0) - evaporation(air) * dt
+      const step = integrate(unit, 'wetFraction', change, 1, sim.moisture, 100)
+      if (step) soilLab.addMoisture(unit, step, {persist:false})
+    } else if (unit.type === 'climate_chamber') {
+      if (air.auto) {
+        if (!unit.trackingWeather || resetTime) sim.temp = air.temp
+        sim.humid = air.humid
+      }
+      unit.trackingWeather = air.auto
+      if (dt) sim.temp = chamberStep(unit, air, fanSpeed)
+    } else if (unit.type === 'light_source' && air.auto) {
+      // The lamp contributes only in deep shade, avoiding oscillation at dusk.
+      sim.light = air.light + (illuminated && air.light < 25 ? 10 : 0)
+    } else if (unit.type === 'ir_object' && sim.moving && dt) {
+      sim.distance = Math.round(16 + 14 * Math.sin(sceneSeconds * Math.PI / 5))
+    }
+  }
+  syncEnvironmentUnits()
+}
+
+function updateSceneModels(motor, fan, pump) {
+  const props = units.filter(u => Object.hasOwn(SCENARIOS, u.type))
+  if (!props.length) return
+  const first = type => units.find(u => u.type === type)
+  const active = type => units.some(u => u.type === type && u.element.classList.contains('pump-active'))
+  const air = weather.tick(0)
+  const chamber = first('climate_chamber')?.sim
+  const leds = units.filter(u => u.type === 'led').map(u => u.visual.classList.contains('lit'))
+  const distance = first('ultrasonic')?.sim.distance ?? first('ir_object')?.sim.distance ?? first('ir_sensor')?.sim.distance ?? 100
+  const state = {
+    seconds:sceneSeconds, rain:air.auto && air.rain, temp:chamber?.temp ?? (air.auto ? air.temp : 26),
+    humid:chamber?.humid ?? (air.auto ? air.humid : 60),
+    light:first('light_source')?.sim.light ?? (air.auto ? air.light : 55),
+    moisture:first('pot')?.sim.moisture ?? 30, level:first('tank')?.sim.level ?? 0,
+    angle:first('servo')?.servoAngle ?? 0, fan, motor, pump, leds, led:leds.some(Boolean),
+    distance, detected:distance <= 10, buzzer:active('buzzer'),
+  }
+  for (const prop of props) prop.model.setSimState(state)
 }
 
 function syncControlsPanel() {
@@ -2445,7 +2561,17 @@ function attachSensorControls(unit) {
     irBadge.hidden = !unit.boundIrSensor
     unit.irStatusBadge = irBadge
     actions.append(near, remove)
-    box.append(unit.source, distance.row, actions, irBadge)
+    const motion = document.createElement('label')
+    const moving = document.createElement('input')
+    moving.type = 'checkbox'
+    moving.checked = unit.sim.moving === true
+    moving.onchange = () => {
+      unit.sim.moving = moving.checked
+      renderSignals()
+      scheduleSave()
+    }
+    motion.append(moving, ' เคลื่อนวัตถุเข้า–ออกเมื่อ Run')
+    box.append(unit.source, distance.row, actions, motion, irBadge)
   } else if (type === 'ldr01') {
     title.textContent = `LDR01 #${unit.id} · ความเข้มแสง`
     unit.sim.light = clampEnvValue(unit.sim.light, 0, 100, 55)
@@ -2829,6 +2955,9 @@ function addUnit(type, restoredUnit = null) {
     pins: {},
     closed: restoredUnit?.closed ?? false,
     sim: restoredUnit?.sim ? { ...restoredUnit.sim } : {},
+    // Preserve the chamber's simulated temperature when resuming an automatic climate.
+    ...(type === 'climate_chamber' && Number.isFinite(restoredUnit?.sim?.temp)
+      ? { trackingWeather: weather.auto } : {}),
     ...(type === 'servo' ? {servoAngle: restoredUnit?.servoAngle ?? 90} : {}),
   }
   if (!restoredUnit) {
@@ -3017,7 +3146,10 @@ function addUnit(type, restoredUnit = null) {
     element.append(unit.servoAngleLabel)
     updateServoDisplay(unit)
   }
-  if (type === 'home') {
+  if (Object.hasOwn(SCENARIOS, type)) {
+    element.classList.add('scenario-unit')
+    attachRotateGizmo(unit)
+  } else if (type === 'home') {
     element.classList.add('home-unit')
     attachRotateGizmo(unit)
   } else if (type === 'pot' || type === 'tank') {
@@ -3463,11 +3595,11 @@ $('remove').onclick = () => {
 }
 $('clear-circuit').onclick = clearCircuit
 function clearCircuit() {
+  restoreWeather(null)
   if (units.length > 1 || connections.length > 0) playSfx('remove')
   stop()
   activePumpStreams = []
   labScene?.setPumpStreams([])
-  updatePumpWaterTimer()
   cancelPin()
   const board = units.find(unit => unit.type === 'board')
   for (const unit of units) {
@@ -4340,11 +4472,19 @@ function renderSignals() {
   if (!units.length) {
     activePumpStreams = []
     labScene?.setPumpStreams([])
-    updatePumpWaterTimer()
     stopAllContinuousSounds()
     return
   }
   updateProbePorts()
+  const auto = weather.auto
+  for (const unit of units) {
+    if (unit.type === 'light_source') unit.envLightInput.input.disabled = auto
+    if (unit.type === 'climate_chamber') {
+      unit.envTempInput.input.disabled = auto
+      unit.envHumidInput.input.disabled = auto
+    }
+    if (unit.type === 'ir_object') unit.envDistanceInput.input.disabled = !!unit.sim.moving
+  }
   const level = usbConnected ? signalNetwork() : () => undefined
   const nextPumpStreams = []
   const nextPumpVisuals = []
@@ -4363,13 +4503,16 @@ function renderSignals() {
         log('⚠ หลอด LED ต้องต่อผ่านตัวต้านทาน 220Ω เพื่อป้องกันหลอดขาด')
       }
     } else if (unit.type === 'water_pump') {
-      const active = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
+      const powered = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
+      const active = powered && unit.dockedTank?.sim.level !== 0
       const targetPot = resolvePumpTargetPot(unit)
       const fromTank = Boolean(unit.dockedTank)
       unit.element.classList.toggle('pump-active', active)
       unit.controlCard?.classList.toggle('pump-active', active)
       if (unit.statusEl) {
-        if (active && targetPot) {
+        if (powered && !active) {
+          unit.statusEl.textContent = 'ถังน้ำหมด · เติมน้ำเพื่อสูบต่อ'
+        } else if (active && targetPot) {
           unit.statusEl.textContent = fromTank
             ? `💧 รดน้ำผ่านสายยาง → กระถาง #${targetPot.id} (${targetPot.sim.moisture}%)`
             : `💧 กำลังรดน้ำ กระถาง #${targetPot.id} (${targetPot.sim.moisture}%)`
@@ -4391,9 +4534,9 @@ function renderSignals() {
         if (targetPot) anyPumpPouring = true
       }
       if (targetPot && (active || fromTank)) {
-        nextPumpVisuals.push({ pump: unit, pot: targetPot, active, fromTank })
+        nextPumpVisuals.push({ pump: unit, pot: targetPot, active: active && !weather.paused, fromTank })
       }
-      if (active && targetPot) nextPumpStreams.push({ pump: unit, pot: targetPot })
+      if (active && (targetPot || fromTank)) nextPumpStreams.push({ pump: unit, pot: targetPot })
     } else if (unit.type === 'relay01') {
       const powered = isJstUnitPowered(unit)
       const active = isRelayEnergized(unit)
@@ -4532,9 +4675,10 @@ function renderSignals() {
       })
     }
   }
+  fanSpeed = maxFanSpeed
+  updateSceneModels(maxMotorSpeed, fanSpeed, anyPumpActive)
   activePumpStreams = nextPumpStreams
   labScene?.setPumpStreams(nextPumpVisuals)
-  updatePumpWaterTimer()
   syncActuatorSounds({
     motorSpeed: maxMotorSpeed,
     fanSpeed: maxFanSpeed,
@@ -4582,7 +4726,8 @@ function oledPrintLine(message) {
 
 function stop() {
   const wasRunning = running
-  soilLab.clock.stop()
+  clearInterval(environmentTimer)
+  environmentTimer = null
   clearTimeout(timer)
   timer = null
   running = false
@@ -4658,7 +4803,7 @@ function start() {
   clearPlotter()
   running = true
   playSfx('run')
-  soilLab.clock.start()
+  startEnvironment()
   $('run-state').classList.add('running')
   $('run-state').textContent = 'กำลังรัน'
   $('run').classList.add('is-running')
@@ -4821,7 +4966,13 @@ function start() {
     }
     if (fn === 'ds18b20Read') {
       const s = findJstSensorOnPin(pin)
-      if (s?.type === 'ds18b20' && isJstUnitPowered(s)) return waterReading(s)
+      if (s?.type === 'ds18b20' && isJstUnitPowered(s)) {
+        if (s.boundTank?.sim.level === 0) {
+          warnSensorOnce('empty:' + pin, 'ถังน้ำว่าง ไม่มีน้ำให้วัดอุณหภูมิ')
+          return -127
+        }
+        return waterReading(s)
+      }
       if (s?.type === 'ds18b20') {
         warnSensorOnce('ds18b20Read:' + pin,
           `จ่ายไฟให้เซนเซอร์ DS18B20 ก่อนเรียก ds18b20Read(${pin})`)

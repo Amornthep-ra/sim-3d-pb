@@ -122,7 +122,7 @@ function centerView() {
   const viewBounds = surface.getBoundingClientRect()
   const board = world.querySelector('.board-unit')
   // Frame environment models alongside the board, including after a resize or reload.
-  const hosts = [...world.querySelectorAll('.pot-unit, .tank-unit, .climate-chamber-unit')]
+  const hosts = [...world.querySelectorAll('.pot-unit, .tank-unit, .climate-chamber-unit, .scenario-unit, [data-part=light_source], [data-part=relay01], [data-part=mini_fan], .basic-unit')]
   const bounds = () => {
     const rects = [board, ...hosts].map(el => el.getBoundingClientRect())
     const left = Math.min(...rects.map(r => r.left))

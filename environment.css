@@ -1,0 +1,28 @@
+.env-clock {
+  border:1px solid #2a465c;
+  background:linear-gradient(130deg,#122b39,#101c30 75%);
+  border-radius:12px;
+  color:var(--text);
+  font-size:13px;
+  padding:11px;
+}
+.env-clock summary { cursor:pointer; font-weight:700; color:var(--sky) }
+.env-clock [data-clock=time] { float:right; font:700 14px/1.5 var(--mono); color:var(--text) }
+.env-fields { display:grid; gap:10px; padding-top:12px; grid-template-columns:minmax(0,1fr) }
+.env-fields label { display:grid; gap:4px; font-size:12px; color:var(--muted); min-width:0 }
+.env-fields .env-auto { display:flex; align-items:center; gap:8px; color:var(--text); cursor:pointer }
+.env-auto input { margin:0; width:17px; height:17px; accent-color:var(--mint) }
+.env-fields :is(select,button,input:not([type=checkbox])) {
+  background:#14243a; border:1px solid #334e67; border-radius:7px;
+  width:100%; min-width:0; padding:6px; color:var(--text); font:600 12px/1.5 system-ui;
+}
+.env-fields button:hover { border-color:var(--sky); color:var(--sky) }
+.env-fields select:disabled { opacity:.5 }
+.env-pair { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(0,1fr); gap:6px }
+.env-meters { display:grid; grid-template-columns:repeat(3,1fr); gap:5px; text-align:center }
+.env-meters span { padding:6px 0; background:#0a1625; border-radius:7px; font-size:11px; color:var(--muted) }
+.env-meters b { display:block; color:var(--mint); font:700 14px/1.6 var(--mono) }
+.env-fields fieldset { margin:0; min-width:0; border:1px solid #704627; border-radius:8px; padding:8px; display:grid; gap:7px }
+.env-fields legend,.env-fields [data-clock=pending] { color:#fdba74; font-size:12px }
+.env-fields [data-clock=pending]:empty { display:none }
+.env-fields p { font-size:12px }
