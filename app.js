@@ -2,6 +2,14 @@ import { compile } from './arduino/compiler.js'
 import { createInterpreter } from './arduino/interpreter.js'
 import { SKETCH_PRESETS } from './arduino/presets.js'
 import { parsePlotterLine, playBeepSound } from './arduino/extras.js'
+import {
+  initUiClickSounds,
+  isSoundMuted,
+  playSfx,
+  stopAllContinuousSounds,
+  syncActuatorSounds,
+  toggleSoundMuted,
+} from './sound-fx.js'
 import { markSketchError } from './editor.js'
 import { createWaterLab, waterReading } from './water-ui.js'
 import { createSoilLab, soilReading } from './soil-ui.js'
@@ -26,6 +34,20 @@ import {
 } from './parts-three.js'
 
 const $ = id => document.getElementById(id)
+initUiClickSounds()
+function syncSoundToggleUi() {
+  const btn = $('sound-toggle')
+  if (!btn) return
+  const muted = isSoundMuted()
+  btn.setAttribute('aria-pressed', String(muted))
+  btn.textContent = muted ? '🔇  ปิดเสียง' : '🔊  เสียง'
+  btn.title = muted ? 'เสียงเอฟเฟกต์ปิดอยู่ (คลิกเพื่อเปิด)' : 'เสียงเอฟเฟกต์เปิดอยู่ (คลิกเพื่อปิด)'
+}
+syncSoundToggleUi()
+$('sound-toggle')?.addEventListener('click', () => {
+  toggleSoundMuted()
+  syncSoundToggleUi()
+})
 const boards = [nkpBoard]
 let activeBoard = 0
 let openedBoard = -1
@@ -2503,7 +2525,9 @@ function updateServoDisplay(unit) {
 }
 
 function setServoAngle(unit, angle) {
-  unit.servoAngle = Math.max(0, Math.min(180, angle))
+  const next = Math.max(0, Math.min(180, angle))
+  if (next !== unit.servoAngle) playSfx('servoMove')
+  unit.servoAngle = next
   updateServoDisplay(unit)
   scheduleSave()
 }
@@ -2823,6 +2847,7 @@ function addUnit(type, restoredUnit = null) {
   nextUnit = Math.max(nextUnit, unit.id + 1)
   units.push(unit)
   const isBoard = type === 'board'
+  if (!restoredUnit && !isBoard) playSfx('place')
   if (isBoard) {
     element.style.left = '50%'
     element.style.top = '50%'
@@ -2836,6 +2861,7 @@ function addUnit(type, restoredUnit = null) {
   if (isBoard) {
     model.setBoardCallbacks({
       onSw1Change: pressed => {
+        if (pressed) playSfx('tactile')
         sw1Pressed = pressed
         updateOledPopup()
       },
@@ -2844,6 +2870,7 @@ function addUnit(type, restoredUnit = null) {
         updateOledPopup()
       },
       onPowerChange: on => {
+        playSfx(on ? 'switchOn' : 'switchOff')
         powerOn = on
         if (!powerOn && running) {
           stop()
@@ -2860,14 +2887,17 @@ function addUnit(type, restoredUnit = null) {
         }
       },
       onUsbChange: connected => {
+        playSfx(connected ? 'usbPlug' : 'usbUnplug')
         usbConnected = connected
         updateOledPopup()
       },
       onOledClick: () => {
+        playSfx('click')
         updateOledPopup()
         $('oled-dialog').showModal()
       },
       onReset: () => {
+        playSfx('tactile')
         if (running) {
           stop()
           setTimeout(() => start(), 30)
@@ -2876,6 +2906,7 @@ function addUnit(type, restoredUnit = null) {
         }
       },
       onBoot: () => {
+        playSfx('tactile')
         oledBuffer = ['BOOT: HOLD', ...oledBuffer].slice(-3)
         unit.model.setOledLines?.(oledBuffer)
         updateOledPopup()
@@ -3169,6 +3200,8 @@ function startMove(e) {
     if (moved && event.type === 'pointerup' && overTrash(event)) {
       selectUnit(unit)
       trash.click()
+    } else if (moved && event.type === 'pointerup') {
+      playSfx('place')
     }
     if (moved) scheduleSave()
   }
@@ -3379,7 +3412,11 @@ $('inspect-part').onclick = () => {
 
 $('remove').onclick = () => {
   pushHistory()
-  if (selectedWire !== -1) connections.splice(selectedWire, 1)
+  const hadWire = selectedWire !== -1
+  const hadUnit = Boolean(selectedUnit && selectedUnit.type !== 'board')
+  if (hadWire) connections.splice(selectedWire, 1)
+  if (hadWire) playSfx('wireDisconnect')
+  else if (hadUnit) playSfx('remove')
   if (selectedUnit && selectedUnit.type !== 'board') {
     connections = connections.filter(conn => conn.a.unit !== selectedUnit && conn.b.unit !== selectedUnit)
     if (movingWire || pendingPin?.unit === selectedUnit) cancelPin()
@@ -3426,6 +3463,7 @@ $('remove').onclick = () => {
 }
 $('clear-circuit').onclick = clearCircuit
 function clearCircuit() {
+  if (units.length > 1 || connections.length > 0) playSfx('remove')
   stop()
   activePumpStreams = []
   labScene?.setPumpStreams([])
@@ -3607,6 +3645,7 @@ function connect(pin) {
     }
   }
   cancelPin()
+  playSfx('wireConnect')
   renderSignals()
   drawWires()
   saveState()
@@ -4302,12 +4341,17 @@ function renderSignals() {
     activePumpStreams = []
     labScene?.setPumpStreams([])
     updatePumpWaterTimer()
+    stopAllContinuousSounds()
     return
   }
   updateProbePorts()
   const level = usbConnected ? signalNetwork() : () => undefined
   const nextPumpStreams = []
   const nextPumpVisuals = []
+  let maxMotorSpeed = 0
+  let maxFanSpeed = 0
+  let anyPumpActive = false
+  let anyPumpPouring = false
   for (const unit of units) {
     if (unit.type === 'led') {
       unit.visual.classList.toggle('lit', running && level(unit.pins.A) === 1 && level(unit.pins.K) === 0 &&
@@ -4342,6 +4386,10 @@ function renderSignals() {
         }
       }
       unit.model.setSimState?.({ active, pouringToPot: Boolean(targetPot) })
+      if (active) {
+        anyPumpActive = true
+        if (targetPot) anyPumpPouring = true
+      }
       if (targetPot && (active || fromTank)) {
         nextPumpVisuals.push({ pump: unit, pot: targetPot, active, fromTank })
       }
@@ -4360,6 +4408,10 @@ function renderSignals() {
             ? '⚡ ทำงาน (ON · C↔NO)'
             : 'พร้อมใช้งาน (OFF · C↔NC)'
       }
+      if (unit._wasRelayActive !== undefined && unit._wasRelayActive !== active) {
+        playSfx(active ? 'relayOn' : 'relayOff')
+      }
+      unit._wasRelayActive = active
       unit.model.setSimState?.({ active, powered })
     } else if (unit.type === 'buzzer') {
       const active = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
@@ -4410,6 +4462,7 @@ function renderSignals() {
           ? 'หยุดหมุน (OFF)'
           : dir > 0 ? `⚙️ หมุนเดินหน้า (${pct}%)` : `⚙️ หมุนถอยหลัง (${pct}%)`
       }
+      if (active) maxMotorSpeed = Math.max(maxMotorSpeed, speed)
       unit.model.setSimState?.({ active, dir, speed })
     } else if (unit.type === 'mini_fan') {
       const active = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
@@ -4428,6 +4481,7 @@ function renderSignals() {
       if (unit.statusEl) {
         unit.statusEl.textContent = active ? `🌀 กำลังหมุน (${Math.round(speed * 100)}%)` : 'หยุดหมุน (OFF)'
       }
+      if (active) maxFanSpeed = Math.max(maxFanSpeed, speed)
       unit.model.setSimState?.({ active, speed })
     } else if (unit.type === 'light_source') {
       unit.model.setSimState?.({ light: unit.sim.light ?? 55 })
@@ -4481,6 +4535,12 @@ function renderSignals() {
   activePumpStreams = nextPumpStreams
   labScene?.setPumpStreams(nextPumpVisuals)
   updatePumpWaterTimer()
+  syncActuatorSounds({
+    motorSpeed: maxMotorSpeed,
+    fanSpeed: maxFanSpeed,
+    pumpActive: anyPumpActive,
+    pumpPouring: anyPumpPouring,
+  })
   refreshPairedSensorReadouts()
   diagnoseCircuit(level)
   drawWires()
@@ -4492,6 +4552,7 @@ let pwmOutputs = {}
 let motorDirs = {}
 
 function reportSketchError(error) {
+  playSfx('error')
   setOutputTab('console')
   $('console').textContent = error.message
   markSketchError(error.line)
@@ -4520,10 +4581,13 @@ function oledPrintLine(message) {
 }
 
 function stop() {
+  const wasRunning = running
   soilLab.clock.stop()
   clearTimeout(timer)
   timer = null
   running = false
+  stopAllContinuousSounds()
+  if (wasRunning) playSfx('stop')
   modes = {}
   outputs = {}
   pwmOutputs = {}
@@ -4552,16 +4616,19 @@ function isCircuitOnlyCode(rawCode = '') {
 function start() {
   markSketchError()
   if (!powerOn) {
+    playSfx('error')
     $('console').textContent = 'สวิตช์ไฟเลี้ยงปิดอยู่ — กรุณาเปิดสวิตช์ Power ก่อนกด Run'
     updateOledPopup()
     return
   }
   if (!usbConnected) {
+    playSfx('error')
     $('console').textContent = 'ยังไม่ได้เสียบสาย USB Type-C — กดปุ่ม "USB Type-C" ด้านบนเพื่อเสียบสายเข้าบอร์ด NKP_ONE ก่อนกด Run'
     return
   }
   renderSignals()
   if (shortedWireIndices.size > 0) {
+    playSfx('error')
     $('console').textContent = '⚡ ไม่สามารถเริ่มจำลองได้: ตรวจพบการลัดวงจร (Short Circuit) กรุณาแก้ไขสายสีแดงก่อนกด Run'
     $('diag-menu').open = true
     return
@@ -4590,6 +4657,7 @@ function start() {
   let serialLineBuf = ''
   clearPlotter()
   running = true
+  playSfx('run')
   soilLab.clock.start()
   $('run-state').classList.add('running')
   $('run-state').textContent = 'กำลังรัน'
