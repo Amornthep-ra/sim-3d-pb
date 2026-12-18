@@ -2955,6 +2955,9 @@ function addUnit(type, restoredUnit = null) {
     pins: {},
     closed: restoredUnit?.closed ?? false,
     sim: restoredUnit?.sim ? { ...restoredUnit.sim } : {},
+    // Preserve the chamber's simulated temperature when resuming an automatic climate.
+    ...(type === 'climate_chamber' && Number.isFinite(restoredUnit?.sim?.temp)
+      ? { trackingWeather: weather.auto } : {}),
     ...(type === 'servo' ? {servoAngle: restoredUnit?.servoAngle ?? 90} : {}),
   }
   if (!restoredUnit) {
