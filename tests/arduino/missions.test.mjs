@@ -1,0 +1,33 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { MISSIONS, evaluateMission } from '../../missions.js'
+
+test('all 5 guided missions evaluate step progress cleanly', () => {
+  assert.equal(MISSIONS.length, 5)
+  const emptyCtx = { units: [], connections: [], running: false, powerOn: false, usbConnected: false }
+  for (const mission of MISSIONS) {
+    const res = evaluateMission(mission, emptyCtx)
+    assert.equal(res.completedCount, 0)
+    assert.equal(res.allDone, false)
+  }
+})
+
+test('Mission 5 (water level ultrasonic) completes when mounted on storage_tank, powered, and running', () => {
+  const m5 = MISSIONS.find(m => m.id === 'm5-water-level')
+  const board = { type: 'board' }
+  const tank = { type: 'storage_tank' }
+  const us = { type: 'ultrasonic', mountedOnStorageTank: tank }
+  const ctx = {
+    units: [board, tank, us],
+    connections: [
+      { a: { unit: us, name: 'VCC' }, b: { unit: board, name: '5V' }, kind: 'wire' },
+      { a: { unit: us, name: 'GND' }, b: { unit: board, name: 'GND' }, kind: 'wire' },
+    ],
+    running: true,
+    powerOn: true,
+    usbConnected: true,
+  }
+  const res = evaluateMission(m5, ctx)
+  assert.equal(res.completedCount, 3)
+  assert.equal(res.allDone, true)
+})

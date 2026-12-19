@@ -233,6 +233,13 @@ const SFX_PRESETS = {
     playTone(ctx, { type: 'sawtooth', startFreq: 480, endFreq: 640, duration: 0.085, volume: 0.028, attack: 0.01 })
     playNoise(ctx, { duration: 0.09, volume: 0.09, filterType: 'bandpass', startFreq: 2200, endFreq: 3000, q: 3.2, attack: 0.008 })
   },
+
+  // Mission complete celebration chime (warm 3-note arpeggio)
+  missionComplete(ctx) {
+    playTone(ctx, { type: 'sine', startFreq: 523.25, endFreq: 523.25, duration: 0.09, delay: 0, volume: 0.07 })
+    playTone(ctx, { type: 'sine', startFreq: 659.25, endFreq: 659.25, duration: 0.09, delay: 0.08, volume: 0.075 })
+    playTone(ctx, { type: 'triangle', startFreq: 783.99, endFreq: 1046.5, duration: 0.18, delay: 0.16, volume: 0.08 })
+  },
 }
 
 const THROTTLE_MS = {

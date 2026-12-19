@@ -5,9 +5,16 @@
 .water-presets { display:grid; grid-template-columns:repeat(3,1fr); gap:5px }
 .water-presets button:first-child { color:#7dd3fc }
 .water-presets button:last-child { color:#fdba74 }
-#world .unit.tank-unit { width:216px; height:210px }
-#world .tank-unit .model-control { width:216px; height:210px }
-#world .tank-unit .unit-caption { position:absolute; left:50%; top:100%; transform:translateX(-50%) }
+#world .unit.tank-unit,
+#world .unit.storage-tank-unit { width:216px; height:210px }
+#world .tank-unit .model-control,
+#world .storage-tank-unit .model-control { width:216px; height:210px }
+#world .tank-unit .unit-caption,
+#world .storage-tank-unit .unit-caption { position:absolute; left:50%; top:100%; transform:translateX(-50%) }
+.storage-tank-mounts { display:flex; flex-direction:column; gap:5px; margin-top:4px }
+.storage-tank-mount-chip { display:flex; align-items:center; justify-content:space-between; gap:6px; padding:4px 8px; border-radius:7px; background:rgba(87,223,189,.1); border:1px solid rgba(87,223,189,.28); font-size:11.5px; color:#d7f9f1 }
+.storage-tank-mount-chip button { padding:2px 7px; font-size:11px; border-radius:5px; border:1px solid rgba(255,255,255,.2); background:rgba(15,23,42,.55); color:#e2e8f0; cursor:pointer }
+.storage-tank-mount-chip button:hover { background:rgba(239,68,68,.28); border-color:rgba(248,113,113,.5) }
 #world .in-water .rotate-gizmo { display:none }
 #world .in-water { z-index:2 }
 

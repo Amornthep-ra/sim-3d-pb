@@ -1,5 +1,6 @@
 import { SCENARIOS, buildScenario } from './scenarios.js'
 import { buildWaterLab } from './water-lab.js'
+import { buildStorageTank } from './storage-tank.js'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { buildSoilPot } from './soil-pot.js'
@@ -269,6 +270,7 @@ export function buildLabModel(type) {
   if (Object.hasOwn(SCENARIOS, type)) return buildScenario(type)
   if (type === 'home') return buildHomeModel()
   if (type === 'tank') return buildWaterLab()
+  if (type === 'storage_tank') return buildStorageTank()
   if (type === 'pot') return buildSoilPot()
   const group = type === 'board' ? new THREE.Group()
     : isPrinceBotPart(type) ? buildPartGroup(type) : buildBasicPart(type)
