@@ -629,7 +629,7 @@
     <span id="oled-power-status">Power: ON</span>
     <span id="oled-usb-status">USB: เสียบอยู่</span>
     <span id="oled-sw1-status">SW1: ปล่อย</span>
-    <span id="oled-knob-status">Knob: 2048</span>
+    <button id="oled-knob-status" class="outline" type="button" title="คลิกเพื่อปรับค่า KNOB 36">Knob: 2048</button>
     <span id="oled-run-status">Run: พร้อม</span>
   </div>
   <div class="oled-dialog-actions">
@@ -658,6 +658,30 @@
   <div class="confirm-back-actions">
     <button id="confirm-back-cancel" class="outline" type="button">ยกเลิก</button>
     <button id="confirm-back-ok" class="primary" type="button">ตกลง</button>
+  </div>
+</dialog>
+<dialog id="knob-dialog" class="knob-dialog" aria-labelledby="knob-dialog-title">
+  <div class="knob-dialog-head">
+    <strong id="knob-dialog-title">KNOB 36 (GPIO36)</strong>
+    <button id="knob-close" class="outline" type="button" aria-label="ปิด">✕</button>
+  </div>
+  <div class="knob-dial-wrap">
+    <svg class="knob-dial-svg" viewBox="0 0 120 120" aria-hidden="true">
+      <circle cx="60" cy="60" r="46" fill="#0d1522" stroke="#33445d" stroke-width="4"/>
+      <g id="knob-dial-needle" transform="rotate(0 60 60)">
+        <circle cx="60" cy="60" r="32" fill="#172336" stroke="#475569" stroke-width="2"/>
+        <rect x="57" y="30" width="6" height="16" rx="3" fill="#38bdf8"/>
+      </g>
+    </svg>
+    <div id="knob-dialog-value" class="knob-dialog-value">2048 (50%)</div>
+  </div>
+  <input id="knob-slider" class="knob-slider" type="range" min="0" max="4095" step="1" value="2048" aria-label="ปรับค่า KNOB 36 (0-4095)" />
+  <div class="knob-presets" role="group" aria-label="ค่าลัด KNOB 36">
+    <button type="button" class="outline" data-knob-preset="0">0</button>
+    <button type="button" class="outline" data-knob-preset="1024">1024</button>
+    <button type="button" class="outline" data-knob-preset="2048">2048</button>
+    <button type="button" class="outline" data-knob-preset="3072">3072</button>
+    <button type="button" class="outline" data-knob-preset="4095">4095</button>
   </div>
 </dialog>
 <dialog id="pre-run-dialog" class="help-dialog">

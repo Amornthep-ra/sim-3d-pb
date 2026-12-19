@@ -248,6 +248,26 @@ $('oled-clear')?.addEventListener('click', () => {
   units[0]?.model.setOledLines?.([])
   updateOledPopup()
 })
+function openKnobDialog() {
+  updateOledPopup()
+  if ($('knob-dialog') && !$('knob-dialog').open) $('knob-dialog').showModal()
+}
+$('knob-close')?.addEventListener('click', () => $('knob-dialog')?.close?.())
+$('oled-knob-status')?.addEventListener('click', openKnobDialog)
+$('knob-slider')?.addEventListener('input', event => {
+  const val = Number(event.target.value)
+  knobValue = val
+  units[0]?.model?.setKnobValue?.(val)
+  updateOledPopup()
+})
+document.querySelectorAll('[data-knob-preset]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const val = Number(btn.dataset.knobPreset)
+    knobValue = val
+    units[0]?.model?.setKnobValue?.(val)
+    updateOledPopup()
+  })
+})
 setTimeout(() => $('welcome').remove(), 1400)
 
 const world = $('world')
@@ -527,6 +547,12 @@ function updateOledPopup() {
   if ($('oled-usb-status')) $('oled-usb-status').textContent = `USB: ${usbConnected ? 'เสียบอยู่' : 'ถอดอยู่'}`
   if ($('oled-sw1-status')) $('oled-sw1-status').textContent = `SW1: ${sw1Pressed ? 'กด' : 'ปล่อย'}`
   if ($('oled-knob-status')) $('oled-knob-status').textContent = `Knob: ${knobValue}`
+  if ($('knob-slider') && Number($('knob-slider').value) !== knobValue) $('knob-slider').value = String(knobValue)
+  if ($('knob-dialog-value')) $('knob-dialog-value').textContent = `${knobValue} (${Math.round((knobValue / 4095) * 100)}%)`
+  if ($('knob-dial-needle')) {
+    const deg = ((knobValue / 4095) * 2 - 1) * 135
+    $('knob-dial-needle').setAttribute('transform', `rotate(${deg.toFixed(1)} 60 60)`)
+  }
   if ($('oled-run-status')) $('oled-run-status').textContent = `Run: ${running ? 'กำลังรัน' : 'พร้อม'}`
   if ($('oled-inline-meta')) {
     $('oled-inline-meta').textContent = `Power: ${powerOn ? 'ON' : 'OFF'} · USB: ${usbConnected ? 'เสียบอยู่' : 'ถอดอยู่'} · SW1: ${sw1Pressed ? 'กด' : 'ปล่อย'} · Knob: ${knobValue}`
@@ -3229,6 +3255,7 @@ function attachRotateGizmo(unit) {
 
   let dialDrag = null
   dial.addEventListener('pointerdown', e => {
+    if (!handActive()) return
     if (e.button !== 0) return
     e.stopPropagation()
     e.preventDefault()
@@ -3274,6 +3301,7 @@ function attachRotateGizmo(unit) {
 
   let tumbleDrag = null
   tumbleBtn.addEventListener('pointerdown', e => {
+    if (!handActive()) return
     if (e.button !== 0) return
     e.stopPropagation()
     e.preventDefault()
@@ -3379,6 +3407,7 @@ function addUnit(type, restoredUnit = null) {
         knobValue = value
         updateOledPopup()
       },
+      onOpenKnob: () => openKnobDialog(),
       onPowerChange: on => {
         playSfx(on ? 'switchOn' : 'switchOff')
         powerOn = on
@@ -3482,19 +3511,36 @@ function addUnit(type, restoredUnit = null) {
       model.pressControl?.('oled')
     })
 
-    model.element.append(sw1Hotspot, powerHotspot, oledHotspot)
+    const knobHotspot = document.createElement('button')
+    knobHotspot.type = 'button'
+    knobHotspot.className = 'nkp-board-hotspot nkp-knob-hotspot'
+    knobHotspot.title = 'คลิกเพื่อปรับค่า KNOB 36'
+    knobHotspot.setAttribute('aria-label', 'คลิกเพื่อปรับค่า KNOB 36')
+    knobHotspot.addEventListener('pointerdown', event => {
+      event.preventDefault()
+      event.stopPropagation()
+    })
+    knobHotspot.addEventListener('click', event => {
+      event.stopPropagation()
+      openKnobDialog()
+    })
+
+    model.element.append(sw1Hotspot, powerHotspot, oledHotspot, knobHotspot)
     const positionHotspots = () => {
       const sw1 = model.projectPoint({ x: 229, y: 97, z: 21.3 })
       const power = model.projectPoint({ x: 236.5, y: 142, z: 10.9 })
       const oledCenter = model.projectPoint({ x: 174.5, y: 35, z: 9.92 })
       const oledTopLeft = model.projectPoint({ x: 145.5, y: 18.5, z: 9.92 })
       const oledBottomRight = model.projectPoint({ x: 203.5, y: 51.5, z: 9.92 })
-      if ([sw1, power, oledCenter, oledTopLeft, oledBottomRight].some(p => !Number.isFinite(p?.x) || !Number.isFinite(p?.y))) return
+      const knob = model.projectPoint({ x: 35, y: 9, z: 17.5 })
+      if ([sw1, power, oledCenter, oledTopLeft, oledBottomRight, knob].some(p => !Number.isFinite(p?.x) || !Number.isFinite(p?.y))) return
 
       sw1Hotspot.style.left = `${sw1.x}px`
       sw1Hotspot.style.top = `${sw1.y}px`
       powerHotspot.style.left = `${power.x}px`
       powerHotspot.style.top = `${power.y}px`
+      knobHotspot.style.left = `${knob.x}px`
+      knobHotspot.style.top = `${knob.y}px`
       oledHotspot.style.left = `${oledTopLeft.x}px`
       oledHotspot.style.top = `${oledTopLeft.y}px`
       oledHotspot.style.width = `${Math.max(28, Math.abs(oledBottomRight.x - oledTopLeft.x))}px`
@@ -3585,12 +3631,14 @@ function addUnit(type, restoredUnit = null) {
 }
 
 function startModelRotate(unit, e) {
+  if (!handActive()) return
   selectUnit(unit)
   const element = unit.element
   let lastX = e.clientX
   let lastY = e.clientY
   let rotated = false
   function rotateUnit(move) {
+    if (!handActive()) return
     if (move.pointerId !== e.pointerId) return
     const dx = move.clientX - lastX
     const dy = move.clientY - lastY
@@ -5797,17 +5845,20 @@ function createModel(item, unit) {
   }
 
   const rotateBy = deltaRoll => {
+    if (!handActive()) return
     targetRoll += deltaRoll
     animateRotation()
   }
 
   const rotate3dBy = (deltaPitch, deltaYaw) => {
+    if (!handActive()) return
     targetPitch += deltaPitch
     targetYaw += deltaYaw
     animateRotation()
   }
 
   const flipSide = () => {
+    if (!handActive()) return
     targetYaw += 180
     animateRotation()
   }
