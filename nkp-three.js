@@ -154,21 +154,40 @@ function addSockets(group) {
 }
 
 function addPotentiometer(group) {
-  roundedBox(group, 21, 1, 28, 23, 4, 2.2, standard('#a8aca2', 0.38, 0.28), 1.3)
-  cylinder(group, 35, 9, 9, 10, 6.1, '#161b1b', { roughness: 0.78 })
-  const knob = cylinder(group, 35, 9, 8.7, 1.3, 16.1, '#222827', { roughness: 0.76 })
-  knob.userData.control = 'knob'
-  knob.userData.tooltip = 'Potentiometer'
+  const base = roundedBox(group, 21, 1, 28, 23, 4, 2.2, standard('#a8aca2', 0.38, 0.28), 1.3)
+  base.userData.control = 'knob'
+  const collar = cylinder(group, 35, 9, 9, 10, 6.1, '#161b1b', { roughness: 0.78 })
+  collar.userData.control = 'knob'
 
+  const pivot = new THREE.Group()
+  pivot.position.set(collar.position.x, collar.position.y, 0)
+  pivot.userData.control = 'knob'
+  pivot.userData.tooltip = 'KNOB 36'
+
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(8.7, 8.7, 1.3, 24), standard('#222827', 0.76))
+  cap.rotation.x = Math.PI / 2
+  cap.position.set(0, 0, 16.1 + 0.65)
+  pivot.add(cap)
+
+  const ridgeGeo = new THREE.BoxGeometry(1.0, 1.5, 7.5)
+  const ridgeMat = standard('#434a47', 0.78)
   for (let i = 0; i < 18; i++) {
     const angle = (i / 18) * Math.PI * 2
-    const x = 35 + Math.cos(angle) * 8.8
-    const y = 9 + Math.sin(angle) * 8.8
-    roundedBox(group, x - 0.5, y - 0.75, 1, 1.5, 7.5, 7, standard('#434a47', 0.78), 0.2)
+    const ridge = new THREE.Mesh(ridgeGeo, ridgeMat)
+    ridge.position.set(Math.cos(angle) * 8.8, Math.sin(angle) * 8.8, 11.25)
+    ridge.rotation.z = angle
+    pivot.add(ridge)
   }
 
-  box(group, 31.5, 2.4, 7, 1.1, 0.4, 17.45, '#d3cec0', { radius: 0.1 })
-  return knob
+  const indicator = new THREE.Mesh(new THREE.BoxGeometry(1.4, 5.4, 0.6), standard('#ffffff', 0.35))
+  indicator.position.set(0, 4.5, 17.65)
+  pivot.add(indicator)
+
+  pivot.traverse(obj => {
+    if (obj.isMesh) obj.userData.control = 'knob'
+  })
+  group.add(pivot)
+  return pivot
 }
 
 function addEsp32Module(group) {
@@ -497,9 +516,9 @@ export function buildBoard(group) {
 
   function setKnobValue(value) {
     knobValue = Math.max(0, Math.min(4095, Math.round(value)))
-    const angle = (knobValue / 4095) * Math.PI * 2
-    knob.position.x = knobBasePosition.x + Math.cos(angle) * 0.5
-    knob.position.y = knobBasePosition.y + Math.sin(angle) * 0.5
+    const norm = knobValue / 4095
+    knob.rotation.z = -(norm * 2 - 1) * (Math.PI * 0.75)
+    knob.userData.tooltip = `KNOB 36: ${knobValue}`
     callbacks.onKnobChange?.(knobValue)
   }
 
@@ -524,15 +543,7 @@ export function buildBoard(group) {
     } else if (control === 'boot') {
       callbacks.onBoot?.()
     } else if (control === 'knob') {
-      const hit = ray.intersectObject(knob, true)[0]
-      if (hit) {
-        const local = knob.worldToLocal(hit.point.clone())
-        const angle = Math.atan2(local.y, local.x)
-        const normalized = (angle + Math.PI) / (Math.PI * 2)
-        setKnobValue(normalized * 4095)
-      } else {
-        setKnobValue(knobValue === 4095 ? 0 : knobValue + 512)
-      }
+      callbacks.onOpenKnob?.()
     }
   }
 
@@ -702,7 +713,6 @@ export function createNkp3d(element, overlay) {
 
   renderer.domElement.addEventListener('pointermove', event => {
     if (activeControl?.name === 'knob' && event.buttons) {
-      screen.pressControl('knob', boardRay(event))
       return
     }
     const control = screen.hitControl(boardRay(event))
