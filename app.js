@@ -15,6 +15,7 @@ import {
 } from './sound-fx.js'
 import { createPinGuide } from './pin-guide.js'
 import { createMissionsPanel } from './missions.js'
+import { createHouseStudio } from './house-studio.js'
 import { markSketchError } from './editor.js'
 import { createWaterLab, waterReading } from './water-ui.js'
 import { storageTankWaterDistanceCm } from './storage-tank.js'
@@ -140,6 +141,8 @@ $('guide').onclick = () => $('help').showModal()
 let manualReturn = 'picker'
 
 function openManual() {
+  if (houseStudio?.isOpen()) houseStudio.close()
+  $('open-house-studio')?.setAttribute('aria-pressed', 'false')
   manualReturn = !$('lab').hidden ? 'lab' : 'picker'
   $('picker').hidden = true
   $('lab').hidden = true
@@ -468,6 +471,11 @@ const missionsPanel = createMissionsPanel({
   },
 })
 $('missions-toggle')?.addEventListener('click', () => {
+  if (houseStudio?.isOpen()) {
+    houseStudio.close()
+    $('open-house-studio')?.setAttribute('aria-pressed', 'false')
+    document.querySelector('footer')?.removeAttribute('hidden')
+  }
   if ($('lab').hidden) {
     if (!$('manual').hidden) closeManual()
     if ($('lab').hidden) {
@@ -910,6 +918,7 @@ function validateSavedState(state) {
     editorExpanded: state.editorExpanded,
     usbConnected: typeof state.usbConnected === 'boolean' ? state.usbConnected : true,
     environment: state.environment && typeof state.environment === 'object' ? state.environment : null,
+    voxels: Array.isArray(state.voxels) ? state.voxels : [],
     camera,
   }
 }
@@ -974,6 +983,7 @@ function serializeState() {
     editorExpanded,
     usbConnected,
     environment: { ...environmentState, clock: weather.serialize() },
+    voxels: labScene?.voxels?.serialize() ?? [],
     camera: getCameraState(),
   }
 }
@@ -1009,6 +1019,7 @@ function applyHistorySnapshot(rawSnapshot) {
   restoringState = true
   try {
     applyEnvironmentState(parsed.environment)
+    labScene?.voxels?.applyBatch(parsed.voxels ?? [], { clear: true })
     for (const unit of units) disposeUnit(unit)
     units = []
     connections = []
@@ -1202,6 +1213,7 @@ function openLab(restoredState = null) {
     if (restoredState) {
       try {
         applyEnvironmentState(restoredState.environment)
+        labScene?.voxels?.applyBatch(restoredState.voxels ?? [], { clear: true })
         for (const savedUnit of restoredState.units) addUnit(savedUnit.type, savedUnit)
         nextUnit = Math.max(...units.map(unit => unit.id)) + 1
         soilLab.restore()
@@ -1567,6 +1579,252 @@ function setDrawerTab(tab) {
   }
 }
 for (const id of tabs) $('drawer-tab-' + id).onclick = () => setDrawerTab(id)
+
+const SMART_HOME_DEMO_CODE = `// 🏠 Smart Home ครบชุด (ทำงานร่วมกับโหมดออกแบบบ้าน 3D)
+// LDR01 -> A0 | DHT11 -> A1 | Soil01 -> A3 | Ultrasonic -> A4,A5
+// LED -> A6 | Buzzer -> A7 | Fan -> M1 | Pump -> M2 | Door -> SERVO1
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(A6, OUTPUT);
+  pinMode(A7, OUTPUT);
+  pinMode(M1, OUTPUT);
+  pinMode(M2, OUTPUT);
+}
+
+void loop() {
+  int light = analogRead(A0);
+  float temp = dhtReadTemp(A1);
+  int soil = analogRead(A3);
+  int dist = ultrasonicRead(A4, A5);
+
+  // 1) มืด (< 45%) -> เปิดไฟในบ้าน
+  if (light < 1800) {
+    digitalWrite(A6, HIGH);
+  } else {
+    digitalWrite(A6, LOW);
+  }
+
+  // 2) อากาศร้อน (> 30 C) -> เปิดพัดลมห้อง
+  if (temp > 30) {
+    digitalWrite(M1, HIGH);
+  } else {
+    digitalWrite(M1, LOW);
+  }
+
+  // 3) ดินแห้ง (< 35%) -> เปิดปั๊มรดน้ำแปลงต้นไม้
+  if (soil < 1450) {
+    digitalWrite(M2, HIGH);
+  } else {
+    digitalWrite(M2, LOW);
+  }
+
+  // 4) คนเดินเข้าใกล้ประตู (<= 25 cm) -> เปิดประตูอัตโนมัติ
+  if (dist <= 25) {
+    servo(1, 160);
+  } else {
+    servo(1, 0);
+  }
+
+  // 5) เข้าใกล้มาก (<= 12 cm) -> สัญญาณกันขโมยดัง
+  if (dist <= 12) {
+    digitalWrite(A7, HIGH);
+  } else {
+    digitalWrite(A7, LOW);
+  }
+
+  Serial.println("Light:" + light + " Temp:" + temp + "C Soil:" + soil + " Dist:" + dist + "cm");
+  delay(400);
+}`
+
+function syncStudioCodeFromLab() {
+  const studioCode = $('studio-code')
+  const labCode = $('code')
+  if (studioCode && labCode && studioCode.value !== labCode.value) {
+    studioCode.value = labCode.value
+  }
+}
+
+function syncStudioConsole() {
+  const out = $('studio-console')
+  const src = $('console')
+  if (out && src) {
+    out.textContent = src.textContent
+    out.scrollTop = out.scrollHeight
+  }
+}
+
+$('studio-code')?.addEventListener('input', () => {
+  const labCode = $('code')
+  if (!labCode) return
+  labCode.value = $('studio-code').value
+  labCode.dispatchEvent(new Event('input'))
+})
+
+let studioReturn = 'picker'
+const houseStudio = createHouseStudio({
+  rootEl: $('house-studio'),
+  canvasHostEl: $('studio-canvas-host'),
+  tipEl: $('studio-tip'),
+  onPlaySfx: name => playSfx(name),
+  getCircuitState: () => {
+    const ledOn = units.some(u => u.type === 'led' && u.visual?.classList.contains('lit'))
+    const relayOn = units.some(u => u.type === 'relay01' && u.element?.classList.contains('pump-active'))
+    const pumpOn = units.some(u => u.type === 'water_pump' && u.element?.classList.contains('pump-active'))
+    const buzzerOn = units.some(u => u.type === 'buzzer' && u.element?.classList.contains('pump-active'))
+    const fanActive = units.some(u => (u.type === 'mini_fan' || u.type === 'dc_motor') && u.element?.classList.contains('pump-active'))
+    const servo = units.find(u => u.type === 'servo')
+    return {
+      running,
+      ledOn,
+      relayOn,
+      pumpOn,
+      buzzerOn,
+      fanSpeed: fanActive ? Math.max(fanSpeed, 0.75) : 0,
+      servoAngle: servo?.servoAngle ?? 0,
+    }
+  },
+  onLoadDemoCircuit: () => {
+    if (openedBoard < 0) {
+      const saved = readSavedState()
+      openLab(saved?.openedBoard === activeBoard ? saved : null)
+      $('lab').hidden = true
+      $('house-studio').hidden = false
+    }
+    stop()
+    pushHistory()
+    clearCircuit()
+    const board = units[0]
+    if (!board) return
+    if (!powerOn) board.model.pressControl?.('power')
+    usbConnected = true
+    updateUsbUi()
+    const wire = (a, b, kind = 'wire') => {
+      if (!a || !b) return
+      connections.push({ a, b, kind, ...(kind === 'wire' ? { color: smartWireColor(a) } : {}), points: [] })
+    }
+    const ldr = addUnit('ldr01')
+    const dht = addUnit('dht11')
+    const soil = addUnit('soil01')
+    const us = addUnit('ultrasonic')
+    const res = addUnit('resistor')
+    const led = addUnit('led')
+    const fan = addUnit('mini_fan')
+    const pump = addUnit('water_pump')
+    const srv = addUnit('servo')
+    const buz = addUnit('buzzer')
+
+    wire(ldr.pins['JST 2.0'], board.pins.A0, 'jst')
+    wire(dht.pins['JST 2.0'], board.pins.A1, 'jst')
+    wire(soil.pins['JST 2.0'], board.pins.A3, 'jst')
+    wire(us.pins.VCC, board.pins['5V'])
+    wire(us.pins.GND, board.pins.GND)
+    wire(us.pins.TRIG, board.pins.A4)
+    wire(us.pins.ECHO, board.pins.A5)
+    wire(board.pins.A6, res.pins['1'])
+    wire(res.pins['2'], led.pins.A)
+    wire(led.pins.K, board.pins.GND)
+    wire(fan.pins['+'], board.pins.M1)
+    wire(fan.pins['-'], board.pins.GND)
+    wire(pump.pins['+'], board.pins.M2)
+    wire(pump.pins['-'], board.pins.GND)
+    wire(srv.pins.SERVO, board.pins.SERVO1, 'servo')
+    wire(buz.pins['+'], board.pins.A7)
+    wire(buz.pins['-'], board.pins.GND)
+
+    $('code').value = SMART_HOME_DEMO_CODE
+    $('code').dispatchEvent(new Event('input'))
+    syncStudioCodeFromLab()
+    syncControlsPanel()
+    renderSignals()
+    saveState()
+    start()
+    syncStudioConsole()
+    playSfx('missionComplete')
+    $('studio-tip').textContent = 'โหลดวงจร Smart Home ครบชุดพร้อมโค้ดและเริ่มรันแล้ว! ลองเลื่อนแถบแสง/อุณหภูมิ/คนหน้าประตู/ความชื้นดินด้านซ้ายได้เลย'
+  },
+  onToggleRun: () => {
+    if (openedBoard < 0) {
+      const saved = readSavedState()
+      openLab(saved?.openedBoard === activeBoard ? saved : null)
+      $('lab').hidden = true
+      $('house-studio').hidden = false
+    }
+    if (running) {
+      stop()
+      syncStudioConsole()
+      $('studio-tip').textContent = 'หยุดจำลองวงจรแล้ว'
+    } else {
+      if (!powerOn) units[0]?.model.pressControl?.('power')
+      if (!usbConnected) {
+        usbConnected = true
+        updateUsbUi()
+      }
+      start()
+      syncStudioConsole()
+      $('studio-tip').textContent = running
+        ? 'กำลังจำลองวงจรจริงในบ้าน 3D — ลองปรับแถบจำลองเหตุการณ์ด้านซ้ายเพื่อดูไฟ พัดลม ประตู และสวนทำงาน!'
+        : ($('console')?.textContent || 'ไม่สามารถเริ่มรันวงจรได้ กรุณาตรวจสอบโค้ดหรือสายไฟ')
+    }
+  },
+  onEnvironmentChange: ({ light, temp, distance, moisture }) => {
+    for (const unit of units) {
+      if (unit.type === 'light_source') {
+        syncLightPair(unit, light)
+      } else if (unit.type === 'ldr01' && !unit.boundLightSource) {
+        syncLightPair(unit, light)
+      } else if (unit.type === 'climate_chamber') {
+        syncClimatePair(unit, temp, unit.sim.humid ?? 60)
+      } else if ((unit.type === 'dht11' || unit.type === 'sensor') && !unit.boundClimateChamber) {
+        syncClimatePair(unit, temp, unit.sim.humid ?? 60)
+      } else if (unit.type === 'ir_object') {
+        syncIrPair(unit, Math.min(30, distance))
+      } else if (unit.type === 'ir_sensor' && !unit.boundIrTarget) {
+        syncIrPair(unit, Math.min(30, distance))
+      } else if (unit.type === 'ultrasonic') {
+        unit.sim.distance = distance
+        if (unit.distRow) {
+          unit.distRow.input.value = String(distance)
+          unit.distRow.valEl.textContent = `${distance} cm`
+        }
+      } else if (unit.type === 'pot') {
+        unit.sim.moisture = moisture
+        soilLab.refresh()
+      } else if (unit.type === 'soil01' && !unit.boundPot) {
+        unit.sim.moisture = moisture
+      }
+    }
+    renderSignals()
+  },
+  onBack: () => {
+    houseStudio.close()
+    $('open-house-studio')?.setAttribute('aria-pressed', 'false')
+    document.querySelector('footer')?.removeAttribute('hidden')
+    if (studioReturn === 'lab') {
+      $('lab').hidden = false
+      drawWires()
+    } else {
+      $('picker').hidden = false
+    }
+  },
+})
+
+function openHouseStudio() {
+  if (houseStudio.isOpen()) {
+    $('studio-back')?.click()
+    return
+  }
+  studioReturn = !$('lab').hidden ? 'lab' : 'picker'
+  if (!$('manual').hidden) $('manual').hidden = true
+  $('picker').hidden = true
+  $('lab').hidden = true
+  document.querySelector('footer')?.setAttribute('hidden', '')
+  $('open-house-studio')?.setAttribute('aria-pressed', 'true')
+  syncStudioCodeFromLab()
+  syncStudioConsole()
+  houseStudio.open()
+}
+$('open-house-studio')?.addEventListener('click', openHouseStudio)
 
 const soilLab = createSoilLab({
   all: () => units, range: createRangeRow, changed: renderSignals,
@@ -2570,7 +2828,7 @@ function startEnvironment() {
     const now = performance.now()
     const elapsed = Math.min(0.5, (now - lastTick) / 1000)
     lastTick = now
-    if (!running || document.hidden || $('lab').hidden) return
+    if (!running || document.hidden || ($('lab').hidden && !houseStudio.isOpen())) return
     advanceEnvironment(elapsed)
     if (now - lastPersist >= 1500) {
       saveState(false)
@@ -5185,6 +5443,7 @@ function reportSketchError(error) {
   playSfx('error')
   setOutputTab('console')
   $('console').textContent = error.message
+  syncStudioConsole()
   markSketchError(error.line)
 }
 
@@ -5194,6 +5453,7 @@ function log(message, { mirrorOled = true, plot = true } = {}) {
   if (output) {
     output.textContent = [...output.textContent.split('\n').slice(-24), str].join('\n')
     output.scrollTop = output.scrollHeight
+    syncStudioConsole()
   }
   if (plot) pushPlotterSample(str)
   if (mirrorOled && !oledExplicitlyUsed) {
