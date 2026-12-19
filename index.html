@@ -23,6 +23,7 @@
   <a class="brand" href="./"><span class="logo" aria-hidden="true">⌁</span><span>CIRCUIT<small>BY PRINCE BOT</small></span></a>
   <span class="nav-label"><i></i> ห้องทดลองวงจร IoT</span>
   <div class="top-actions">
+    <button id="missions-toggle" class="outline" type="button" aria-pressed="false" title="เปิด/ปิดแผงบทเรียนฝึกทำ">🎯 &nbsp; บทเรียน</button>
     <button id="sound-toggle" class="outline" type="button" data-sfx="custom" aria-pressed="false" title="เปิด/ปิดเสียงเอฟเฟกต์">🔊 &nbsp; เสียง</button>
     <button id="open-manual" class="outline" type="button">📖 &nbsp; คู่มือเริ่มต้น</button>
     <button id="guide" class="outline" type="button">ⓘ &nbsp; วิธีใช้งาน</button>
@@ -397,11 +398,27 @@
                   <path d="M122 36 L137 9" stroke="#355572" stroke-width="10" stroke-linecap="round"/>
                   <path d="M51 51 Q100 74 149 51 V87 A49 12 0 0 1 51 87Z" fill="#25a6ef" opacity=".42"/>
                 </svg>
-                <strong>ถังน้ำ</strong><small>ทดลองวัดอุณหภูมิน้ำด้วย DS18B20</small>
+                <strong>ถังน้ำ (วัดอุณหภูมิ)</strong><small>ทดลองวัดอุณหภูมิน้ำด้วย DS18B20</small>
               </div>
               <button class="soil-action" id="kit-ds18b20" data-dev-only hidden disabled type="button">＋ ถังน้ำพร้อม DS18B20</button>
-              <button class="soil-action" id="add-tank" type="button">＋ เฉพาะถังน้ำ</button>
+              <button class="soil-action" id="add-tank" type="button">＋ เฉพาะถังน้ำวัดอุณหภูมิ</button>
               <p id="water-help" role="status">มี DS18B20 แล้ว? เลือก DS18B20 ในการ์ดถังน้ำ</p>
+              <div class="soil-art water-art">
+                <svg viewBox="0 0 200 120" aria-hidden="true">
+                  <rect x="46" y="96" width="108" height="12" rx="4" fill="#1e2f42"/>
+                  <path d="M52 24 H148 V98 H52 Z" fill="#1b6491" stroke="#334e68" stroke-width="2.5"/>
+                  <path d="M52 40 H148 M52 58 H148 M52 76 H148" stroke="#2882b8" stroke-width="3"/>
+                  <rect x="80" y="28" width="40" height="66" rx="4" fill="#0d2b40" stroke="#7dd3fc" stroke-width="2"/>
+                  <rect x="82" y="48" width="36" height="44" rx="2" fill="#22b8ef" opacity=".88"/>
+                  <path d="M84 48 H116" stroke="#e0f2fe" stroke-width="2"/>
+                  <ellipse cx="100" cy="24" rx="49" ry="9" fill="#123e5c" stroke="#57dfbd" stroke-width="2.5"/>
+                  <rect x="148" y="76" width="16" height="8" rx="2" fill="#94a3b8"/>
+                  <circle cx="158" cy="70" r="5" fill="none" stroke="#e11d48" stroke-width="2.5"/>
+                </svg>
+                <strong>ถังเก็บน้ำ (อเนกประสงค์)</strong><small>ปรับระดับน้ำได้ และลากอุปกรณ์ทุกชนิดมาเกาะบนถังได้พร้อมกัน</small>
+              </div>
+              <button class="soil-action" id="add-storage-tank" type="button">＋ เพิ่มถังเก็บน้ำ</button>
+              <p id="storage-tank-help" role="status">ลากปั๊มน้ำ, Ultrasonic วัดระดับน้ำ, เซนเซอร์ หรืออุปกรณ์ใดก็ได้มาวางบนถังเก็บน้ำเพื่อเกาะใช้งานร่วมกัน</p>
             </div>
             <div id="drawer-pane-parts" class="drawer-pane" role="tabpanel" aria-labelledby="drawer-tab-parts">
               <div id="part-buttons" class="drawer-part-list"></div>
@@ -418,6 +435,7 @@
           </svg>
         </button>
         <div class="world-wrap">
+          <aside id="missions-panel" class="missions-panel" hidden aria-label="บทเรียนฝึกทำ"></aside>
           <div class="context-bar" id="context-bar" hidden>
             <div class="context-unit-actions" id="context-unit-actions" hidden>
               <span class="context-label" id="context-unit-name">อุปกรณ์</span>

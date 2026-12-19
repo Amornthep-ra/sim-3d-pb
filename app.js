@@ -13,8 +13,11 @@ import {
   syncActuatorSounds,
   toggleSoundMuted,
 } from './sound-fx.js'
+import { createPinGuide } from './pin-guide.js'
+import { createMissionsPanel } from './missions.js'
 import { markSketchError } from './editor.js'
 import { createWaterLab, waterReading } from './water-ui.js'
+import { storageTankWaterDistanceCm } from './storage-tank.js'
 import { createSoilLab, soilReading } from './soil-ui.js'
 import { soilAdc } from './soil-simulation.js'
 import { createLabScene } from './shared-scene.js'
@@ -189,6 +192,7 @@ let labScene
 const components = {
   ...Object.fromEntries(Object.entries(SCENARIOS).map(([type,label]) => [type, {label, pins:[], prop:true}])),
   tank: { label: 'ถังน้ำ', pins: [] },
+  storage_tank: { label: 'ถังเก็บน้ำ', pins: [] },
   pot: { label: 'กระถางต้นไม้', pins: [] },
   light_source: { label: 'ไฟฉาย', pins: [] },
   climate_chamber: { label: 'ห้องจำลองสภาพอากาศ', pins: [] },
@@ -273,7 +277,10 @@ function loadExample(preset) {
       const farm = preset.host === 'pot'
       const host = place(preset.host, center - (farm || preset.relay ? 165 : 0))
       const sensor = place(preset.sensor, host.element.offsetTop)
-      if (!bindSensorToEnvironment(sensor, host)) throw Error('จับคู่เซ็นเซอร์ไม่ได้')
+      const paired = host.type === 'storage_tank'
+        ? mountOnStorageTank(sensor, host, { silent: true })
+        : bindSensorToEnvironment(sensor, host)
+      if (!paired) throw Error('จับคู่เซ็นเซอร์ไม่ได้')
       wire(sensor.pins['JST 2.0'], board.pins.A0, 'jst')
       let supply = board.pins.M1
       if (preset.relay) {
@@ -283,7 +290,7 @@ function loadExample(preset) {
         supply = relay.pins.NO
       }
       if (farm) {
-        const tank = place('tank', center + 150, left - (preset.relay ? 270 : 0))
+        const tank = place('storage_tank', center + 150, left - (preset.relay ? 270 : 0))
         const pump = place('water_pump', tank.element.offsetTop)
         dockPump(pump, tank, { silent: true })
         wire(pump.pins['+'], supply)
@@ -331,6 +338,62 @@ const environmentState = { light:55, temp:26, humid:60, distance:15 }
 let nextUnit = 0
 let pendingPin = null
 let movingWire = null
+const pinGuide = createPinGuide({
+  getContext: () => ({
+    board: boards[openedBoard >= 0 ? openedBoard : activeBoard],
+    pendingPin,
+    jstMode,
+    servoMode,
+    movingWire,
+    connections,
+    getLabel: unit => unit?.type === 'board'
+      ? (boards[openedBoard >= 0 ? openedBoard : activeBoard]?.title ?? 'NKP_ONE')
+      : (components[unit?.type]?.label ?? unit?.type ?? ''),
+  }),
+})
+const missionsPanel = createMissionsPanel({
+  panelEl: $('missions-panel'),
+  toggleBtn: $('missions-toggle'),
+  getContext: () => ({
+    units,
+    connections,
+    running,
+    powerOn,
+    usbConnected,
+  }),
+  onSpawnMissingParts: partTypes => {
+    selectMode()
+    cancelPin()
+    const added = []
+    for (const partType of partTypes) {
+      if (!units.some(u => u.type === partType)) {
+        addUnit(partType)
+        added.push(components[partType]?.label ?? partType)
+      }
+    }
+    if (added.length) {
+      renderSignals()
+      drawWires()
+      saveState()
+      $('circuit-tip').textContent = `วางอุปกรณ์สำหรับบทเรียนแล้ว: ${added.join(', ')}`
+    } else {
+      $('circuit-tip').textContent = 'อุปกรณ์ของบทเรียนนี้วางครบอยู่บนโต๊ะแล้วครับ'
+    }
+  },
+  onMissionComplete: () => {
+    playSfx('missionComplete')
+  },
+})
+$('missions-toggle')?.addEventListener('click', () => {
+  if ($('lab').hidden) {
+    if (!$('manual').hidden) closeManual()
+    if ($('lab').hidden) {
+      const saved = readSavedState()
+      openLab(saved?.openedBoard === activeBoard ? saved : null)
+    }
+    missionsPanel.setOpen(true)
+  }
+})
 let pendingWaypoints = []
 let pendingCursor = null
 let jstMode = false
@@ -703,11 +766,18 @@ function validateSavedState(state) {
       }
       if (unit.sim.pumpTankId != null) {
         const tid = unit.sim.pumpTankId
-        if (occupiedPumpHost.has(tid) || !savedUnits.some(u => u.type === 'tank' && u.id === tid)) {
+        if (occupiedPumpHost.has(tid) || !savedUnits.some(u => (u.type === 'tank' || u.type === 'storage_tank') && u.id === tid)) {
           delete unit.sim.pumpTankId
         } else {
           occupiedPumpHost.add(tid)
         }
+      }
+    }
+    if (unit.sim.storageTankId != null) {
+      const stid = unit.sim.storageTankId
+      if (!savedUnits.some(u => u.type === 'storage_tank' && u.id === stid)) {
+        delete unit.sim.storageTankId
+        delete unit.sim.storageMountSlot
       }
     }
   }
@@ -790,6 +860,7 @@ function serializeState() {
             ...(unit.dockedPot ? { pumpPotId: unit.dockedPot.id } : {}),
             ...(unit.dockedTank ? { pumpTankId: unit.dockedTank.id } : {}),
           }
+        : unit.mountedOnStorageTank ? { ...unit.sim, storageTankId: unit.mountedOnStorageTank.id, storageMountSlot: unit.storageMountSlot ?? 0 }
         : unit.boundTank ? { ...unit.sim, tankId: unit.boundTank.id }
         : unit.boundPot ? { ...unit.sim, potId: unit.boundPot.id }
         : unit.boundLightSource ? { ...unit.sim, lightSourceId: unit.boundLightSource.id }
@@ -860,6 +931,7 @@ function applyHistorySnapshot(rawSnapshot) {
     soilLab.restore()
     waterLab.restore()
     restorePumpDocks()
+    restoreStorageTankMounts()
     restoreEnvironmentBindings()
     const unitsById = new Map(units.map(unit => [unit.id, unit]))
     connections = parsed.connections.map(({ a, b, kind, color, points }) => {
@@ -964,6 +1036,7 @@ function setJstMode(active) {
     $('wire-toggle').setAttribute('aria-pressed', 'false')
     $('circuit-tip').textContent = 'โหมดสาย JST 2.0 3-pin: คลิกพอร์ต A0–A8 ของบอร์ด และคลิกช่อง JST 2.0 ของเซนเซอร์เพื่อเสียบสาย 3 เส้น'
   }
+  pinGuide.refreshHighlights(units)
 }
 
 $('jst-toggle').onclick = () => {
@@ -989,6 +1062,7 @@ function setServoMode(active) {
     $('wire-toggle').setAttribute('aria-pressed', 'false')
     $('circuit-tip').textContent = 'โหมดสาย Servo 3-pin (เหลือง–แดง–ดำ): คลิกช่อง SERVO 1–4 บนบอร์ด และคลิกหัวต่อ SERVO ของ Servo Motor'
   }
+  pinGuide.refreshHighlights(units)
 }
 
 $('servo-cable-toggle')?.addEventListener('click', () => {
@@ -1044,6 +1118,7 @@ function openLab(restoredState = null) {
         soilLab.restore()
         waterLab.restore()
         restorePumpDocks()
+        restoreStorageTankMounts()
         restoreEnvironmentBindings()
         const unitsById = new Map(units.map(unit => [unit.id, unit]))
         connections = restoredState.connections.map(({ a, b, kind, color, points }) => {
@@ -1246,7 +1321,7 @@ pbHeader.className = 'part-menu-divider'
 pbHeader.textContent = 'PRINCEBOT 3D PARTS'
 $('part-buttons').append(pbHeader)
 for (const [type, part] of Object.entries(components)) {
-  if (type === 'pot' || type === 'tank' || type === 'light_source' || type === 'climate_chamber' || type === 'ir_object') continue
+  if (type === 'pot' || type === 'tank' || type === 'storage_tank' || type === 'light_source' || type === 'climate_chamber' || type === 'ir_object') continue
   if (part.prop && !Object.hasOwn(SCENARIOS, type) && !addedPropDivider) {
     addedPropDivider = true
     const divider = document.createElement('div')
@@ -1352,6 +1427,7 @@ function attachBoardPins(unit, board) {
     if (port) unit.pins[port] = socket
     unit.sockets.push(socket)
     pin.onclick = () => connect(socket)
+    pinGuide.bindPin(socket)
     overlay.append(pin)
   }
   unit.model.setOnUpdate(() => {
@@ -1641,6 +1717,16 @@ function addProbeLab(type, withProbe) {
     : `เปิดการ์ด${hostName}เพื่อเลือก ${name} หรือใช้โหมดมือ กด Shift แล้วลากหัววัดลง${soil ? 'ดิน' : 'น้ำ'}`
 }
 $('add-tank').onclick = () => addProbeLab('tank', false)
+$('add-storage-tank')?.addEventListener('click', () => {
+  selectMode()
+  cancelPin()
+  const tank = addUnit('storage_tank')
+  setDrawerTab('controls')
+  clearSelection()
+  tank.controlCard?.scrollIntoView({ block: 'nearest' })
+  saveState()
+  $('circuit-tip').textContent = `เพิ่มถังเก็บน้ำ #${tank.id} แล้ว — ลากปั๊มน้ำ, Ultrasonic หรืออุปกรณ์ใดก็ได้มาวางเพื่อเกาะบนถังได้เลย`
+})
 $('kit-ds18b20').onclick = () => addProbeLab('tank', true)
 $('add-pot').onclick = () => addProbeLab('pot', false)
 $('add-soil-kit').onclick = () => addProbeLab('pot', true)
@@ -2070,20 +2156,197 @@ function pumpOwner(host) {
   return units.find(u => u.type === 'water_pump' && (u.dockedPot === host || u.dockedTank === host)) ?? null
 }
 
+function isAttachableToStorageTank(unit) {
+  if (!unit) return false
+  if (unit.type === 'board' || unit.type === 'storage_tank') return false
+  if (['tank', 'pot', 'light_source', 'climate_chamber', 'ir_object', 'home'].includes(unit.type)) return false
+  if (Object.hasOwn(SCENARIOS, unit.type)) return false
+  return true
+}
+
+function storageTankAttachments(tank) {
+  if (!tank || tank.type !== 'storage_tank') return []
+  return units.filter(u => u.mountedOnStorageTank === tank || u.dockedTank === tank)
+}
+
+function nextStorageTankSlot(tank, excludeUnit = null) {
+  const used = new Set(
+    units
+      .filter(u => u !== excludeUnit && u.mountedOnStorageTank === tank && Number.isInteger(u.storageMountSlot))
+      .map(u => u.storageMountSlot),
+  )
+  for (let i = 0; i < 8; i++) {
+    if (!used.has(i)) return i
+  }
+  return used.size
+}
+
+function syncStorageTankSensors(tank) {
+  if (!tank || tank.type !== 'storage_tank') return
+  const fill = clampEnvValue(tank.sim.level, 0, 100, 70)
+  const distCm = storageTankWaterDistanceCm(fill)
+  for (const unit of units) {
+    if (unit.mountedOnStorageTank !== tank) continue
+    if (unit.type === 'ultrasonic') {
+      unit.sim.distance = distCm
+      if (unit.distRow) {
+        unit.distRow.input.value = String(distCm)
+        unit.distRow.valEl.textContent = `${distCm} cm`
+      }
+    } else if (unit.type === 'soil01') {
+      unit.sim.moisture = fill >= 20 ? 95 : 5
+    } else if (unit.type === 'ds18b20') {
+      const temp = Number.isFinite(tank.sim.waterTemp) ? tank.sim.waterTemp : 26.5
+      unit.sim.waterTemp = fill > 0 ? temp : 25
+      if (unit.slider) {
+        unit.slider.input.value = String(unit.sim.waterTemp)
+        unit.slider.valEl.textContent = `${unit.sim.waterTemp.toFixed(1)}°C`
+      }
+    } else if (unit.type === 'ir_sensor') {
+      unit.sim.distance = fill >= 85 ? 5 : 24
+      unit.sim.irLevel = Math.round(((30 - unit.sim.distance) / 30) * 100)
+      applyIrUi(unit)
+    } else if (unit.type === 'dht11' || unit.type === 'sensor') {
+      unit.sim.humid = fill > 0 ? 78 : 55
+      if (unit.envHumidInput) {
+        unit.envHumidInput.input.value = String(unit.sim.humid)
+        unit.envHumidInput.valEl.textContent = `${unit.sim.humid}%`
+      }
+    }
+  }
+}
+
+function refreshStorageTankUi(tank) {
+  if (!tank || tank.type !== 'storage_tank') return
+  const fill = clampEnvValue(tank.sim.level, 0, 100, 70)
+  const distCm = storageTankWaterDistanceCm(fill)
+  if (tank.levelRow) {
+    tank.levelRow.input.value = String(Math.round(fill))
+    tank.levelRow.valEl.textContent = `${Math.round(fill)}%`
+  }
+  if (tank.statusEl) {
+    tank.statusEl.textContent = fill <= 0
+      ? 'ถังว่าง (0% · ผิวน้ำ 40 cm)'
+      : `ระดับน้ำ ${Math.round(fill)}% · ระยะผิวน้ำ ${distCm} cm`
+  }
+  if (tank.mountsListEl) {
+    const attached = storageTankAttachments(tank)
+    tank.mountsListEl.replaceChildren()
+    if (!attached.length) {
+      const empty = document.createElement('p')
+      empty.className = 'sensor-pair-hint'
+      empty.textContent = 'ยังไม่มีอุปกรณ์เกาะ — ลากปั๊มน้ำ, Ultrasonic, เซนเซอร์ หรืออุปกรณ์ใดก็ได้มาวางบนถังนี้ได้เลย'
+      tank.mountsListEl.append(empty)
+    } else {
+      for (const item of attached) {
+        const chip = document.createElement('div')
+        chip.className = 'storage-tank-mount-chip'
+        const label = document.createElement('span')
+        label.textContent = `🧲 ${components[item.type]?.label ?? item.type} #${item.id}`
+        const detachBtn = document.createElement('button')
+        detachBtn.type = 'button'
+        detachBtn.textContent = 'ถอดออก'
+        detachBtn.onclick = () => {
+          unmountFromStorageTank(item, { rebase: true })
+          $('circuit-tip').textContent = `ถอด ${components[item.type]?.label ?? item.type} ออกจากถังเก็บน้ำ #${tank.id} แล้ว`
+        }
+        chip.append(label, detachBtn)
+        tank.mountsListEl.append(chip)
+      }
+    }
+  }
+}
+
+function refreshAllStorageTankUi() {
+  for (const unit of units) {
+    if (unit.type === 'storage_tank') refreshStorageTankUi(unit)
+  }
+}
+
+function setStorageTankLevel(tank, nextLevel, { persist = true } = {}) {
+  if (!tank || tank.type !== 'storage_tank') return
+  const clamped = Math.max(0, Math.min(100, Number(nextLevel) || 0))
+  tank.sim.level = clamped
+  tank.model.setSimState?.({ level: clamped })
+  syncStorageTankSensors(tank)
+  refreshStorageTankUi(tank)
+  renderSignals()
+  if (persist) scheduleSave()
+}
+
+function mountOnStorageTank(unit, tank, { silent = false, slot = null } = {}) {
+  if (!unit || !tank || tank.type !== 'storage_tank' || !isAttachableToStorageTank(unit)) return false
+  if (unit.type === 'water_pump') return dockPump(unit, tank, { silent })
+  if (findControlParent(unit)) detachSensorFromEnvironment(unit, { rebase: false, silent: true })
+  const prevTank = unit.mountedOnStorageTank
+  unit.mountedOnStorageTank = tank
+  unit.storageMountSlot = Number.isInteger(slot) ? slot : nextStorageTankSlot(tank, unit)
+  unit.element.classList.add('in-pump-dock')
+  syncStorageTankSensors(tank)
+  if (prevTank && prevTank !== tank) refreshStorageTankUi(prevTank)
+  refreshStorageTankUi(tank)
+  if (!silent) {
+    syncControlsPanel()
+    renderSignals()
+    drawWires()
+    saveState()
+  }
+  return true
+}
+
+function unmountFromStorageTank(unit, { rebase = false, silent = false } = {}) {
+  if (!unit) return false
+  if (unit.type === 'water_pump' && unit.dockedTank?.type === 'storage_tank') {
+    if (rebase) rebaseDetachedSensor(unit)
+    return dockPump(unit, null, { silent })
+  }
+  const prevTank = unit.mountedOnStorageTank
+  if (!prevTank) return false
+  if (rebase) rebaseDetachedSensor(unit)
+  unit.mountedOnStorageTank = null
+  unit.storageMountSlot = null
+  unit.element.classList.remove('in-pump-dock')
+  refreshStorageTankUi(prevTank)
+  if (!silent) {
+    syncControlsPanel()
+    renderSignals()
+    drawWires()
+    saveState()
+  }
+  return true
+}
+
+function restoreStorageTankMounts() {
+  for (const unit of units) {
+    if (unit.sim?.storageTankId == null) continue
+    const tank = units.find(u => u.type === 'storage_tank' && u.id === unit.sim.storageTankId)
+    const slot = unit.sim.storageMountSlot
+    delete unit.sim.storageTankId
+    delete unit.sim.storageMountSlot
+    if (tank && isAttachableToStorageTank(unit)) {
+      mountOnStorageTank(unit, tank, { silent: true, slot })
+    }
+  }
+  refreshAllStorageTankUi()
+}
+
 function dockPump(pump, host, { silent = false } = {}) {
   if (!pump || pump.type !== 'water_pump') return false
   if (host && pumpOwner(host) && pumpOwner(host) !== pump) return false
   const prevPot = pump.dockedPot
+  const prevTank = pump.dockedTank
   if (prevPot && prevPot !== host) {
     prevPot.model.setSimState?.({ pumpDocked: false })
   }
   pump.dockedPot = host?.type === 'pot' ? host : null
-  pump.dockedTank = host?.type === 'tank' ? host : null
+  pump.dockedTank = (host?.type === 'tank' || host?.type === 'storage_tank') ? host : null
   if (pump.dockedPot) {
     pump.dockedPot.model.setSimState?.({ pumpDocked: true })
   }
   const isDocked = Boolean(pump.dockedPot || pump.dockedTank)
   pump.element.classList.toggle('in-pump-dock', isDocked)
+  if (prevTank?.type === 'storage_tank') refreshStorageTankUi(prevTank)
+  if (pump.dockedTank?.type === 'storage_tank') refreshStorageTankUi(pump.dockedTank)
   if (!silent) {
     syncControlsPanel()
     renderSignals()
@@ -2097,7 +2360,7 @@ function restorePumpDocks() {
   for (const unit of units) {
     if (unit.type !== 'water_pump') continue
     const pot = unit.sim.pumpPotId != null ? units.find(u => u.type === 'pot' && u.id === unit.sim.pumpPotId) : null
-    const tank = unit.sim.pumpTankId != null ? units.find(u => u.type === 'tank' && u.id === unit.sim.pumpTankId) : null
+    const tank = unit.sim.pumpTankId != null ? units.find(u => (u.type === 'tank' || u.type === 'storage_tank') && u.id === unit.sim.pumpTankId) : null
     delete unit.sim.pumpPotId
     delete unit.sim.pumpTankId
     if (pot && !pumpOwner(pot)) dockPump(unit, pot, { silent: true })
@@ -2109,7 +2372,7 @@ function restorePumpDocks() {
 
 function refreshPumpTargets() {
   const pots = units.filter(u => u.type === 'pot')
-  const tanks = units.filter(u => u.type === 'tank')
+  const tanks = units.filter(u => u.type === 'tank' || u.type === 'storage_tank')
   for (const unit of units) {
     if (unit.type !== 'water_pump') continue
     if (unit.dockedPot && !units.includes(unit.dockedPot)) unit.dockedPot = null
@@ -2127,13 +2390,14 @@ function refreshPumpTargets() {
         sel.add(opt)
       }
       for (const tank of tanks) {
-        const opt = new Option(`จุดวาง: จุ่มในถังน้ำ #${tank.id}`, `tank:${tank.id}`)
+        const label = tank.type === 'storage_tank' ? `ถังเก็บน้ำ #${tank.id}` : `ถังน้ำ #${tank.id}`
+        const opt = new Option(`จุดวาง: จุ่มใน${label}`, `${tank.type}:${tank.id}`)
         const occ = pumpOwner(tank)
         opt.disabled = Boolean(occ && occ !== unit)
         sel.add(opt)
       }
       sel.value = unit.dockedPot ? `pot:${unit.dockedPot.id}`
-        : unit.dockedTank ? `tank:${unit.dockedTank.id}`
+        : unit.dockedTank ? `${unit.dockedTank.type}:${unit.dockedTank.id}`
         : 'free'
       sel.hidden = pots.length === 0 && tanks.length === 0
     }
@@ -2239,7 +2503,8 @@ function advanceEnvironment(delta, resetTime = false) {
     for (const {pump, pot} of activePumpStreams) {
       const tank = pump.dockedTank
       const {used, delivered} = transfer(tank?.sim.level ?? Infinity, dt)
-      if (tank) waterLab.addLevel(tank, -used)
+      if (tank?.type === 'storage_tank') setStorageTankLevel(tank, (tank.sim.level ?? 70) - used, { persist: false })
+      else if (tank) waterLab.addLevel(tank, -used)
       if (pot) water.set(pot, (water.get(pot) ?? 0) + delivered)
     }
   }
@@ -2280,7 +2545,7 @@ function updateSceneModels(motor, fan, pump) {
     seconds:sceneSeconds, rain:air.auto && air.rain, temp:chamber?.temp ?? (air.auto ? air.temp : 26),
     humid:chamber?.humid ?? (air.auto ? air.humid : 60),
     light:first('light_source')?.sim.light ?? (air.auto ? air.light : 55),
-    moisture:first('pot')?.sim.moisture ?? 30, level:first('tank')?.sim.level ?? 0,
+    moisture:first('pot')?.sim.moisture ?? 30, level:first('storage_tank')?.sim.level ?? first('tank')?.sim.level ?? 0,
     angle:first('servo')?.servoAngle ?? 0, fan, motor, pump, leds, led:leds.some(Boolean),
     distance, detected:distance <= 10, buzzer:active('buzzer'),
   }
@@ -2294,6 +2559,7 @@ function syncControlsPanel() {
   if (!list) return
   syncControlGroups()
   refreshPumpTargets()
+  refreshAllStorageTankUi()
   const cardsCount = list.querySelectorAll(':scope > .control-card:not([hidden])').length
   if (count) count.textContent = cardsCount ? String(cardsCount) : ''
   if (empty) empty.hidden = cardsCount > 0
@@ -2301,7 +2567,7 @@ function syncControlsPanel() {
 
 function attachSensorControls(unit) {
   const type = unit.type
-  const hasControls = ['tank', 'pot', 'light_source', 'climate_chamber', 'ir_object', 'ldr01', 'soil01', 'dht11', 'sensor', 'ds18b20', 'ir_sensor', 'water_pump', 'relay01', 'buzzer', 'ultrasonic', 'dc_motor', 'mini_fan', 'switch'].includes(type)
+  const hasControls = ['tank', 'storage_tank', 'pot', 'light_source', 'climate_chamber', 'ir_object', 'ldr01', 'soil01', 'dht11', 'sensor', 'ds18b20', 'ir_sensor', 'water_pump', 'relay01', 'buzzer', 'ultrasonic', 'dc_motor', 'mini_fan', 'switch'].includes(type)
   if (!hasControls) return
 
   const card = document.createElement('div')
@@ -2369,7 +2635,7 @@ function attachSensorControls(unit) {
         dockPump(unit, host)
         $('circuit-tip').textContent = kind === 'pot'
           ? `ติดตั้งปั๊มน้ำบนขอบกระถาง #${host.id} แล้ว (ลากออกเพื่อหยิบออก)`
-          : `วางปั๊มน้ำจุ่มในถังน้ำ #${host.id} แล้ว (ต่อสายยางรดกระถางอัตโนมัติ)`
+          : `วางปั๊มน้ำจุ่มใน${kind === 'storage_tank' ? 'ถังเก็บน้ำ' : 'ถังน้ำ'} #${host.id} แล้ว (ต่อสายยางรดกระถางอัตโนมัติ)`
       }
     }
     unit.dockSelect = dockSel
@@ -2444,6 +2710,7 @@ function attachSensorControls(unit) {
       renderSignals()
       scheduleSave()
     })
+    unit.distRow = distRow
     const presets = document.createElement('div')
     presets.className = 'water-presets'
     for (const [label, val] of [['ใกล้ 10', 10], ['กลาง 50', 50], ['ไกล 200', 200]]) {
@@ -2610,6 +2877,38 @@ function attachSensorControls(unit) {
   } else if (type === 'ds18b20' || type === 'tank') {
     waterLab.attach(unit, box, title)
     if (type === 'tank') dot.hidden = true
+  } else if (type === 'storage_tank') {
+    dot.hidden = true
+    title.textContent = `ถังเก็บน้ำ #${unit.id}`
+    unit.sim.level = clampEnvValue(unit.sim.level, 0, 100, 70)
+    const levelRow = createRangeRow('ระดับน้ำ', 0, 100, 1, Math.round(unit.sim.level), v => `${v}%`, v => {
+      setStorageTankLevel(unit, v)
+    })
+    unit.levelRow = levelRow
+    const presets = document.createElement('div')
+    presets.className = 'water-presets'
+    for (const [label, fn] of [
+      ['ว่าง 0%', () => setStorageTankLevel(unit, 0)],
+      ['50%', () => setStorageTankLevel(unit, 50)],
+      ['เต็ม 100%', () => setStorageTankLevel(unit, 100)],
+      ['+20%', () => setStorageTankLevel(unit, (unit.sim.level ?? 70) + 20)],
+    ]) {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'soil-action'
+      btn.textContent = label
+      btn.onclick = fn
+      presets.append(btn)
+    }
+    const status = document.createElement('div')
+    status.className = 'pump-status'
+    unit.statusEl = status
+    const mountsList = document.createElement('div')
+    mountsList.className = 'storage-tank-mounts'
+    unit.mountsListEl = mountsList
+    box.append(levelRow.row, presets, status, mountsList)
+    unit.model.setSimState?.({ level: unit.sim.level })
+    refreshStorageTankUi(unit)
   } else if (type === 'ir_sensor') {
     title.textContent = `IR Sensor #${unit.id}`
     unit.sim.distance = clampEnvValue(unit.sim.distance, 0, 30, 15)
@@ -2800,6 +3099,7 @@ function attachPartPins(unit, type, captionText) {
     unit.pins[name] = socket
     unit.sockets.push(socket)
     pin.onclick = () => connect(socket)
+    pinGuide.bindPin(socket)
     overlay.append(pin)
   }
   unit.model.setOnUpdate(() => {
@@ -3175,6 +3475,11 @@ function addUnit(type, restoredUnit = null) {
     caption.textContent = (type === 'pot' ? 'กระถาง #' : 'ถังน้ำ #') + unit.id
     attachRotateGizmo(unit)
     attachSensorControls(unit)
+  } else if (type === 'storage_tank') {
+    element.classList.add('storage-tank-unit')
+    caption.textContent = 'ถังเก็บน้ำ #' + unit.id
+    attachRotateGizmo(unit)
+    attachSensorControls(unit)
   } else if (type === 'climate_chamber') {
     element.classList.add('climate-chamber-unit', 'webgl-part-unit')
     caption.textContent = 'ห้องจำลองสภาพอากาศ #' + unit.id
@@ -3256,7 +3561,7 @@ function startMove(e) {
   const unit = caption ? units.find(item => item.element.contains(caption)) : labScene?.pick(e)
   if (!unit) return false
   if (handActive() && !caption && !e.shiftKey) {
-    return startModelRotate(unit.dockedPot ?? unit.dockedTank ?? findControlParent(unit) ?? unit, e)
+    return startModelRotate(unit.dockedPot ?? unit.dockedTank ?? unit.mountedOnStorageTank ?? findControlParent(unit) ?? unit, e)
   }
   const element = unit.element
   const isBoard = unit.type === 'board'
@@ -3265,8 +3570,15 @@ function startMove(e) {
   // Store the unbound position separately so detaching returns the sensor or pump to the bench.
   const sensorCfg = SENSOR_ENV_CONFIG[unit.type] ?? null
   const isPump = unit.type === 'water_pump'
-  const targetType = isPump ? 'pump_host' : sensorCfg?.envType ?? null
-  const freePosition = isPump || sensorCfg ? { left: element.style.left, top: element.style.top } : null
+  const canMountStorage = isAttachableToStorageTank(unit)
+  const targetType = isPump
+    ? 'pump_host'
+    : sensorCfg
+      ? [sensorCfg.envType, 'storage_tank']
+      : canMountStorage
+        ? 'storage_tank'
+        : null
+  const freePosition = (isPump || sensorCfg || canMountStorage) ? { left: element.style.left, top: element.style.top } : null
   const start = { x: e.clientX, y: e.clientY, left: element.offsetLeft, top: element.offsetTop }
   let moved = false
   const overTrash = event => {
@@ -3289,6 +3601,9 @@ function startMove(e) {
       } else if (unit.dockedPot || unit.dockedTank) {
         Object.assign(start, labScene.probePosition(unit))
         dockPump(unit, null)
+      } else if (unit.mountedOnStorageTank) {
+        Object.assign(start, labScene.probePosition(unit))
+        unmountFromStorageTank(unit, { rebase: false })
       }
     }
     const scale = cameraScale()
@@ -3302,11 +3617,17 @@ function startMove(e) {
     element.style.top = Math.max(offsetY, Math.min(world.clientHeight - element.offsetHeight + offsetY, top)) + 'px'
     if (freePosition && targetType) {
       const target = labScene.targetAt(move.clientX, move.clientY, targetType)
-      const occupied = isPump ? pumpOwner(target) : sensorCfg.owner(target)
+      const occupied = !target
+        ? false
+        : target.type === 'storage_tank'
+          ? (isPump ? pumpOwner(target) : false)
+          : isPump
+            ? pumpOwner(target)
+            : sensorCfg?.owner(target)
       labScene.highlightTarget(target && !occupied ? target : null)
     }
     trash.classList.toggle('drop-target', overTrash(move))
-    if (unit.type === 'water_pump' || unit.type === 'pot' || unit.type === 'tank') renderSignals()
+    if (unit.type === 'water_pump' || unit.type === 'pot' || unit.type === 'tank' || unit.type === 'storage_tank') renderSignals()
     else drawWires()
     scheduleSave()
   }
@@ -3328,10 +3649,21 @@ function startMove(e) {
           clearSelection()
           $('circuit-tip').textContent = target.type === 'pot'
             ? `ติดตั้งปั๊มน้ำบนขอบกระถาง #${target.id} แล้ว (ลากออกเพื่อหยิบออก)`
-            : `วางปั๊มน้ำจุ่มในถังน้ำ #${target.id} แล้ว (ต่อสายยางรดกระถางอัตโนมัติ)`
+            : `วางปั๊มน้ำจุ่มใน${target.type === 'storage_tank' ? 'ถังเก็บน้ำ' : 'ถังน้ำ'} #${target.id} แล้ว (ต่อสายยางรดกระถางอัตโนมัติ)`
         } else if (target) {
-          $('circuit-tip').textContent = (target.type === 'tank' ? 'ถังน้ำ' : 'กระถาง') + 'นี้มีปั๊มน้ำติดตั้งอยู่แล้ว'
+          $('circuit-tip').textContent = (target.type === 'storage_tank' ? 'ถังเก็บน้ำ' : target.type === 'tank' ? 'ถังน้ำ' : 'กระถาง') + 'นี้มีปั๊มน้ำติดตั้งอยู่แล้ว'
         }
+      } else if (target?.type === 'storage_tank' && canMountStorage) {
+        Object.assign(element.style, freePosition)
+        mountOnStorageTank(unit, target)
+        const targetBox = target.controlCard?.querySelector('.sensor-controls')
+        const targetHead = target.controlCard?.querySelector('.control-card-head')
+        if (targetBox && targetHead) {
+          targetBox.hidden = false
+          targetHead.setAttribute('aria-expanded', 'true')
+        }
+        clearSelection()
+        $('circuit-tip').textContent = `ติดตั้ง ${components[unit.type]?.label ?? unit.type} เกาะบนถังเก็บน้ำ #${target.id} แล้ว (ลากออกเพื่อหยิบออก)`
       } else if (sensorCfg && target && !sensorCfg.owner(target)) {
         Object.assign(element.style, freePosition)
         bindSensorToEnvironment(unit, target)
@@ -3452,6 +3784,7 @@ for (const end of ['a', 'b']) {
     movingWire = {wire, end}
     pendingWaypoints = [...(wire.points ?? [])]
     if (end === 'a') pendingWaypoints.reverse()
+    pinGuide.refreshHighlights(units)
     $('circuit-tip').textContent = 'คลิกพินใหม่เพื่อย้ายสาย หรือกด Esc เพื่อใช้พินเดิม'
   }
 }
@@ -3588,6 +3921,25 @@ $('remove').onclick = () => {
         dockedPump.element.classList.remove('in-pump-dock')
       }
     }
+    if (selectedUnit.type === 'storage_tank') {
+      for (const attached of storageTankAttachments(selectedUnit)) {
+        if (attached.dockedTank === selectedUnit) {
+          attached.dockedTank = null
+          attached.element.classList.remove('in-pump-dock')
+        }
+        if (attached.mountedOnStorageTank === selectedUnit) {
+          attached.mountedOnStorageTank = null
+          attached.storageMountSlot = null
+          attached.element.classList.remove('in-pump-dock')
+        }
+      }
+    }
+    if (selectedUnit.mountedOnStorageTank) {
+      const prevStorage = selectedUnit.mountedOnStorageTank
+      selectedUnit.mountedOnStorageTank = null
+      selectedUnit.storageMountSlot = null
+      refreshStorageTankUi(prevStorage)
+    }
     if (selectedUnit.type === 'water_pump' && selectedUnit.dockedPot) {
       selectedUnit.dockedPot.model.setSimState?.({ pumpDocked: false })
       selectedUnit.dockedPot = null
@@ -3642,6 +3994,7 @@ function cancelPin() {
   pendingCursor = null
   setJstMode(false)
   setServoMode(false)
+  pinGuide.refreshHighlights(units)
   $('wire-toggle').setAttribute('aria-pressed', 'false')
   $('circuit-tip').textContent = handActive()
     ? 'โหมดมือ: ลากบนตัวโมเดลเพื่อหมุน 3D 360° · Shift+ลากหรือลากชื่อเพื่อย้าย · ลากพื้นเพื่อเลื่อน · ล้อเมาส์เพื่อซูม'
@@ -3721,6 +4074,7 @@ function connect(pin) {
       $('wire-toggle').setAttribute('aria-pressed', 'true')
       $('circuit-tip').textContent = `เลือกพินปลายทางสำหรับ ${pin.name} · คลิกพื้นที่ว่างเพื่อวางจุดหักมุม (Esc ยกเลิก)`
     }
+    pinGuide.refreshHighlights(units)
     drawWires()
     return
   }
@@ -4537,11 +4891,13 @@ function renderSignals() {
         } else if (active) {
           unit.statusEl.textContent = '💧 กำลังสูบน้ำ (ON)'
         } else if (fromTank && targetPot) {
-          unit.statusEl.textContent = `จุ่มถังน้ำ #${unit.dockedTank.id} · สายยาง → กระถาง #${targetPot.id} (OFF)`
+          const tankLabel = unit.dockedTank?.type === 'storage_tank' ? 'ถังเก็บน้ำ' : 'ถังน้ำ'
+          unit.statusEl.textContent = `จุ่ม${tankLabel} #${unit.dockedTank.id} · สายยาง → กระถาง #${targetPot.id} (OFF)`
         } else if (unit.dockedPot) {
           unit.statusEl.textContent = `ติดขอบกระถาง #${unit.dockedPot.id} · หยุดทำงาน (OFF)`
         } else if (fromTank) {
-          unit.statusEl.textContent = `จุ่มถังน้ำ #${unit.dockedTank.id} · หยุดทำงาน (OFF)`
+          const tankLabel = unit.dockedTank?.type === 'storage_tank' ? 'ถังเก็บน้ำ' : 'ถังน้ำ'
+          unit.statusEl.textContent = `จุ่ม${tankLabel} #${unit.dockedTank.id} · หยุดทำงาน (OFF)`
         } else {
           unit.statusEl.textContent = 'หยุดทำงาน (OFF)'
         }
@@ -4706,6 +5062,7 @@ function renderSignals() {
   refreshPairedSensorReadouts()
   diagnoseCircuit(level)
   drawWires()
+  missionsPanel.refresh()
 }
 
 // Arduino runtime bridge. Keep live circuit and UI state outside the interpreter.

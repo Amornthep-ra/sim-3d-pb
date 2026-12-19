@@ -1,4 +1,10 @@
 import { WATER_LEVEL, WATER_RADIUS, TANK_PUMP_SLOT } from './water-lab.js'
+import {
+  STORAGE_TANK_RADIUS,
+  STORAGE_TANK_RIM_Z,
+  STORAGE_TANK_PUMP_SLOT,
+  getStorageTankMountSpec,
+} from './storage-tank.js'
 import * as THREE from 'three'
 import { SOIL_TARGET, POT_PUMP_SLOT } from './soil-pot.js'
 import { buildLabModel } from './lab-models.js'
@@ -123,7 +129,8 @@ export function createLabScene(world) {
 
         if (fromTank) {
           // 3D translucent silicone hose rising out of the water tank and clipping onto the pot rim
-          const tankExit = nozzleWorld.clone().addScaledVector(tankUp, 58)
+          const riseHeight = pump.dockedTank?.type === 'storage_tank' ? 84 : 58
+          const tankExit = nozzleWorld.clone().addScaledVector(tankUp, riseHeight)
           const potRimOver = potModel.group.localToWorld(new THREE.Vector3(10, 96, 126))
           const potNozzleTip = potModel.group.localToWorld(new THREE.Vector3(4, 72, 114))
           const archMid = tankExit.clone().lerp(potRimOver, 0.5)
@@ -366,8 +373,8 @@ export function createLabScene(world) {
   const soilRadius = 85
   const waterPlane = new THREE.Plane(new THREE.Vector3(0,0,1), -WATER_LEVEL)
   const waterRotation = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.96, 0))
-  const isEnvironment = unit => ['tank','pot','light_source','climate_chamber','ir_object'].includes(unit.type)
-  const isContainer = unit => unit?.type === 'tank' || unit?.type === 'pot'
+  const isEnvironment = unit => ['tank','storage_tank','pot','light_source','climate_chamber','ir_object'].includes(unit.type)
+  const isContainer = unit => unit?.type === 'tank' || unit?.type === 'storage_tank' || unit?.type === 'pot'
   const insertAt = new THREE.Vector3().copy(SOIL_TARGET)
   // Soil01 has the two tines in +X and the JST connector in -X.
   const insertRotation = new THREE.Quaternion().setFromEuler(
@@ -380,6 +387,7 @@ export function createLabScene(world) {
   )
   // Water pump submerged in tank: nozzle (+Y) points straight UP (+Z) for the 3D silicone hose, wires (-X) angle cleanly toward back-right rim.
   const tankPumpAt = new THREE.Vector3().copy(TANK_PUMP_SLOT)
+  const storageTankPumpAt = new THREE.Vector3().copy(STORAGE_TANK_PUMP_SLOT)
   const tankPumpRotation = new THREE.Quaternion()
     .setFromAxisAngle(new THREE.Vector3(0, 0, 1), -Math.PI * 0.65)
     .multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2))
@@ -408,6 +416,10 @@ export function createLabScene(world) {
       ring.position.set(0, 0, (water ? WATER_LEVEL : SOIL_TARGET.z) + 1).applyMatrix4(group.matrixWorld)
       ring.quaternion.copy(group.quaternion)
       ring.scale.copy(group.scale).multiplyScalar(water ? WATER_RADIUS / soilRadius : 1)
+    } else if (t === 'storage_tank') {
+      ring.position.set(0, 0, STORAGE_TANK_RIM_Z + 3).applyMatrix4(group.matrixWorld)
+      ring.quaternion.copy(group.quaternion)
+      ring.scale.copy(group.scale).multiplyScalar((STORAGE_TANK_RADIUS + 8) / soilRadius)
     } else if (t === 'climate_chamber') {
       ring.position.set(16, 8, 10).applyMatrix4(group.matrixWorld)
       ring.quaternion.copy(group.quaternion)
@@ -433,7 +445,9 @@ export function createLabScene(world) {
     let nearest = Infinity
     for (const [unit, {model}] of models) {
       if (type === 'pump_host') {
-        if (unit.type !== 'pot' && unit.type !== 'tank') continue
+        if (unit.type !== 'pot' && unit.type !== 'tank' && unit.type !== 'storage_tank') continue
+      } else if (Array.isArray(type)) {
+        if (!type.includes(unit.type)) continue
       } else if (unit.type !== type) {
         continue
       }
@@ -448,6 +462,16 @@ export function createLabScene(world) {
         const point = localRay.intersectPlane(plane, new THREE.Vector3())
         if (!point || Math.hypot(point.x, point.y) > radius) continue
         const distance = point.applyMatrix4(matrix).distanceToSquared(ray.origin)
+        if (distance < nearest) {
+          result = unit
+          nearest = distance
+        }
+      } else if (unit.type === 'storage_tank') {
+        const box = new THREE.Box3().setFromObject(model.group)
+        box.expandByScalar(24)
+        const hit = ray.intersectBox(box, new THREE.Vector3())
+        if (!hit) continue
+        const distance = hit.distanceToSquared(ray.origin)
         if (distance < nearest) {
           result = unit
           nearest = distance
@@ -499,8 +523,11 @@ export function createLabScene(world) {
       const hitUnit = unitOf(hit)
       if (!hitUnit) continue
       if (!firstHit) firstHit = hitUnit
-      // Allow grabbing a submerged/docked water pump directly through translucent tank glass/water or pot leaves.
+      // Allow grabbing a submerged/docked water pump or mounted device directly through translucent tank glass/water or pot leaves.
       if (hitUnit.type === 'water_pump' && (hitUnit.dockedTank === firstHit || hitUnit.dockedPot === firstHit)) {
+        return hitUnit
+      }
+      if (hitUnit.mountedOnStorageTank === firstHit) {
         return hitUnit
       }
       if (hitUnit !== firstHit) break
@@ -542,7 +569,8 @@ export function createLabScene(world) {
       const irHolder = unit.type === 'ir_sensor' ? models.get(unit.boundIrTarget)?.model.group : null
       const pumpPotHolder = unit.type === 'water_pump' ? models.get(unit.dockedPot)?.model.group : null
       const pumpTankHolder = unit.type === 'water_pump' ? models.get(unit.dockedTank)?.model.group : null
-      group.scale.setScalar(pot ? 1.3 : (unit.type === 'tank' || unit.type === 'home') ? 1 : scale)
+      const storageHolder = unit.mountedOnStorageTank ? models.get(unit.mountedOnStorageTank)?.model.group : null
+      group.scale.setScalar(pot ? 1.3 : (unit.type === 'tank' || unit.type === 'storage_tank' || unit.type === 'home') ? 1 : scale)
       if (tank) {
         // Anchor the stainless tip under water and leave the JST plug above the rim.
         group.quaternion.copy(tank.quaternion).multiply(waterRotation)
@@ -558,9 +586,16 @@ export function createLabScene(world) {
         group.scale.setScalar(Math.min(scale, pumpPotHolder.scale.x * 1.48))
         group.position.copy(potPumpAt).applyMatrix4(pumpPotHolder.matrixWorld)
       } else if (pumpTankHolder) {
+        const isStorage = unit.dockedTank?.type === 'storage_tank'
         group.quaternion.copy(pumpTankHolder.quaternion).multiply(tankPumpRotation)
         group.scale.setScalar(Math.min(scale, pumpTankHolder.scale.x * 1.38))
-        group.position.copy(tankPumpAt).applyMatrix4(pumpTankHolder.matrixWorld)
+        group.position.copy(isStorage ? storageTankPumpAt : tankPumpAt).applyMatrix4(pumpTankHolder.matrixWorld)
+      } else if (storageHolder) {
+        const spec = getStorageTankMountSpec(unit.type, unit.storageMountSlot ?? 0)
+        group.quaternion.copy(storageHolder.quaternion).multiply(spec.quaternion)
+        group.scale.setScalar(Math.min(scale, storageHolder.scale.x * spec.scaleFactor))
+        group.position.copy(spec.position).applyMatrix4(storageHolder.matrixWorld)
+        if (spec.translateX) group.translateX(spec.translateX * group.scale.x)
       } else if (lightHolder) {
         group.quaternion.copy(lightHolder.quaternion)
         group.scale.setScalar(lightHolder.scale.x * 2)
