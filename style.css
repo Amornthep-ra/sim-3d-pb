@@ -742,3 +742,357 @@ dialog::backdrop { background: var(--overlay-bg); opacity:.82; }
   font-size: 12px;
   line-height: 1.5;
 }
+
+/* ---------- Documentation / Interactive Guide (#manual) ---------- */
+#manual {
+  padding: 0;
+  min-height: 100vh;
+  background: var(--bg);
+}
+
+.manual-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line, #26354a);
+  background: color-mix(in srgb, var(--panel, #111927) 92%, transparent);
+  backdrop-filter: blur(8px);
+}
+
+.manual-topbar-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.manual-topbar-title {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.manual-topbar-title strong {
+  font-size: 15px;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.manual-doc-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 920px);
+  justify-content: center;
+  gap: 24px;
+  padding: 20px;
+  max-width: 1220px;
+  margin: 0 auto;
+}
+
+.manual-sidebar {
+  position: sticky;
+  top: 72px;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid #26354a;
+  border-radius: 12px;
+  background: var(--panel, #111927);
+}
+
+.manual-nav-item {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.manual-nav-item:hover {
+  background: #172336;
+  color: var(--text);
+}
+
+.manual-nav-item.active {
+  background: #163038;
+  border-color: #57dfbd66;
+  color: #57dfbd;
+}
+
+.manual-main {
+  min-width: 0;
+  max-width: 920px;
+}
+
+.manual-tab-panel {
+  padding: 20px;
+  border: 1px solid #26354a;
+  border-radius: 14px;
+  background: var(--panel, #111927);
+}
+
+.manual-tab-panel[hidden] {
+  display: none;
+}
+
+.manual-stepper-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+  list-style: none;
+  margin: 14px 0;
+  padding: 0;
+}
+
+.manual-step-card {
+  display: flex;
+  gap: 12px;
+  padding: 14px;
+  border: 1px solid #2a3a52;
+  border-radius: 10px;
+  background: #0d1522;
+}
+
+.manual-step-card > span {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: #163038;
+  color: #57dfbd;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.manual-step-card p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.manual-quick-summary {
+  padding: 10px 14px;
+  border: 1px solid #2a3a52;
+  border-left: 4px solid #57dfbd;
+  border-radius: 8px;
+  background: #0d1522;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.badge-ok {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #14532d;
+  color: #86efac;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.manual-board-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+#manual-board-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.manual-svg-part {
+  cursor: pointer;
+  opacity: 0.9;
+  transition: opacity 0.15s ease;
+}
+
+.manual-svg-part.active {
+  opacity: 1;
+  filter: url(#pin-glow);
+}
+
+.manual-svg-part.active > rect:first-child {
+  stroke: #57dfbd;
+  stroke-width: 2.6;
+}
+
+.manual-svg-pin {
+  cursor: pointer;
+}
+
+.manual-svg-pin circle {
+  fill: #132238;
+  stroke: #57dfbd;
+  stroke-width: 2;
+}
+
+.manual-svg-pin text {
+  fill: #57dfbd;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: var(--mono);
+  text-anchor: middle;
+}
+
+.manual-svg-pin.active circle {
+  fill: #57dfbd;
+}
+
+.manual-svg-pin.active text {
+  fill: #0b1320;
+}
+
+.manual-point-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.manual-point-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.manual-point-chip {
+  width: 34px;
+  height: 34px;
+  border: 1px solid #33445d;
+  border-radius: 8px;
+  background: #0d1522;
+  color: var(--text);
+  font: 700 13px/1 var(--mono);
+  cursor: pointer;
+}
+
+.manual-point-chip.active {
+  background: #57dfbd;
+  border-color: #57dfbd;
+  color: #0b1320;
+}
+
+.manual-point-detail {
+  padding: 14px;
+  border: 1px solid #2e4059;
+  border-left: 4px solid #57dfbd;
+  border-radius: 10px;
+  background: #0d1522;
+}
+
+.manual-point-detail h3 {
+  margin: 4px 0 8px;
+  font-size: 15px;
+  color: var(--text);
+}
+
+.manual-point-detail p {
+  margin: 4px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.manual-wire-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.manual-filter-btn {
+  padding: 5px 12px;
+  border: 1px solid #33445d;
+  border-radius: 999px;
+  background: #0d1522;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.manual-filter-btn.active {
+  border-color: var(--sky);
+  background: #163044;
+  color: var(--sky);
+}
+
+.wire-badge {
+  display: inline-block;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.wire-badge.is-jst { background: #3b171c; color: #fca5a5; }
+.wire-badge.is-jumper { background: #123528; color: #6ee7b7; }
+.wire-badge.is-servo { background: #3b280e; color: #fcd34d; }
+
+.manual-faq-search-wrap {
+  margin-bottom: 12px;
+}
+
+#manual-faq-search {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid #33445d;
+  border-radius: 8px;
+  background: #0d1522;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.manual-main kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid #33445d;
+  border-radius: 5px;
+  background: #172336;
+  color: var(--sky);
+  font: 600 11.5px/1.4 var(--mono);
+}
+
+.manual-pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+@media (max-width: 959px) {
+  .manual-doc-layout {
+    grid-template-columns: 1fr;
+    padding: 12px;
+    gap: 12px;
+  }
+  .manual-sidebar {
+    position: sticky;
+    top: 56px;
+    z-index: 15;
+    flex-direction: row;
+    overflow-x: auto;
+    white-space: nowrap;
+    scrollbar-width: thin;
+  }
+  .manual-nav-item {
+    width: auto;
+    flex-shrink: 0;
+  }
+}
