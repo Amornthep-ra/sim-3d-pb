@@ -260,6 +260,11 @@ export function initBlocksEditor({
 
   function setMode(nextMode, { restoring = false } = {}) {
     if (nextMode !== 'code' && nextMode !== 'blocks') return
+    if (nextMode === 'blocks' && !restoring && manualCodeDirty &&
+        typeof window !== 'undefined' && typeof window.confirm === 'function') {
+      const ok = window.confirm('คุณได้แก้ไขโค้ดด้วยตนเองไว้ในโหมด Code ต้องการสลับไปโหมด Block Code หรือไม่?')
+      if (!ok) return
+    }
     mode = nextMode
     const isBlocks = mode === 'blocks'
     if (modeCodeBtn) modeCodeBtn.setAttribute('aria-pressed', String(!isBlocks))
