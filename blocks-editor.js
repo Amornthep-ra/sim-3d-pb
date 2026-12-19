@@ -235,14 +235,20 @@ export function initBlocksEditor({
     return compileBlocklyStateToCode(blocklyState)
   }
 
-  function syncCodeFromBlocks() {
+  function syncCodeFromBlocks(force = false) {
+    if (manualCodeDirty && !force) {
+      const ok = window.confirm('คุณได้แก้ไขโค้ดด้วยตนเองไว้ในโหมด Code ต้องการเขียนทับด้วยโค้ดจากบล็อกหรือไม่?')
+      if (!ok) return false
+    }
     const generated = getCompiledCode()
     suppressCodeInput = true
     codeEl.value = generated
     codeEl.dispatchEvent(new Event('input', { bubbles: true }))
     suppressCodeInput = false
     manualCodeDirty = false
+    showNotice('')
     if (typeof onCodeGenerated === 'function') onCodeGenerated(generated)
+    return true
   }
 
   function showNotice(msg, isWarn = false) {
@@ -254,15 +260,6 @@ export function initBlocksEditor({
 
   function setMode(nextMode, { restoring = false } = {}) {
     if (nextMode !== 'code' && nextMode !== 'blocks') return
-    if (
-      nextMode === 'blocks' &&
-      !restoring &&
-      manualCodeDirty &&
-      codeEl.value !== getCompiledCode() &&
-      !window.confirm('สลับไป Block Code และแทนที่โค้ดที่พิมพ์เองด้วยโค้ดจากบล็อกหรือไม่?')
-    ) {
-      return
-    }
     mode = nextMode
     const isBlocks = mode === 'blocks'
     if (modeCodeBtn) modeCodeBtn.setAttribute('aria-pressed', String(!isBlocks))
@@ -275,11 +272,11 @@ export function initBlocksEditor({
     if (isBlocks) {
       ensureWorkspace()
       if (manualCodeDirty) {
-        showNotice('กำลังใช้บล็อกล่าสุด (การแก้ไขโค้ดด้วยตนเองในโหมด Code จะไม่ถูกแปลงกลับเป็นบล็อกอัตโนมัติ)', true)
+        showNotice('กำลังดู Block Code — โค้ดที่แก้เองในโหมด Code ยังคงอยู่จนกว่าจะแก้ไขบล็อกหรือเลือกเทมเพลต', true)
       } else {
         showNotice('')
       }
-      if (!restoring) syncCodeFromBlocks()
+      if (!restoring && !manualCodeDirty) syncCodeFromBlocks()
       if (workspace) {
         requestAnimationFrame(() => {
           Blockly.svgResize(workspace)
@@ -310,10 +307,13 @@ export function initBlocksEditor({
     if (!isDevMode()) return
     const tpl = BLOCK_TEMPLATES.find(t => t.id === templateId)
     if (!tpl) return
+    if (manualCodeDirty && !window.confirm('คุณได้แก้ไขโค้ดด้วยตนเองไว้ ต้องการแทนที่ด้วยเทมเพลตบล็อกนี้หรือไม่?')) {
+      return
+    }
     loadBlocklyState(tpl.blockly, { syncCode: false })
     manualCodeDirty = false
     showNotice('')
-    if (mode === 'blocks') syncCodeFromBlocks()
+    if (mode === 'blocks') syncCodeFromBlocks(true)
   }
 
   function serializeBlocks() {
