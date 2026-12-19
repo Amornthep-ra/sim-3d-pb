@@ -170,11 +170,27 @@ $('help-open-manual')?.addEventListener('click', () => {
   openManual()
 })
 
+const MANUAL_POINT_DETAILS = {
+  1: { title: 'สวิตช์เปิด/ปิดบอร์ด (POWER ON/OFF)', what: 'สวิตช์หลักสำหรับจ่ายไฟเลี้ยงเข้าบอร์ด NKP_ONE', how: 'เลื่อนไปที่ ON ก่อนกด ▷ Run และตรวจว่าไฟ Power LED สีแดงติดสว่าง' },
+  2: { title: 'ปุ่มกดสีแดง SW1 (IO15)', what: 'ปุ่มอินพุตดิจิทัลบนบอร์ด (ขา GPIO15)', how: 'คลิกที่ปุ่มแดงบนบอร์ดเมื่อโค้ดมีคำสั่ง IO15() / sw1_press เพื่อเริ่มทำงาน' },
+  3: { title: 'หน้าจอ OLED 128×64 (I2C)', what: 'จอแสดงผลข้อความและค่าตัวแปรบนตัวบอร์ด', how: 'ใช้คำสั่ง oled.println(...) / oled.display() และดูภาพใหญ่ได้ที่แท็บ จอ OLED สด' },
+  4: { title: 'ลูกบิด KNOB 36', what: 'ตัวต้านทานปรับค่าได้ (Analog ขา 36)', how: 'หมุนเพื่อเปลี่ยนค่า 0–4095 แล้วอ่านด้วย analogRead(36) หรือ Knob_status' },
+  5: { title: 'พอร์ต JST A0–A8 (3 ช่อง)', what: 'ช่องต่อเซนเซอร์แบบ 3 เส้น (แดง/ขาว/ดำ)', how: 'กดปุ่ม JST บนแถบเครื่องมือล่างแล้วคลิกพอร์ต A0–A8 เพื่อเสียบสายเซนเซอร์' },
+  6: { title: 'เทอร์มินัล M1 | M2 | GND | 5V', what: 'ขั้วต่อไฟเลี้ยงและขับมอเตอร์/ปั๊มน้ำ', how: 'ต่อสายจัมเปอร์ขั้ว + เข้า M1/M2 และขั้ว - เข้า GND' },
+  7: { title: 'พอร์ต USB-C & Power LED', what: 'ช่องเชื่อมต่อโปรแกรมและไฟแสดงสถานะไฟเลี้ยง', how: 'เช็กปุ่ม USB Type-C ด้านบนให้เป็น เสียบอยู่ และไฟสีแดงติดสว่าง' },
+  8: { title: 'แถบเครื่องมือ Lab ด้านล่าง', what: 'ปุ่มต่อสาย, รีเซ็ตบอร์ด, ซูม, มุมมอง 3D และป้ายชื่อ', how: 'ใช้จัดการพื้นที่ 3D และต่อสายให้ครบก่อนกด ▷ Run' },
+}
+
 function activateManualPoint(number) {
+  const key = String(number)
   document.querySelectorAll('[data-guide]').forEach(element => {
-    element.classList.toggle('active', element.dataset.guide === String(number))
+    element.classList.toggle('active', element.dataset.guide === key)
   })
-  document.querySelector(`.manual-point[data-guide="${number}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  const info = MANUAL_POINT_DETAILS[key]
+  const detailEl = $('manual-point-detail')
+  if (info && detailEl) {
+    detailEl.innerHTML = `<div class="eyebrow">จุดที่ ${key}</div><h3>${info.title}</h3><p><b>คืออะไร:</b> ${info.what}</p><p><b>ใช้งานยังไง:</b> ${info.how}</p>`
+  }
 }
 document.querySelectorAll('[data-guide]').forEach(element => {
   element.addEventListener('click', event => {
@@ -182,11 +198,78 @@ document.querySelectorAll('[data-guide]').forEach(element => {
     activateManualPoint(element.dataset.guide)
   })
 })
+
+const MANUAL_TABS = ['quick', 'board', 'camera', 'wiring', 'coding', 'faq']
+let activeManualTab = 'quick'
+function setManualTab(tabId) {
+  if (!MANUAL_TABS.includes(tabId)) return
+  activeManualTab = tabId
+  document.querySelectorAll('[data-manual-tab]').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.manualTab === tabId)
+  })
+  MANUAL_TABS.forEach(id => {
+    const panel = $(`manual-tab-${id}`)
+    if (panel) panel.hidden = id !== tabId
+  })
+  const idx = MANUAL_TABS.indexOf(tabId)
+  if ($('manual-prev-tab')) $('manual-prev-tab').disabled = idx === 0
+  if ($('manual-next-tab')) $('manual-next-tab').disabled = idx === MANUAL_TABS.length - 1
+}
+document.querySelectorAll('[data-manual-tab]').forEach(btn => {
+  btn.addEventListener('click', () => setManualTab(btn.dataset.manualTab))
+})
+$('manual-prev-tab')?.addEventListener('click', () => {
+  const idx = MANUAL_TABS.indexOf(activeManualTab)
+  if (idx > 0) setManualTab(MANUAL_TABS[idx - 1])
+})
+$('manual-next-tab')?.addEventListener('click', () => {
+  const idx = MANUAL_TABS.indexOf(activeManualTab)
+  if (idx < MANUAL_TABS.length - 1) setManualTab(MANUAL_TABS[idx + 1])
+})
+setManualTab('quick')
+
+document.querySelectorAll('[data-wire-filter]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const filter = btn.dataset.wireFilter
+    document.querySelectorAll('[data-wire-filter]').forEach(b => b.classList.toggle('active', b === btn))
+    document.querySelectorAll('#manual-wiring-tbody tr').forEach(row => {
+      const types = (row.dataset.wire || '').split(' ')
+      row.hidden = filter !== 'all' && !types.includes(filter)
+    })
+  })
+})
+
+$('manual-faq-search')?.addEventListener('input', event => {
+  const q = event.target.value.trim().toLowerCase()
+  document.querySelectorAll('#manual-faq-list .manual-faq-item').forEach(item => {
+    item.hidden = q.length > 0 && !item.textContent.toLowerCase().includes(q)
+  })
+})
 $('oled-close')?.addEventListener('click', () => $('oled-dialog').close())
 $('oled-clear')?.addEventListener('click', () => {
   oledBuffer = []
   units[0]?.model.setOledLines?.([])
   updateOledPopup()
+})
+function openKnobDialog() {
+  updateOledPopup()
+  if ($('knob-dialog') && !$('knob-dialog').open) $('knob-dialog').showModal()
+}
+$('knob-close')?.addEventListener('click', () => $('knob-dialog')?.close?.())
+$('oled-knob-status')?.addEventListener('click', openKnobDialog)
+$('knob-slider')?.addEventListener('input', event => {
+  const val = Number(event.target.value)
+  knobValue = val
+  units[0]?.model?.setKnobValue?.(val)
+  updateOledPopup()
+})
+document.querySelectorAll('[data-knob-preset]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const val = Number(btn.dataset.knobPreset)
+    knobValue = val
+    units[0]?.model?.setKnobValue?.(val)
+    updateOledPopup()
+  })
 })
 setTimeout(() => $('welcome').remove(), 1400)
 
@@ -472,6 +555,12 @@ function updateOledPopup() {
   if ($('oled-usb-status')) $('oled-usb-status').textContent = `USB: ${usbConnected ? 'เสียบอยู่' : 'ถอดอยู่'}`
   if ($('oled-sw1-status')) $('oled-sw1-status').textContent = `SW1: ${sw1Pressed ? 'กด' : 'ปล่อย'}`
   if ($('oled-knob-status')) $('oled-knob-status').textContent = `Knob: ${knobValue}`
+  if ($('knob-slider') && Number($('knob-slider').value) !== knobValue) $('knob-slider').value = String(knobValue)
+  if ($('knob-dialog-value')) $('knob-dialog-value').textContent = `${knobValue} (${Math.round((knobValue / 4095) * 100)}%)`
+  if ($('knob-dial-needle')) {
+    const deg = ((knobValue / 4095) * 2 - 1) * 135
+    $('knob-dial-needle').setAttribute('transform', `rotate(${deg.toFixed(1)} 60 60)`)
+  }
   if ($('oled-run-status')) $('oled-run-status').textContent = `Run: ${running ? 'กำลังรัน' : 'พร้อม'}`
   if ($('oled-inline-meta')) {
     $('oled-inline-meta').textContent = `Power: ${powerOn ? 'ON' : 'OFF'} · USB: ${usbConnected ? 'เสียบอยู่' : 'ถอดอยู่'} · SW1: ${sw1Pressed ? 'กด' : 'ปล่อย'} · Knob: ${knobValue}`
@@ -3424,6 +3513,7 @@ function attachRotateGizmo(unit) {
 
   let dialDrag = null
   dial.addEventListener('pointerdown', e => {
+    if (!handActive()) return
     if (e.button !== 0) return
     e.stopPropagation()
     e.preventDefault()
@@ -3469,6 +3559,7 @@ function attachRotateGizmo(unit) {
 
   let tumbleDrag = null
   tumbleBtn.addEventListener('pointerdown', e => {
+    if (!handActive()) return
     if (e.button !== 0) return
     e.stopPropagation()
     e.preventDefault()
@@ -3574,6 +3665,7 @@ function addUnit(type, restoredUnit = null) {
         knobValue = value
         updateOledPopup()
       },
+      onOpenKnob: () => openKnobDialog(),
       onPowerChange: on => {
         playSfx(on ? 'switchOn' : 'switchOff')
         powerOn = on
@@ -3677,19 +3769,36 @@ function addUnit(type, restoredUnit = null) {
       model.pressControl?.('oled')
     })
 
-    model.element.append(sw1Hotspot, powerHotspot, oledHotspot)
+    const knobHotspot = document.createElement('button')
+    knobHotspot.type = 'button'
+    knobHotspot.className = 'nkp-board-hotspot nkp-knob-hotspot'
+    knobHotspot.title = 'คลิกเพื่อปรับค่า KNOB 36'
+    knobHotspot.setAttribute('aria-label', 'คลิกเพื่อปรับค่า KNOB 36')
+    knobHotspot.addEventListener('pointerdown', event => {
+      event.preventDefault()
+      event.stopPropagation()
+    })
+    knobHotspot.addEventListener('click', event => {
+      event.stopPropagation()
+      openKnobDialog()
+    })
+
+    model.element.append(sw1Hotspot, powerHotspot, oledHotspot, knobHotspot)
     const positionHotspots = () => {
       const sw1 = model.projectPoint({ x: 229, y: 97, z: 21.3 })
       const power = model.projectPoint({ x: 236.5, y: 142, z: 10.9 })
       const oledCenter = model.projectPoint({ x: 174.5, y: 35, z: 9.92 })
       const oledTopLeft = model.projectPoint({ x: 145.5, y: 18.5, z: 9.92 })
       const oledBottomRight = model.projectPoint({ x: 203.5, y: 51.5, z: 9.92 })
-      if ([sw1, power, oledCenter, oledTopLeft, oledBottomRight].some(p => !Number.isFinite(p?.x) || !Number.isFinite(p?.y))) return
+      const knob = model.projectPoint({ x: 35, y: 9, z: 17.5 })
+      if ([sw1, power, oledCenter, oledTopLeft, oledBottomRight, knob].some(p => !Number.isFinite(p?.x) || !Number.isFinite(p?.y))) return
 
       sw1Hotspot.style.left = `${sw1.x}px`
       sw1Hotspot.style.top = `${sw1.y}px`
       powerHotspot.style.left = `${power.x}px`
       powerHotspot.style.top = `${power.y}px`
+      knobHotspot.style.left = `${knob.x}px`
+      knobHotspot.style.top = `${knob.y}px`
       oledHotspot.style.left = `${oledTopLeft.x}px`
       oledHotspot.style.top = `${oledTopLeft.y}px`
       oledHotspot.style.width = `${Math.max(28, Math.abs(oledBottomRight.x - oledTopLeft.x))}px`
@@ -3780,12 +3889,14 @@ function addUnit(type, restoredUnit = null) {
 }
 
 function startModelRotate(unit, e) {
+  if (!handActive()) return
   selectUnit(unit)
   const element = unit.element
   let lastX = e.clientX
   let lastY = e.clientY
   let rotated = false
   function rotateUnit(move) {
+    if (!handActive()) return
     if (move.pointerId !== e.pointerId) return
     const dx = move.clientX - lastX
     const dy = move.clientY - lastY
@@ -5994,17 +6105,20 @@ function createModel(item, unit) {
   }
 
   const rotateBy = deltaRoll => {
+    if (!handActive()) return
     targetRoll += deltaRoll
     animateRotation()
   }
 
   const rotate3dBy = (deltaPitch, deltaYaw) => {
+    if (!handActive()) return
     targetPitch += deltaPitch
     targetYaw += deltaYaw
     animateRotation()
   }
 
   const flipSide = () => {
+    if (!handActive()) return
     targetYaw += 180
     animateRotation()
   }

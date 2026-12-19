@@ -301,9 +301,6 @@ export function createLabScene(world) {
   }
   canvas.addEventListener('pointermove', event => {
     if (activeBoardControl?.hit.name === 'knob' && event.buttons) {
-      activeBoardControl.ray = controlRay(event)
-      activeBoardControl.model.pressControl('knob', activeBoardControl.ray)
-      invalidate()
       return
     }
     const found = hitBoardControl(event)

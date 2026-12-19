@@ -225,8 +225,8 @@ export function initCamera(onChange, startMove, initialState = null, onCameraCha
     button.addEventListener('click', action)
     tools.append(button)
   }
-  addButton('tool-select', 'เลือกอุปกรณ์และต่อสาย', () => { selectMode(); onChange() }, 'M4 3l16 10-7 1 4 6-3 2-4-7-5 5z')
-  addButton('tool-hand', 'ลากอุปกรณ์เพื่อย้าย · ลากพื้นเพื่อเลื่อน · คลิกขวาลากเพื่อหมุนฉาก · ล้อเมาส์เพื่อซูม', () => { setHand(true); onChange() },
+  addButton('tool-select', 'เลือกอุปกรณ์และต่อสาย (ล็อกการหมุนบอร์ด)', () => { selectMode(); onChange() }, 'M4 3l16 10-7 1 4 6-3 2-4-7-5 5z')
+  addButton('tool-hand', 'เลื่อนฉาก · ลากย้ายอุปกรณ์ · หมุนบอร์ด 360°', () => { setHand(true); onChange() },
     'M7 12V5a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 0 1 3 0v7-6a1.5 1.5 0 0 1 3 0v7-4a1.5 1.5 0 0 1 3 0v7a7 7 0 0 1-13 4l-4-6c-1-2 1-3 3-2l2 2Z')
   addButton('tool-reset', 'รีเซ็ตมุมกล้องและจัดบอร์ดให้ตรงกลาง', () => {
     resetCamera()
@@ -259,7 +259,7 @@ export function initCamera(onChange, startMove, initialState = null, onCameraCha
   })
 
   surface.addEventListener('wheel', event => {
-    if (!handActive() || !(event.deltaX || event.deltaY)) return
+    if (!(event.deltaX || event.deltaY)) return
     event.preventDefault()
     event.stopPropagation()
     if (!event.ctrlKey && Math.abs(event.deltaX) > Math.abs(event.deltaY)) {
@@ -279,8 +279,16 @@ export function initCamera(onChange, startMove, initialState = null, onCameraCha
     if (handActive() && !inUiChrome(event.target)) event.preventDefault()
   })
   surface.addEventListener('pointerdown', event => {
-    if (!handActive() || inUiChrome(event.target)) return
+    if (inUiChrome(event.target)) return
     if (event.target.closest('.rotate-gizmo') && event.button === 0) return
+    if (!handActive()) {
+      if (event.button !== 0 || drag) return
+      if (event.target.closest('.pin, .unit, .model-control, #wires path')) return
+      surface.setPointerCapture(event.pointerId)
+      drag = {id:event.pointerId, x:event.clientX, y:event.clientY, pan:true}
+      surface.classList.add('panning')
+      return
+    }
     if ((event.button !== 0 && event.button !== 2) || drag) return
     event.stopPropagation()
     event.preventDefault()

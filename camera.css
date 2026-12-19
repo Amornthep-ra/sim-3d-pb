@@ -151,3 +151,8 @@
   .camera-tools button { height: 40px; }
   #camera-dock-slot .camera-tools button { width: 32px; height: 32px; }
 }
+
+.world-wrap:not(.hand-mode) .rotate-gizmo {
+  pointer-events: none;
+  opacity: 0.35;
+}
