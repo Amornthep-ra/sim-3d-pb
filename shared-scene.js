@@ -9,7 +9,6 @@ import * as THREE from 'three'
 import { SOIL_TARGET, POT_PUMP_SLOT } from './soil-pot.js'
 import { buildLabModel } from './lab-models.js'
 import { createLabWires } from './lab-wires.js'
-import { createVoxelBuilder } from './voxel-builder.js'
 import { getOrbit, cameraScale } from './camera.js'
 
 // Circuit coordinates use CSS pixels with Y down. The common work plane is Z=0.
@@ -34,7 +33,6 @@ export function createLabScene(world) {
   backLight.position.set(120, -140, -420)
   scene.add(key, fill, backLight, new THREE.HemisphereLight(0xf5f9ff, 0x263f57, 1.85))
   const wires = createLabWires(scene)
-  const voxels = createVoxelBuilder(scene, invalidate)
   const models = new Map()
   const center = new THREE.Vector3(world.clientWidth / 2, -world.clientHeight / 2, 0)
   let frame = 0
@@ -611,8 +609,7 @@ export function createLabScene(world) {
         group.position.set(57, 4, 0).applyMatrix4(irHolder.matrixWorld)
       } else {
         group.quaternion.copy(freeRotation)
-        const supportZ = board ? 0 : voxels.surfaceHeightAt(x, -y)
-        group.position.set(x, -y, supportZ)
+        group.position.set(x, -y, 0)
       }
       group.updateMatrixWorld(true)
       if (unit === highlightedTarget) positionRing(group)
@@ -699,23 +696,7 @@ export function createLabScene(world) {
     invalidate()
   }
   const waypoint = p => new THREE.Vector3(p.x,-p.y,12)
-  function voxelPreviewAt(clientX, clientY, mode) {
-    const { ray } = controlRay({ clientX, clientY })
-    return voxels.updatePreview(ray, mode)
-  }
-  function voxelActionAt(clientX, clientY, mode, matId) {
-    const { ray } = controlRay({ clientX, clientY })
-    const target = voxels.resolveTarget(ray, mode)
-    if (!target) return null
-    const changed = target.mode === 'erase'
-      ? voxels.removeVoxel(target.gx, target.gy, target.gz)
-      : voxels.setVoxel(target.gx, target.gy, target.gz, matId)
-    return changed ? target : null
-  }
-  return {
-    createUnit, pick, targetAt, highlightTarget, probePosition, setPumpStreams, sync, unproject,
-    projectPlane: (x,y) => project(new THREE.Vector3(x,-y,0)),
-    voxels, voxelPreviewAt, voxelActionAt,
+  return { createUnit, pick, targetAt, highlightTarget, probePosition, setPumpStreams, sync, unproject, projectPlane: (x,y) => project(new THREE.Vector3(x,-y,0)),
     pinOnPlane(pin) {
       const p = pinPosition(pin)
       return { x:p.x, y:-p.y }

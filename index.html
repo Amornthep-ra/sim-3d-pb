@@ -23,7 +23,6 @@
   <a class="brand" href="./"><span class="logo" aria-hidden="true">⌁</span><span>CIRCUIT<small>BY PRINCE BOT</small></span></a>
   <span class="nav-label"><i></i> ห้องทดลองวงจร IoT</span>
   <div class="top-actions">
-    <button id="open-house-studio" class="outline" type="button" aria-pressed="false" title="เปิดโหมดออกแบบบ้าน 3D อิสระ (บล็อก 20×20)">🏠 &nbsp; ออกแบบบ้าน</button>
     <button id="missions-toggle" class="outline" type="button" aria-pressed="false" title="เปิด/ปิดแผงบทเรียนฝึกทำ">🎯 &nbsp; บทเรียน</button>
     <button id="sound-toggle" class="outline" type="button" data-sfx="custom" aria-pressed="false" title="เปิด/ปิดเสียงเอฟเฟกต์">🔊 &nbsp; เสียง</button>
     <button id="open-manual" class="outline" type="button">📖 &nbsp; คู่มือเริ่มต้น</button>
@@ -589,107 +588,6 @@
       </div>
     </div>
     </div></section>
-  </div>
-</main>
-<main id="house-studio" class="house-studio" hidden aria-label="โหมดออกแบบบ้าน 3D และทดลองวงจร">
-  <div class="studio-top">
-    <button id="studio-back" class="outline" type="button">← กลับห้องต่อวงจร</button>
-    <div class="studio-heading">
-      <strong>🏠 โหมดออกแบบบ้าน 3D + ทดลองวงจรจริง</strong>
-      <small>ลากวาดผนัง/พื้น · คลิกขวาหรือกด Delete เพื่อลบ · เขียนโค้ดด้านขวาแล้วกด Run ดูผลในบ้านทันที</small>
-    </div>
-    <span class="spacer"></span>
-    <div id="studio-circuit-badges" class="studio-circuit-badges" aria-live="polite"></div>
-    <button id="studio-toggle-code" class="outline" type="button" aria-pressed="true" title="เปิด/ปิดแผงโค้ดด้านขวา">&lt;/&gt; โค้ด</button>
-    <button id="studio-run-btn" class="primary" type="button" data-sfx="custom">▷ &nbsp; Run ทดลองวงจร</button>
-  </div>
-  <div class="studio-body" id="studio-body">
-    <aside class="studio-sidebar" aria-label="เครื่องมือออกแบบบ้านและทดลอง">
-      <div class="studio-tabs" role="tablist" aria-label="สลับโหมดสร้างบ้านและทดลอง">
-        <button type="button" class="studio-tab" data-studio-tab="build" role="tab" aria-selected="true">🧱 สร้างบ้าน</button>
-        <button type="button" class="studio-tab" data-studio-tab="sim" role="tab" aria-selected="false">🎮 ทดลอง</button>
-      </div>
-
-      <div id="studio-pane-build" class="studio-pane" role="tabpanel">
-        <div class="studio-quick-bar">
-          <button data-house-tool="erase" class="outline studio-erase-btn" type="button" aria-pressed="false" title="กดหรือลากเพื่อลบ (หรือคลิกขวา / กด Delete)">🗑️ ลบ</button>
-          <button data-house-tool="orbit" class="outline" type="button" aria-pressed="false" title="โหมดหมุนกล้อง 360°">✋ หมุน</button>
-          <button id="studio-cutaway" class="outline" type="button" aria-pressed="false" title="ลดความสูงผนังเพื่อดูข้างในห้อง">👁️ ในห้อง</button>
-          <button id="studio-undo" class="outline" type="button" title="เลิกทำ (Ctrl+Z)">↩</button>
-        </div>
-
-        <div class="voxel-section-label">โครงสร้าง &amp; พื้น</div>
-        <div id="studio-struct-tools" class="studio-tile-grid"></div>
-        <div id="studio-floor-tools" class="studio-tile-grid"></div>
-
-        <div class="voxel-section-label">อุปกรณ์ในบ้าน</div>
-        <div id="studio-fixture-tools" class="studio-tile-grid studio-tile-grid-2"></div>
-
-        <div class="voxel-section-label">แบบบ้านสำเร็จรูป</div>
-        <div class="studio-quick-bar">
-          <button data-house-template="studio" class="outline" type="button">1 ห้อง</button>
-          <button data-house-template="two_room" class="outline" type="button">2 ห้อง</button>
-          <button data-house-template="greenhouse" class="outline" type="button">โรงเรือน</button>
-          <button id="studio-clear" class="outline" type="button" title="ล้างทั้งหมด">ล้าง</button>
-        </div>
-
-        <div class="voxel-section-label">มุมกล้อง</div>
-        <div class="studio-cam-row">
-          <button data-studio-cam="iso" class="outline" type="button">3D</button>
-          <button data-studio-cam="top" class="outline" type="button">ด้านบน</button>
-          <button data-studio-cam="front" class="outline" type="button">ด้านหน้า</button>
-        </div>
-        <div id="studio-count" class="studio-mini-stat">ผนัง/ประตู: 0 · อุปกรณ์: 0</div>
-      </div>
-
-      <div id="studio-pane-sim" class="studio-pane" role="tabpanel" hidden>
-        <div class="studio-section-card">
-          <div class="voxel-section-label">จำลองสภาพแวดล้อม</div>
-          <label class="studio-env-row">
-            <span>☀️ แสงสว่าง <b id="house-env-light-val">80%</b></span>
-            <input id="house-env-light" type="range" min="0" max="100" value="80" />
-          </label>
-          <label class="studio-env-row">
-            <span>🌡️ อุณหภูมิ <b id="house-env-temp-val">27°C</b></span>
-            <input id="house-env-temp" type="range" min="15" max="45" value="27" />
-          </label>
-          <label class="studio-env-row">
-            <span>🚶 คนหน้าประตู <b id="house-env-dist-val">45 cm</b></span>
-            <input id="house-env-dist" type="range" min="5" max="80" value="45" />
-          </label>
-          <label class="studio-env-row">
-            <span>💧 ความชื้นดิน <b id="house-env-soil-val">40%</b></span>
-            <input id="house-env-soil" type="range" min="0" max="100" value="40" />
-          </label>
-        </div>
-
-        <div class="studio-section-card">
-          <div class="voxel-section-label">กดลองเปิด-ปิดเอง</div>
-          <div class="studio-manual-grid">
-            <button type="button" class="outline" data-manual-test="ledOn" aria-pressed="false">💡 ไฟ</button>
-            <button type="button" class="outline" data-manual-test="fanOn" aria-pressed="false">🌀 พัดลม</button>
-            <button type="button" class="outline" data-manual-test="doorOpen" aria-pressed="false">🚪 ประตู</button>
-            <button type="button" class="outline" data-manual-test="pumpOn" aria-pressed="false">💧 น้ำ</button>
-            <button type="button" class="outline" data-manual-test="buzzerOn" aria-pressed="false">🚨 เตือน</button>
-          </div>
-        </div>
-      </div>
-    </aside>
-    <section class="studio-viewport" aria-label="พื้นที่ออกแบบบ้าน 3D">
-      <div id="studio-canvas-host" class="studio-canvas-host"></div>
-      <div id="studio-tip" class="studio-tip" role="status">ลากซ้ายสร้างผนัง/พื้น · คลิกขวาหรือกด Delete เพื่อลบ · เขียนโค้ดด้านขวาแล้วกด ▷ Run</div>
-    </section>
-    <aside id="studio-code-panel" class="studio-code-panel" aria-label="เขียนโค้ดควบคุมบ้าน 3D">
-      <div class="studio-code-head">
-        <strong>&lt;/&gt; โค้ดควบคุมบ้าน (ซิงก์กับหน้า Lab)</strong>
-        <button id="studio-load-demo" class="soil-action" type="button">⚡ โหลดวงจร Smart Home + โค้ด</button>
-      </div>
-      <textarea id="studio-code" class="studio-code-input" spellcheck="false" aria-label="โค้ด Arduino ควบคุมบ้าน 3D" placeholder="// เขียนโค้ด Arduino ที่นี่ หรือกดปุ่มโหลดวงจร Smart Home ด้านบน..."></textarea>
-      <div class="studio-console-head">
-        <span>Serial Monitor (สด)</span>
-      </div>
-      <pre id="studio-console" class="studio-console" aria-live="polite">กด "⚡ โหลดวงจร Smart Home + โค้ด" แล้วกด ▷ Run เพื่อทดลองทันที</pre>
-    </aside>
   </div>
 </main>
 <footer><span><b>⌁</b> Circuit By Prince Bot</span><span>3D IoT Circuit Simulator</span></footer>
