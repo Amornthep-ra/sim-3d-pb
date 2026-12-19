@@ -345,6 +345,8 @@ let modes = {}
 let outputs = {}
 let oledBuffer = []
 let sw1Pressed = false
+let sw1LatchUntil = 0
+let sw1LatchTimer = null
 let knobValue = 2048
 let powerOn = true
 
@@ -2990,9 +2992,25 @@ function addUnit(type, restoredUnit = null) {
   if (isBoard) {
     model.setBoardCallbacks({
       onSw1Change: pressed => {
-        if (pressed) playSfx('tactile')
-        sw1Pressed = pressed
-        updateOledPopup()
+        if (pressed) {
+          playSfx('tactile')
+          clearTimeout(sw1LatchTimer)
+          sw1LatchUntil = performance.now() + 260
+          sw1Pressed = true
+          updateOledPopup()
+        } else {
+          const remaining = sw1LatchUntil - performance.now()
+          if (remaining > 16) {
+            clearTimeout(sw1LatchTimer)
+            sw1LatchTimer = setTimeout(() => {
+              sw1Pressed = false
+              updateOledPopup()
+            }, remaining)
+          } else {
+            sw1Pressed = false
+            updateOledPopup()
+          }
+        }
       },
       onKnobChange: value => {
         knobValue = value

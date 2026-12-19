@@ -461,3 +461,12 @@ dialog::backdrop { background: var(--overlay-bg); opacity:.82; }
 #run.is-running:hover {
   background: #b91c1c;
 }
+
+#circuit-tip {
+  max-width: 100%;
+  padding: 4px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  box-sizing: border-box;
+}
