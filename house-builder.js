@@ -3,10 +3,14 @@ import { fanName, fanPanel } from './house-fan-panel.js'
 import { emptyPlan, examplePlan, readPlan, packPlan, floors, items, devices, install, removeItem } from './house-plan.js'
 import { traceWiring } from './house-routing.js'
 import { icon } from './house-icons.js'
+import * as THREE from 'three'
+import { makeProp } from './house-props.js'
 
 export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relayState,adjustSensor,boardPower,plugSensor,setEditor,onOpen,onClose}) {
   const root = document.getElementById('house-builder')
   const toggle = document.getElementById('house-toggle')
+  const environmentPane = document.getElementById('drawer-pane-environment')
+  const environmentHome = environmentPane?.parentElement
   const q = selector => root.querySelector(selector)
   const btn = (text,fn,svg) => {
     const el = document.createElement('button')
@@ -19,12 +23,37 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
   let plan = emptyPlan(), view, selected = -1, tool = 'select', turn = 0, tab = 'build'
   let material = 'wood'
   let pending = false, single = false, lastStatus = '', frame = 0
+  const modelCache = new Map()
   const find = id => getUnits().find(u => u.id === id)
   const open = () => !root.hidden
   const say = text => { q('.hb-message').textContent = text }
   const name = u => u.type === 'mini_fan' ? fanName(u) : devices[u.type][1] + (u.type === 'board' ? '' : ' #' + u.id)
   const coord = i => String.fromCharCode(65 + i%20) + (1+Math.floor(i/20))
   const paths = u => traceWiring(u,getUnits(),getWires())
+  function showModelPreview(item,color='#f3ddbc') {
+    const panel=q('#hb-model-preview')
+    if (!panel || !Object.hasOwn(items,item)) return
+    const title=panel.querySelector('strong'), image=panel.querySelector('img'), note=panel.querySelector('small')
+    title.textContent=items[item]
+    note.textContent='ดูโมเดล 3D ก่อนเลือกวาง · สีที่เลือกจะแสดงเมื่อวาง'
+    panel.hidden=false
+    const key=item+'|'+color
+    if (modelCache.has(key)) { image.src=modelCache.get(key); return }
+    const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})
+    renderer.setPixelRatio(1); renderer.setSize(176,116,false)
+    const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(34,176/116,.1,100)
+    const model=item==='wall' ? new THREE.Mesh(new THREE.BoxGeometry(1,1.25,.14),new THREE.MeshStandardMaterial({color})) : makeProp(item,color)
+    scene.add(model,new THREE.HemisphereLight(0xffffff,0x25364d,2.4))
+    const light=new THREE.DirectionalLight(0xfff0d8,2); light.position.set(3,5,4); scene.add(light)
+    const bounds=new THREE.Box3().setFromObject(model), center=bounds.getCenter(new THREE.Vector3())
+    const span=Math.max(...bounds.getSize(new THREE.Vector3()).toArray(),.7)
+    model.position.sub(center); camera.position.set(span*1.6,span*1.1,span*1.9); camera.lookAt(0,.18,0)
+    renderer.render(scene,camera)
+    const url=renderer.domElement.toDataURL('image/png')
+    modelCache.set(key,url); image.src=url
+    model.traverse(node=>{ node.geometry?.dispose(); for (const material of [node.material].flat()) material?.dispose?.() })
+    renderer.dispose()
+  }
   function state(u) {
     const speed = u.houseSpeed ?? 1
     const on = u.type === 'board' ? boardPower() :
@@ -90,6 +119,7 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     updateTurnButton()
     if (tab==='circuit') showPorts()
     if (!c) return
+    if (c.item) showModelPreview(c.item,c.color)
     const u = find(c.unitId)
     const label = u ? name(u) : items[c.item] ?? floors[c.floor] ?? 'พื้นที่ว่าง'
     q('.hb-title').textContent = coord(selected)+' · '+label
@@ -179,6 +209,11 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       'แตะช่องที่จะติดตั้ง • ต่อสายจริงที่หน้าวงจร' : 'เลือกช่องหรือลากเพื่อวาง · กด R เพื่อหมุน'))
   }
   function changeMode(next,keepSelection=false) {
+    if (next !== 'settings' && environmentPane?.parentElement !== environmentHome) {
+      environmentHome?.append(environmentPane)
+      environmentPane.hidden = true
+      environmentPane.classList.remove('hb-environment')
+    }
     tab = next
     tool = 'select'
     if (!keepSelection) selected = -1
@@ -246,10 +281,21 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       area.append(h)
     }
     function option(key,label,svg=key) {
-      const b = btn(label,()=>choose(key),svg)
+      const b = btn(label,()=>{ showModelPreview(key,picker.value); choose(key) },svg)
       b.dataset.tool = key
+      if (Object.hasOwn(items,key)) {
+        b.onmouseenter=()=>showModelPreview(key,picker.value)
+        b.onfocus=()=>showModelPreview(key,picker.value)
+      }
       area.append(b)
       return b
+    }
+    if (tab === 'settings') {
+      const env=environmentPane
+      if (env) { env.hidden=false; env.classList.add('hb-environment'); area.append(env) }
+      else area.textContent='กำลังโหลดตัวควบคุมสภาพแวดล้อม…'
+      choose('select')
+      return
     }
     if (tab === 'build') {
       section('โครงสร้าง')
@@ -327,7 +373,7 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
   }
   function preview(start,index) {
     const draft = shape(start,index)
-    view.preview(draft.cells,draft.valid)
+    view.preview(draft.cells,draft.valid,tool==='erase')
     say(draft.message)
   }
   function finishShape(start,index) {
@@ -380,7 +426,7 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       if (c.item) removeItem(c)
       else c.floor = null
     } else if (tool==='paint') {
-      if (c.item!=='wall') return
+      if (!c.item || c.unitId != null) return say('ชิ้นนี้เป็นอุปกรณ์วงจร จึงเปลี่ยนสีจากโหมดทาสีไม่ได้')
       c.color = color
     } else if (Object.hasOwn(floors,tool)) c.floor = tool
     else if (Object.hasOwn(items,tool)) {
@@ -451,6 +497,11 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
   function close() {
     if (!open()) return
     endStroke()
+    if (environmentPane?.parentElement !== environmentHome) {
+      environmentHome?.append(environmentPane)
+      environmentPane.hidden = true
+      environmentPane.classList.remove('hb-environment')
+    }
     root.hidden=true
     toggle.setAttribute('aria-pressed','false')
     toggle.textContent='Smart Home'
@@ -465,13 +516,17 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     b.onclick=()=>choose(b.dataset.tool)
   }
   const picker=q('input[type=color]')
-  for (const color of ['#f3ddbc','#cc735c','#61acac','#8098be','#36485e']) {
-    const b=btn('',()=>{picker.value=color; if(!['paint','room','door','window'].includes(tool)) choose('wall')})
+  for (const color of ['#fff4df','#d9dde2','#36485e','#9ccfe0','#8fd5bf','#d8a93e','#bd644d','#8b5b3f','#e9a6b6']) {
+    const b=btn('',()=>{picker.value=color; applySelectedColor(color)})
     b.style.background=color
     b.setAttribute('aria-label','สีผนัง '+color)
     q('.hb-swatches').append(b)
   }
-  picker.oninput=()=>{ if(!['paint','room','door','window'].includes(tool)) choose('wall') }
+  function applySelectedColor(color) {
+    const c=plan[selected]
+    if (tool==='select' && c?.item && c.unitId == null) { c.color=color; commit() }
+  }
+  picker.oninput=()=>applySelectedColor(picker.value)
   q('#hb-turn').onclick=rotate
   q('#hb-sample').onclick=()=>replace(true)
   q('#hb-clear').onclick=()=>replace(false)

@@ -24,7 +24,7 @@ footer{border-top:1px solid var(--line);display:flex;justify-content:space-betwe
 dialog::backdrop { background: var(--overlay-bg); opacity:.82; }
 #confirm-back-dialog { background: var(--panel); color: var(--text); border-color: var(--line); box-shadow:0 24px 80px var(--shadow); }
 #confirm-back-dialog p, #board-about, .board-view p { color: var(--muted); }
-#manual { background: radial-gradient(circle at 85% 12%,var(--surface),transparent 32%),var(--bg); }
+#manual,#house-manual { background: radial-gradient(circle at 85% 12%,var(--surface),transparent 32%),var(--bg); }
 .manual-header { background: var(--panel); border-color: var(--line); }
 
 #world,
@@ -106,9 +106,10 @@ dialog::backdrop { background: var(--overlay-bg); opacity:.82; }
 
 .top-actions{display:flex;align-items:center;gap:8px}
 .manual-shortcut{display:block;margin-top:18px}
-#manual{min-height:calc(100vh - 76px);background:radial-gradient(circle at 85% 12%,#14385255,transparent 32%),var(--bg)}
+#manual,#house-manual{min-height:calc(100vh - 76px);background:radial-gradient(circle at 85% 12%,#14385255,transparent 32%),var(--bg)}
 .manual-back{position:absolute;top:92px;left:max(4vw,calc((100vw - 1312px)/2));z-index:5}
-.manual-shell{width:min(92%,1312px);margin:auto;padding:88px 0 56px}
+.manual-shell,.manual-layout,.manual-doc-layout{width:100%;max-width:1280px;margin:0 auto;box-sizing:border-box}
+.manual-shell{padding:88px 0 56px}
 .manual-header{margin-bottom:28px;padding:26px 28px;border:1px solid #29445c;border-radius:16px;background:linear-gradient(135deg,#111b32,#102d3a)}
 .manual-header h1{font-size:clamp(36px,5vw,68px);margin:8px 0}
 .manual-header p{color:#bdcce0}
@@ -148,6 +149,7 @@ dialog::backdrop { background: var(--overlay-bg); opacity:.82; }
 }
 @media(max-width:600px){
   .top-actions #open-manual{display:none}
+  body:has(#lab.building) .top-actions #open-manual{display:inline-flex}
   .manual-back{top:74px;left:3vw}
   .manual-shell{padding-top:80px}
   .checklist-grid,.manual-legend{grid-template-columns:1fr}
@@ -744,7 +746,7 @@ dialog::backdrop { background: var(--overlay-bg); opacity:.82; }
 }
 
 /* ---------- Documentation / Interactive Guide (#manual) ---------- */
-#manual {
+#manual,#house-manual {
   padding: 0;
   min-height: 100vh;
   background: var(--bg);
@@ -791,7 +793,7 @@ dialog::backdrop { background: var(--overlay-bg); opacity:.82; }
   justify-content: center;
   gap: 24px;
   padding: 20px;
-  max-width: 1220px;
+  max-width: 1280px;
   margin: 0 auto;
 }
 

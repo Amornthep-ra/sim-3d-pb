@@ -138,36 +138,83 @@ $('start').onclick = () => {
     unit.visual.focus()
   }
 }
-$('guide').onclick = () => $('help').showModal()
 let manualReturn = 'picker'
+let manualKind = 'lab'
+
+function syncTopActions(context) {
+  const smart = context === 'smart'
+  const lab = context === 'lab'
+  $('missions-toggle').hidden = !lab
+  $('sound-toggle').hidden = context === 'picker'
+  $('open-manual').hidden = context === 'picker'
+  $('guide').hidden = context === 'picker'
+  $('open-manual').textContent = smart ? '📖  คู่มือ Smart Home' : '📖  คู่มือเริ่มต้น'
+}
 
 function openManual() {
-  manualReturn = !$('lab').hidden ? 'lab' : 'picker'
+  const manualOpen = !$('manual').hidden || !$('house-manual').hidden
+  if (manualOpen) return
+  const smart = !$('lab').hidden && $('lab').classList.contains('building')
+  // Preserve the real source page once. Reopening the same guide must not turn
+  // a valid Lab/Smart Home return route into the picker route.
+  manualReturn = smart ? 'house' : (!$('lab').hidden || openedBoard >= 0 ? 'lab' : 'picker')
+  manualKind = manualReturn === 'house' ? 'house' : 'lab'
   $('picker').hidden = true
   $('lab').hidden = true
-  $('manual').hidden = false
+  $('manual').hidden = manualKind !== 'lab'
+  $('house-manual').hidden = manualKind !== 'house'
   document.querySelector('footer')?.setAttribute('hidden', '')
   window.scrollTo(0, 0)
-  history.replaceState(null, '', '#manual')
-  $('back-to-lab').focus()
+  history.replaceState(null, '', manualKind === 'house' ? '#house-manual' : '#manual')
+  syncTopActions(manualReturn === 'house' ? 'smart' : manualReturn)
+  ;(manualKind === 'house' ? $('back-to-house') : $('back-to-lab')).focus()
 }
 
 function closeManual() {
   $('manual').hidden = true
-  if (manualReturn === 'lab') $('lab').hidden = false
+  $('house-manual').hidden = true
+  if (manualReturn === 'house' || manualReturn === 'lab') $('lab').hidden = false
   else $('picker').hidden = false
   document.querySelector('footer')?.removeAttribute('hidden')
-  history.replaceState(null, '', manualReturn === 'lab' ? '#lab' : '#')
+  history.replaceState(null, '', manualReturn === 'picker' ? '#' : '#lab')
+  syncTopActions(manualReturn === 'house' ? 'smart' : manualReturn)
+}
+
+function startLabFromManual() {
+  const wasHouse = manualReturn === 'house'
+  $('manual').hidden = true
+  $('house-manual').hidden = true
+  document.querySelector('footer')?.removeAttribute('hidden')
+  if (wasHouse) home.close()
+  if (openedBoard >= 0) {
+    $('picker').hidden = true
+    $('lab').hidden = false
+    syncTopActions('lab')
+    history.replaceState(null, '', '#lab')
+  } else openLab(null)
 }
 
 $('open-manual').onclick = openManual
 $('picker-open-manual').onclick = openManual
+$('guide').onclick = openManual
 $('back-to-lab').onclick = closeManual
-$('manual-start-lab')?.addEventListener('click', closeManual)
+$('back-to-house').onclick = closeManual
+$('manual-start-lab')?.addEventListener('click', startLabFromManual)
 $('help-open-manual')?.addEventListener('click', () => {
   $('help')?.close?.()
   openManual()
 })
+
+document.querySelectorAll('[data-house-guide]').forEach(button => button.addEventListener('click', () => {
+  const key = button.dataset.houseGuide
+  document.querySelectorAll('[data-house-guide]').forEach(node => node.classList.toggle('active', node === button))
+  document.querySelectorAll('[data-house-panel]').forEach(panel => {
+    panel.hidden = panel.dataset.housePanel !== key
+    panel.classList.toggle('active', panel.dataset.housePanel === key)
+  })
+}))
+
+syncTopActions('picker')
 
 const MANUAL_POINT_DETAILS = {
   1: { title: 'สวิตช์เปิด/ปิดบอร์ด (POWER ON/OFF)', what: 'สวิตช์หลักสำหรับจ่ายไฟเลี้ยงเข้าบอร์ด NKP_ONE', how: 'เลื่อนไปที่ ON ก่อนกด ▷ Run และตรวจว่าไฟ Power LED สีแดงติดสว่าง' },
@@ -1225,6 +1272,7 @@ function openLab(restoredState = null) {
   $('lab-board').textContent = board.title
   $('picker').hidden = true
   $('lab').hidden = false
+  syncTopActions('lab')
   setControlsFolded(true)
   if (!labScene) {
     labScene = createLabScene(world)
@@ -1317,6 +1365,7 @@ $('confirm-back-ok')?.addEventListener('click', () => {
   saveState(false)
   $('lab').hidden = true
   $('picker').hidden = false
+  syncTopActions('picker')
   if (!devMode) clearSavedState()
   else clearTimeout(saveTimer)
   resetWorkspace(false)
@@ -6128,10 +6177,12 @@ const home = houseBuilder({
     clearSelection()
     selectMode()
     $('lab').classList.add('building')
+    syncTopActions('smart')
     $('controls-panel').closest('.viewport-stage').inert = true
   },
   onClose() {
     $('lab').classList.remove('building')
+    syncTopActions('lab')
     if (editorBeforeHouse !== editorExpanded) $('toggle-editor').click()
     editorBeforeHouse = null
     $('controls-panel').closest('.viewport-stage').inert = false

@@ -6,7 +6,7 @@ const validIndex = i => Number.isInteger(i) && i >= 0 && i < size * size
 const structure = cell => ['wall','window','door'].includes(cell.item)
 
 export function shapeTool(tool) {
-  return ['wall','room','fill','door','window'].includes(tool) || Object.hasOwn(floors,tool)
+  return ['wall','room','fill','door','window','erase'].includes(tool) || Object.hasOwn(floors,tool)
 }
 
 function neighbours(i) {
@@ -23,6 +23,20 @@ export function drawShape(plan, tool, start, index, turn, color, floor = 'wood')
   }})
   if (!shapeTool(tool) || !validIndex(start) || !validIndex(index)) return invalid('เลือกภายในพื้นที่ 20 × 20 ช่อง')
   if (!Object.hasOwn(floors,floor)) floor = 'wood'
+
+  if (tool === 'erase') {
+    const left = Math.min(x(index),x(start)), top = Math.min(z(index),z(start))
+    const right = Math.max(x(index),x(start)), bottom = Math.max(z(index),z(start))
+    for (let row=top;row<=bottom;row++) for (let col=left;col<=right;col++) cells.push(row*size+col)
+    const removable = cells.filter(i => plan[i].unitId == null && (plan[i].item || plan[i].floor))
+    const protectedCount = cells.length - removable.length
+    if (!removable.length) return invalid('ไม่มีสิ่งที่ลบได้ในกรอบนี้')
+    return valid('ลบ '+removable.length+' ช่อง'+(protectedCount ? ' · ข้ามอุปกรณ์ที่ต่อวงจรแล้ว '+protectedCount+' ชิ้น' : ''), cell => {
+      if (cell.unitId != null) return
+      if (cell.item) { cell.item=null; cell.turn=0 }
+      else cell.floor=null
+    })
+  }
 
   if (tool === 'door' || tool === 'window') {
     cells.push(index)
