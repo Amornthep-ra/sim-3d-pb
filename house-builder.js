@@ -9,8 +9,6 @@ import { makeProp } from './house-props.js'
 export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relayState,adjustSensor,boardPower,plugSensor,setEditor,onOpen,onClose}) {
   const root = document.getElementById('house-builder')
   const toggle = document.getElementById('house-toggle')
-  const environmentPane = document.getElementById('drawer-pane-environment')
-  const environmentHome = environmentPane?.parentElement
   const q = selector => root.querySelector(selector)
   const btn = (text,fn,svg) => {
     const el = document.createElement('button')
@@ -32,7 +30,7 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
   const paths = u => traceWiring(u,getUnits(),getWires())
   function showModelPreview(item,color='#f3ddbc') {
     const panel=q('#hb-model-preview')
-    if (!panel || !Object.hasOwn(items,item)) return
+    if (!panel || tab !== 'build' || !Object.hasOwn(items,item)) return
     const title=panel.querySelector('strong'), image=panel.querySelector('img'), note=panel.querySelector('small')
     title.textContent=items[item]
     note.textContent='ดูโมเดล 3D ก่อนเลือกวาง · สีที่เลือกจะแสดงเมื่อวาง'
@@ -119,7 +117,7 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     updateTurnButton()
     if (tab==='circuit') showPorts()
     if (!c) return
-    if (c.item) showModelPreview(c.item,c.color)
+    if (c.item && tab === 'build') showModelPreview(c.item,c.color)
     const u = find(c.unitId)
     const label = u ? name(u) : items[c.item] ?? floors[c.floor] ?? 'พื้นที่ว่าง'
     q('.hb-title').textContent = coord(selected)+' · '+label
@@ -209,15 +207,11 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       'แตะช่องที่จะติดตั้ง • ต่อสายจริงที่หน้าวงจร' : 'เลือกช่องหรือลากเพื่อวาง · กด R เพื่อหมุน'))
   }
   function changeMode(next,keepSelection=false) {
-    if (next !== 'settings' && environmentPane?.parentElement !== environmentHome) {
-      environmentHome?.append(environmentPane)
-      environmentPane.hidden = true
-      environmentPane.classList.remove('hb-environment')
-    }
     tab = next
     tool = 'select'
     if (!keepSelection) selected = -1
     root.dataset.mode = tab
+    q('#hb-model-preview').hidden = tab !== 'build'
     setEditor(tab==='simulate')
     if (tab==='build') view?.top()
     if (tab==='simulate') view?.reset()
@@ -281,9 +275,9 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       area.append(h)
     }
     function option(key,label,svg=key) {
-      const b = btn(label,()=>{ showModelPreview(key,picker.value); choose(key) },svg)
+      const b = btn(label,()=>{ if (tab==='build') showModelPreview(key,picker.value); choose(key) },svg)
       b.dataset.tool = key
-      if (Object.hasOwn(items,key)) {
+      if (tab==='build' && Object.hasOwn(items,key)) {
         b.onmouseenter=()=>showModelPreview(key,picker.value)
         b.onfocus=()=>showModelPreview(key,picker.value)
       }
@@ -291,9 +285,38 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       return b
     }
     if (tab === 'settings') {
-      const env=environmentPane
-      if (env) { env.hidden=false; env.classList.add('hb-environment'); area.append(env) }
-      else area.textContent='กำลังโหลดตัวควบคุมสภาพแวดล้อม…'
+      const placed = [...new Map(plan.filter(c=>c.unitId != null).map(c => [c.unitId,find(c.unitId)])).values()].filter(Boolean)
+      const adjustable = placed.filter(u=>['dht11','sensor','ldr01'].includes(u.type))
+      section('สภาพแวดล้อมในบ้าน')
+      if (!adjustable.length) {
+        const empty=document.createElement('p')
+        empty.className='hb-settings-empty'
+        empty.textContent='ยังไม่มีอุปกรณ์ในบ้านที่ปรับค่าได้'
+        area.append(empty,btn('ไปแท็บต่อวงจร',()=>changeMode('circuit')))
+      }
+      function range(unit,label,min,max,value,field,suffix) {
+        const row=document.createElement('label')
+        row.className='hb-home-setting'
+        const output=document.createElement('output')
+        const input=document.createElement('input')
+        Object.assign(input,{type:'range',min,max,value})
+        const paint=()=>{ output.textContent=input.value+suffix }
+        input.oninput=()=>{ paint(); adjustSensor(unit,input.valueAsNumber,field) }
+        paint(); row.append(label,output,input); area.append(row)
+      }
+      for (const unit of adjustable) {
+        section(name(unit))
+        if (unit.type==='ldr01') range(unit,'แสง',0,100,unit.sim.light,'light','%')
+        else {
+          range(unit,'อุณหภูมิ',0,50,unit.sim.temp,'temp','°C')
+          range(unit,'ความชื้น',0,100,unit.sim.humid,'humid','%')
+        }
+      }
+      const other=placed.filter(u=>!adjustable.includes(u))
+      if (other.length) {
+        section('อุปกรณ์ที่วางในบ้าน')
+        for (const unit of other) area.append(btn(name(unit),()=>inspect(plan.findIndex(c=>c.unitId===unit.id))))
+      }
       choose('select')
       return
     }
@@ -497,11 +520,6 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
   function close() {
     if (!open()) return
     endStroke()
-    if (environmentPane?.parentElement !== environmentHome) {
-      environmentHome?.append(environmentPane)
-      environmentPane.hidden = true
-      environmentPane.classList.remove('hb-environment')
-    }
     root.hidden=true
     toggle.setAttribute('aria-pressed','false')
     toggle.textContent='Smart Home'
