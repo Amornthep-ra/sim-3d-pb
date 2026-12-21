@@ -67,7 +67,8 @@
 .hb-model-preview {position:absolute;left:14px;bottom:14px;z-index:2;width:180px;border:1px solid #426883;border-radius:12px;background:#0b182af2;box-shadow:0 8px 24px #0007;overflow:hidden;pointer-events:none}
 .hb-model-preview img {display:block;width:176px;height:116px;object-fit:contain;background:radial-gradient(circle,#35516b,#101b2c)}
 .hb-model-preview div {display:grid;gap:2px;padding:7px 9px}.hb-model-preview strong {color:#76e5cf}.hb-model-preview small {color:#b7c7da;font-size:10px;line-height:1.35}
-.hb-tools .hb-environment {grid-column:1/-1;display:block}
+#house-builder:not([data-mode=build]) .hb-model-preview {display:none}
+#house-builder[data-mode=circuit] .hb-card {bottom:70px;max-height:calc(100% - 96px)}
 #house-builder[data-mode=simulate] .hb-card {right:45px}
 #house-builder #hb-hide {float:right;padding:1px 6px}
 .hb-live.on,.hb-title {color:#72e8cf}
@@ -87,6 +88,9 @@
 .hb-reading output {font-weight:700;color:#a2b5cc}
 label.hb-reading output,.hb-reading.active output {color:#5ae4c2}
 #house-builder button.hb-reading.active {background:#113734;border-color:#329884}
+.hb-home-setting {grid-column:1/-1;display:grid;grid-template-columns:1fr auto;gap:6px;padding:9px;border:1px solid #30425b;border-radius:10px;background:#142338;color:#c5d7e8}
+.hb-home-setting input {grid-column:1/-1;width:100%;margin:0;accent-color:#54ddc0}.hb-home-setting output {font-weight:700;color:#70e5c8}
+.hb-settings-empty {grid-column:1/-1;margin:0;padding:10px;border:1px dashed #49647e;border-radius:9px;color:#a9bdd0;line-height:1.5}
 .hb-card:has(.hb-fan-panel) {width:min(294px,94%);overflow-wrap:anywhere}
 .hb-fan-panel,.hb-fan-panel label {display:grid;gap:5px;min-width:0}
 .hb-fan-panel {gap:9px;padding-bottom:8px;border-bottom:1px solid #30425b}

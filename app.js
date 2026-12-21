@@ -6145,9 +6145,12 @@ const home = houseBuilder({
       throw error
     }
   },
-  adjustSensor(unit, value) {
+  adjustSensor(unit, value, field = 'temp') {
     const source = findControlParent(unit) ?? unit
-    if (unit.type === 'dht11') syncClimatePair(source, value, source.sim.humid)
+    if (unit.type === 'dht11' || unit.type === 'sensor') {
+      syncClimatePair(source, field === 'humid' ? source.sim.temp : value,
+        field === 'humid' ? value : source.sim.humid)
+    }
     if (unit.type === 'ldr01') syncLightPair(source, value)
   },
   boardPower: () => powerOn && usbConnected,
