@@ -551,26 +551,33 @@
           </div>
         </div>
       </div>
-      <section id="house-builder" hidden aria-label="สร้างบ้านอัจฉริยะ">
+      <section id="house-builder" hidden data-mode="build" aria-label="สร้างบ้านอัจฉริยะ">
+        <div class="hb-heading">
+          <div class="hb-brand"><b>Smart Home</b><span>20 × 20</span></div>
+          <div class="hb-tabs" role="group" aria-label="โหมดบ้านอัจฉริยะ">
+            <button data-tab="build"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 11 10-8 10 8M5 9v12h5v-7h4v7h5V9"/></svg>สร้างบ้าน</button>
+            <button data-tab="circuit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h5v5H3zM16 15h5v5h-5zM8 6h4v11h4M3 17h5v-4m8-7h5v5"/></svg>ต่อวงจร</button>
+            <button data-tab="simulate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v18l14-9z"/></svg>ทดลอง</button>
+          </div>
+          <div class="hb-bar">
+            <button data-tool="select">เลือก</button><button data-tool="pan">เลื่อน</button>
+            <button data-tool="paint">ทาสี</button><button data-tool="erase">ลบ</button>
+            <button id="hb-turn">หมุน 0°</button>
+            <button id="hb-undo" aria-label="ย้อนกลับ" title="ย้อนกลับ">↶</button><button id="hb-redo" aria-label="ทำซ้ำ" title="ทำซ้ำ">↷</button>
+            <button id="hb-wire">ดูวงจรเต็ม ↗</button>
+          </div>
+        </div>
         <aside class="hb-library">
-          <header><b>Smart Home</b><span>20 × 20</span></header>
-          <div class="hb-tabs"><button data-tab="build">สร้างบ้าน</button><button data-tab="circuit">วงจร</button></div>
           <div class="hb-paint">
             <label>สีผนัง <input type="color" value="#f3ddbc" aria-label="เลือกสีผนัง"></label>
             <div class="hb-swatches"></div>
           </div>
+          <div id="hb-ports" aria-label="พอร์ตบอร์ด NKP_ONE"></div>
           <div class="hb-tools"></div>
           <button id="hb-demo" data-dev-only hidden disabled>ทดลองไฟและพัดลมอัตโนมัติ</button>
           <footer><button id="hb-sample">บ้านตัวอย่าง</button><button id="hb-clear">ผังเปล่า</button></footer>
         </aside>
         <div class="hb-work">
-          <div class="hb-bar">
-            <button data-tool="select">เลือก</button><button data-tool="pan">เลื่อน</button>
-            <button data-tool="paint">ทาสี</button><button data-tool="erase">ลบ</button>
-            <button id="hb-turn">หมุน 0°</button>
-            <button id="hb-undo" title="ย้อนกลับ">↶</button><button id="hb-redo" title="ทำซ้ำ">↷</button>
-            <button id="hb-wire">ต่อสาย ↗</button>
-          </div>
           <div class="hb-canvas"></div>
           <aside class="hb-card" hidden>
             <button id="hb-hide" aria-label="ปิดรายละเอียด">×</button>
@@ -587,10 +594,15 @@
       </section>
       <div id="circuit-tip" role="status">คลิกพินสองจุดเพื่อต่อสาย · ใช้โหมดมือเพื่อหมุนโมเดล 360° หรือเลื่อนฉาก</div>
     </section>
-    <section class="editor"><div class="editor-content"><div class="eyebrow">CODE EDITOR</div><div class="editor-head"><div class="editor-head-row"><h2>เขียนโค้ด</h2><div class="editor-mode-tabs" role="group" aria-label="โหมดเขียนโค้ด"><button id="mode-code" class="editor-mode-tab" type="button" aria-pressed="true">Code</button><button id="mode-blocks" class="editor-mode-tab" type="button" aria-pressed="false">Block Code</button></div></div><select id="sketch-preset" data-dev-only hidden disabled aria-label="เลือกชุดทดลองพร้อมต่อวงจร"></select></div><div id="editor-sync-notice" class="editor-sync-notice" role="status" hidden></div><label id="code-label" for="code">Arduino-style sketch</label><div class="sketch-editor" id="sketch-editor">
+    <section class="editor"><div class="editor-content"><div class="eyebrow">CODE EDITOR</div><div class="editor-head"><div class="editor-head-row"><h2>เขียนโค้ด</h2><div class="editor-mode-tabs" role="group" aria-label="โหมดเขียนโค้ด"><button id="mode-code" class="editor-mode-tab" type="button" aria-pressed="true">Code</button><button id="mode-blocks" class="editor-mode-tab" type="button" aria-pressed="false">Block Code</button></div></div><select id="sketch-preset" data-dev-only hidden disabled aria-label="เลือกชุดทดลองพร้อมต่อวงจร"></select></div><div id="editor-sync-notice" class="editor-sync-notice" role="status" hidden></div><div class="sketch-save-bar">
+        <span id="sketch-status" role="status" aria-live="polite"></span>
+        <button type="button" id="save-sketch" title="บันทึกโค้ด (⌘S / Ctrl+S)" aria-keyshortcuts="Control+s Meta+s" disabled>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 3h12l5 5v13H3V3zM7 3v6h9V3M7 21v-8h10v8"/></svg>บันทึกโค้ด
+        </button>
+      </div><div class="sketch-editor" id="sketch-editor">
       <div id="sketch-lines" aria-hidden="true"></div>
       <pre id="sketch-colors" aria-hidden="true"></pre>
-      <textarea id="code" maxlength="20000" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
+      <textarea id="code" aria-label="Arduino-style sketch" maxlength="20000" spellcheck="false" autocapitalize="off" autocomplete="off" wrap="off"></textarea>
     </div>
     <div id="blocks-editor" class="blocks-editor" hidden></div>
     <div class="output-panel">

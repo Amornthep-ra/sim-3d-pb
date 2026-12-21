@@ -1,9 +1,10 @@
+import { drawShape } from './house-drawing.js'
 import { fanName, fanPanel } from './house-fan-panel.js'
 import { emptyPlan, examplePlan, readPlan, packPlan, floors, items, devices, install, removeItem } from './house-plan.js'
 import { traceWiring } from './house-routing.js'
 import { icon } from './house-icons.js'
 
-export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relayState,adjustSensor,boardPower,onOpen,onClose}) {
+export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relayState,adjustSensor,boardPower,plugSensor,setEditor,onOpen,onClose}) {
   const root = document.getElementById('house-builder')
   const toggle = document.getElementById('house-toggle')
   const q = selector => root.querySelector(selector)
@@ -16,6 +17,7 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     return el
   }
   let plan = emptyPlan(), view, selected = -1, tool = 'select', turn = 0, tab = 'build'
+  let material = 'wood'
   let pending = false, single = false, lastStatus = '', frame = 0
   const find = id => getUnits().find(u => u.id === id)
   const open = () => !root.hidden
@@ -86,6 +88,7 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     const panel = q('.hb-card')
     panel.hidden = !c
     updateTurnButton()
+    if (tab==='circuit') showPorts()
     if (!c) return
     const u = find(c.unitId)
     const label = u ? name(u) : items[c.item] ?? floors[c.floor] ?? 'พื้นที่ว่าง'
@@ -95,12 +98,12 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     info.replaceChildren()
     const actions = q('.hb-actions')
     actions.replaceChildren()
-    if (c.item==='fan') {
+    if (c.item==='fan' && tab !== 'simulate') {
       fanPanel({panel:info,unit:u,units:getUnits(),wires:getWires(),plan,button:btn,relayState,
         connect(target,key,title) {
           const fan = wireFan(target,key,title)
           c.unitId = fan.id
-          tab = 'circuit'
+          if (tab !== 'circuit') changeMode('circuit',true)
           choose('select')
           commit()
           say(name(fan)+' · '+(paths(fan)[0]?.label ?? 'ยังไม่พบเส้นทางไปยังบอร์ด'))
@@ -118,7 +121,10 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
           info.append(btn(coord(i)+' · '+name(linked)+' → '+(pins.join(', ') || 'ยังไม่ต่อ'),()=>inspect(i)))
         })
       }
-      else if (!list.length) info.append('ยังไม่พบเส้นทางไปยังบอร์ด')
+      else if (!list.length) {
+        if (tab==='circuit' && canPlug(u)) info.append('เลือกพอร์ตว่างสีฟ้าด้านซ้ายเพื่อเสียบสาย JST')
+        else info.append('ยังไม่พบเส้นทางไปยังบอร์ด')
+      }
       for (const route of list) {
         const path = btn(route.label,() => wire(u,route))
         path.title = 'เลือกเพื่อดูเส้นทางสายบนบอร์ด'
@@ -128,17 +134,21 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     } else if (['lamp','door'].includes(c.item)) {
       info.textContent = 'ของตกแต่ง • วาง '+({lamp:'LED',door:'Servo'})[c.item]+' จากแท็บวงจรทับช่องนี้เพื่อเชื่อมต่อ'
     }
+    if (tab === 'simulate') {
+      if (!u) info.textContent = 'เลือกอุปกรณ์ที่เชื่อมกับวงจรเพื่อดูผลการทำงาน'
+      return
+    }
     if (c.item) {
       const quick = document.createElement('div')
       quick.className = 'hb-quick-actions'
       quick.append(
         btn('↺ -90°',()=>rotateSelected(-1)),
         btn('↻ +90°',()=>rotateSelected(1)),
-        btn('ลบ',()=>{ removeItem(c); commit() }),
+        btn(u?'ถอดจากบ้าน':'ลบ',()=>{ removeItem(c); commit() }),
       )
       actions.append(quick)
-      actions.append(btn('ย้าย',()=>choose('move')))
-      if (u) actions.append(btn('ถอดจากบ้าน',()=>{removeItem(c); commit()}))
+      actions.append(btn('ย้าย',()=>{choose('move');panel.hidden=true}))
+      if (tab==='build' && !u && !['door','wall','window'].includes(c.item)) actions.append(btn('คัดลอก',duplicate))
     }
   }
   function wire(unit,route) {
@@ -152,18 +162,80 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
   }
   function choose(key) {
     tool = key
-    root.dataset.mode = key
+    root.dataset.tool = key
+    if (key !== 'move' && key !== 'copy' && key !== 'select' && selected >= 0) inspect(-1)
+    updateTurnButton()
     view?.setTool(key)
     for (const node of root.querySelectorAll('[data-tool]')) node.setAttribute('aria-pressed',String(node.dataset.tool===key))
     const prompt = {
-      select:'เลือกช่องเพื่อดูรายละเอียด · เลื่อนล้อเพื่อซูม', pan:'ลากเพื่อเลื่อนแผนที่',
-      move:'เลือกช่องว่างปลายทาง', erase:'โหมดลบ: คลิกหรือลากเพื่อลบวัตถุและพื้น',
+      room:'ลากจากมุมหนึ่งไปอีกมุมเพื่อสร้างห้องพร้อมพื้น',
+      fill:'เลือกวัสดุพื้น แล้วคลิกด้านในห้องที่ปิดครบทุกด้าน',
+      door:'คลิกกำแพงเพื่อติดตั้งประตู', window:'คลิกกำแพงเพื่อติดตั้งหน้าต่าง',
+      select:tab==='simulate'?'กด Run แล้วดูผลบนอุปกรณ์ในบ้าน':tab==='circuit'?'เลือกอุปกรณ์ในบ้านหรือพอร์ตบนบอร์ดเพื่อดูสาย':'เริ่มด้วยเครื่องมือสร้างห้อง · เลื่อนล้อเพื่อซูม', pan:'ลากเพื่อเลื่อนแผนที่',
+      copy:'คลิกช่องว่างเพื่อวางสำเนา', move:'เลือกช่องว่างปลายทาง', erase:'โหมดลบ: คลิกหรือลากเพื่อลบวัตถุและพื้น',
       paint:'เลือกสีแล้วลากบนกำแพงที่สร้างไว้', wall:'ลากเพื่อสร้างกำแพง · กด R เพื่อเปลี่ยนแนว',
     }
-    say(prompt[key] ?? (key.startsWith('unit-') || key.startsWith('new-') ?
+    say(prompt[key] ?? (Object.hasOwn(floors,key) ? 'ลากเป็นสี่เหลี่ยมเพื่อปู'+floors[key] : key.startsWith('unit-') || key.startsWith('new-') ?
       'แตะช่องที่จะติดตั้ง • ต่อสายจริงที่หน้าวงจร' : 'เลือกช่องหรือลากเพื่อวาง · กด R เพื่อหมุน'))
   }
+  function changeMode(next,keepSelection=false) {
+    tab = next
+    tool = 'select'
+    if (!keepSelection) selected = -1
+    root.dataset.mode = tab
+    setEditor(tab==='simulate')
+    if (tab==='build') view?.top()
+    if (tab==='simulate') view?.reset()
+    palette()
+    inspector()
+    render()
+  }
+  function canPlug(unit) {
+    const jst=unit?.pins['JST 2.0']
+    return Boolean(jst && !getWires().some(w=>w.a===jst || w.b===jst))
+  }
+  function showPorts() {
+    const container = q('#hb-ports')
+    container.replaceChildren()
+    if (tab!=='circuit') return
+    const board = getUnits().find(u=>u.type==='board')
+    if (!board) return
+    const chosen = find(plan[selected]?.unitId)
+    for(let n=0;n<=8;n++) {
+      const port = 'A'+n
+      const pin = board.pins[port]
+      if (!pin) continue
+      const matches = end=>end.unit===board && end.name===pin.name
+      const link = getWires().find(w=>matches(w.a) || matches(w.b))
+      const target = link && (matches(link.a)?link.b:link.a).unit
+      const ready = !target && canPlug(chosen) && (chosen.type!=='relay01'|| ![0,1,3].includes(n))
+      const b = btn('',()=>{
+        if (ready && plugSensor(chosen,pin)) {
+          commit()
+          say(name(chosen)+' เชื่อมต่อ '+port+' ('+pin.name+') แล้ว')
+          return
+        }
+        if (!target) return say(port+' ('+pin.name+') ว่าง · เปิดวงจรเต็มเพื่อต่อสาย')
+        const i = plan.findIndex(c=>c.unitId===target.id)
+        if (i>=0) { choose('select'); inspect(i) }
+        else wire(target,paths(target).find(p=>p.pin===pin.name))
+      })
+      const label = document.createElement('span')
+      label.textContent = port
+      const detail = document.createElement('small')
+      detail.textContent = target ? (devices[target.type]?.[1] ?? target.type)+' #'+target.id : 'ว่าง'
+      b.title = port+' ('+pin.name+') · '+detail.textContent
+      b.classList.toggle('occupied',!!target)
+      b.classList.toggle('ready',ready)
+      b.dataset.port=port
+      if (ready) detail.textContent='เสียบ JST'
+      b.append(label,detail)
+      container.append(b)
+    }
+  }
   function palette() {
+    root.dataset.mode = tab
+    showPorts()
     const area = q('.hb-tools')
     area.replaceChildren()
     for (const node of root.querySelectorAll('[data-tab]')) node.setAttribute('aria-pressed',String(tab===node.dataset.tab))
@@ -181,7 +253,18 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     }
     if (tab === 'build') {
       section('โครงสร้าง')
+      option('room','สร้างห้อง')
       for (const k of ['wall','door','window']) option(k,items[k])
+      option('fill','เติมพื้น')
+      const label = document.createElement('label')
+      label.className = 'hb-material'
+      const select = document.createElement('select')
+      select.id = 'hb-material'
+      for (const [key,text] of Object.entries(floors)) select.add(new Option(text,key))
+      select.value = material
+      select.onchange = ()=>{material=select.value}
+      label.append('พื้นห้อง',select)
+      area.append(label)
       section('พื้นและสวน')
       for(const [k,label] of Object.entries(floors)) option(k,label)
       for(const k of ['tree','shrub','plant']) option(k,items[k])
@@ -190,7 +273,7 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     } else {
       const linked = plan.map(c=>find(c.unitId)).filter(Boolean)
       const sensors = linked.filter(u=>['dht11','ldr01'].includes(u.type))
-      if (sensors.length || linked.some(u=>u.type==='mini_fan')) {
+      if (tab==='simulate') {
         section('ทดลองปรับค่า')
         for (const u of sensors) {
           const row = document.createElement('label')
@@ -203,8 +286,10 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
           row.append((temp?'อุณหภูมิ':'แสง')+' #'+u.id,document.createElement('output'),input)
           area.append(row)
         }
-        for (const u of linked.filter(u=>['mini_fan','led'].includes(u.type))) {
-          const row = btn(u.type==='led'?'ไฟ':name(u),()=>inspect(plan.findIndex(c=>c.unitId===u.id)))
+        if (!linked.length) section('ยังไม่มีอุปกรณ์ในบ้าน · ไปที่ต่อวงจรเพื่อเริ่มต้น')
+        else section('สถานะอุปกรณ์')
+        for (const u of linked.filter(u=>!sensors.includes(u))) {
+          const row = btn(name(u),()=>inspect(plan.findIndex(c=>c.unitId===u.id)))
           row.className = 'hb-reading'
           row.dataset.reading = u.id
           row.title = name(u)
@@ -212,6 +297,8 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
           area.append(row)
         }
         sync()
+        choose('select')
+        return
       }
       section('อุปกรณ์ในวงจร')
       for(const u of getUnits()) {
@@ -235,15 +322,49 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     inspector()
     render()
   }
+  function shape(start,index) {
+    return drawShape(plan,tool,start,index,turn,picker.value,material)
+  }
+  function preview(start,index) {
+    const draft = shape(start,index)
+    view.preview(draft.cells,draft.valid)
+    say(draft.message)
+  }
+  function finishShape(start,index) {
+    view.clearPreview()
+    const draft = shape(start,index)
+    if (draft.valid && draft.apply()) {
+      selected = -1
+      commit()
+    }
+    say(draft.message)
+  }
+  function duplicate() {
+    const c = plan[selected]
+    if (tab!=='build' || !c?.item || c.unitId!=null || ['door','wall','window'].includes(c.item)) {
+      say('เลือกเฟอร์นิเจอร์หรือของตกแต่งก่อนคัดลอก')
+      return
+    }
+    choose('copy')
+    q('.hb-card').hidden=true
+  }
+  function moveItem(from,to) {
+    if (tab!=='build' || !plan[from]?.item || !plan[to] || from===to) return
+    if (plan[to].item) return say('ช่องนี้มีของแล้ว กรุณาวางในช่องว่าง')
+    Object.assign(plan[to],{...plan[from],floor:plan[to].floor})
+    removeItem(plan[from])
+    selected=to
+    commit()
+  }
   function paint(i) {
     const c = plan[i]
     if (!c || single) return
     const color = q('input[type=color]').value
-    if (tool === 'move') {
+    if (tool === 'move' || tool === 'copy') {
       const old = plan[selected]
       if (!old?.item || c.item) return say('เลือกช่องว่างก่อนย้าย')
       Object.assign(c,{...old,floor:c.floor})
-      removeItem(old)
+      if (tool === 'move') removeItem(old)
       single = true
     } else if (tool.startsWith('unit-') || tool.startsWith('new-')) {
       const newType = tool.startsWith('new-') ? tool.slice(4) : null
@@ -255,6 +376,7 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       if (!install(plan,i,unit,c.item?c.turn:turn,color)) return
       single = true
     } else if (tool==='erase') {
+      if (c.unitId!=null) return say('เลือกอุปกรณ์แล้วกดถอดจากบ้านก่อนลบ')
       if (c.item) removeItem(c)
       else c.floor = null
     } else if (tool==='paint') {
@@ -263,7 +385,9 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     } else if (Object.hasOwn(floors,tool)) c.floor = tool
     else if (Object.hasOwn(items,tool)) {
       if (c.unitId!=null) return say('ถอดอุปกรณ์ออกจากบ้านก่อนวางทับ')
+      if (c.item) return say('ช่องนี้มีของแล้ว กรุณาเลือกช่องว่าง')
       Object.assign(c,{item:tool,turn,color})
+      if (!['tree','shrub','plant'].includes(tool)) single = true
     } else return
     selected = i
     pending = true
@@ -272,8 +396,7 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
   function endStroke() {
     if (single) { single=false; choose('select') }
     if (pending) {
-      if (tool === 'fan') choose('select')
-      else if (tool !== 'select') selected = -1
+      if (tool !== 'select') selected = -1
       commit()
     }
   }
@@ -302,9 +425,12 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     choose('select')
     commit()
     view?.reset()
+    view?.top()
   }
   async function show() {
     onOpen()
+    root.dataset.mode=tab
+    setEditor(tab==='simulate')
     q('.hb-nav').hidden=true
     root.hidden=false
     toggle.setAttribute('aria-pressed','true')
@@ -313,11 +439,10 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     try {
       const {createHouseView}=await import('./house-view.js')
       if (!open()) return
-      view ??= createHouseView(q('.hb-canvas'),{paint,endStroke,inspect})
+      view ??= createHouseView(q('.hb-canvas'),{paint,endStroke,inspect,preview,finishShape,moveItem,canMove:()=>tab==='build'})
       q('.hb-nav').hidden=false
-      palette()
-      inspector()
-      render()
+      changeMode(tab)
+      if(tab==='build' && !plan.some(c=>c.floor||c.item)) choose('room')
     } catch (err) {
       console.error(err)
       say('เปิดภาพ 3D ไม่สำเร็จ ลองปิดและเปิด Smart Home อีกครั้ง')
@@ -334,19 +459,19 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     onClose()
   }
   toggle.onclick=()=>open()?close():show()
-  for (const b of root.querySelectorAll('[data-tab]')) b.onclick=()=>{tab=b.dataset.tab;tool='select';palette()}
+  for (const b of root.querySelectorAll('[data-tab]')) b.onclick=()=>changeMode(b.dataset.tab)
   for (const b of root.querySelectorAll('[data-tool]')) {
     b.innerHTML=icon(b.dataset.tool)+b.textContent
     b.onclick=()=>choose(b.dataset.tool)
   }
   const picker=q('input[type=color]')
   for (const color of ['#f3ddbc','#cc735c','#61acac','#8098be','#36485e']) {
-    const b=btn('',()=>{picker.value=color; if(tool!=='paint') choose('wall')})
+    const b=btn('',()=>{picker.value=color; if(!['paint','room','door','window'].includes(tool)) choose('wall')})
     b.style.background=color
     b.setAttribute('aria-label','สีผนัง '+color)
     q('.hb-swatches').append(b)
   }
-  picker.oninput=()=>{ if(tool!=='paint') choose('wall') }
+  picker.oninput=()=>{ if(!['paint','room','door','window'].includes(tool)) choose('wall') }
   q('#hb-turn').onclick=rotate
   q('#hb-sample').onclick=()=>replace(true)
   q('#hb-clear').onclick=()=>replace(false)
@@ -361,18 +486,19 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
   q('#hb-undo').onclick=()=>document.getElementById('undo-btn').click()
   q('#hb-redo').onclick=()=>document.getElementById('redo-btn').click()
   return {
-    open,close,sync,show,
+    open,close,sync,show,duplicate,
     setupDemo({board,temp,light,relay,fan,lamp}) {
       const demo = examplePlan()
       for (const [unit,x,z] of [[board,4,10],[relay,5,10],[temp,8,4],[light,5,4],[fan,8,6],[lamp,5,8]]) {
         if (!install(demo, z*20+x, unit, 0, unit === fan ? '#1486a8' : '#f3ddbc')) throw Error('ตำแหน่งอุปกรณ์ในบ้านไม่ว่าง')
       }
       plan = demo
-      tab = 'circuit'
+      tab = 'simulate'
       tool = 'select'
       selected = -1
     },
     key(e) {
+      if (tab==='simulate' && e.key!=='Escape') return
       if (e.key.toLowerCase()==='r') { e.preventDefault(); rotateSelected(e.shiftKey ? -1 : 1) }
       if (e.key==='Escape') { choose('select'); inspect(-1) }
       if (['Delete','Backspace'].includes(e.key) && selected>=0) {
@@ -390,6 +516,7 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       tool='select'
       pending=single=false
       if(open()){palette();inspector();render()}
+      else tab='build'
     },
     remove(id) {
       for (const c of plan) if(c.unitId!=null && (id===c.unitId || id==null && c.unitId!==0)) removeItem(c)

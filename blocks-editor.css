@@ -253,3 +253,30 @@
 [data-theme="light"] .blocks-editor {
   border-color: #cbd5e1;
 }
+
+.sketch-save-bar {
+  display:flex;
+  flex-shrink:0;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  margin:3px 0 7px;
+}
+#sketch-status {font-size:12px;line-height:1.4;color:#9bb4cc}
+#sketch-status[data-state=pending] {color:#f5cb79}
+#sketch-status[data-state=error] {color:#fca5a5}
+#save-sketch {
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  padding:6px 11px;
+  border-radius:8px;
+  border:1px solid #31977e;
+  color:#76f1d2;
+  background:#123735;
+  font:600 13px/1.4 system-ui;
+  white-space:nowrap;
+  cursor:pointer;
+}
+#save-sketch:enabled:hover {background:#1b5047}
+#save-sketch:disabled {background:#15253a;color:#90a8c0;border-color:#30435a;cursor:default}

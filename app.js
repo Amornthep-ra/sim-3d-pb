@@ -419,6 +419,7 @@ function loadExample(preset) {
     $('code').value = preset.code
     $('code').dispatchEvent(new Event('input'))
     blocksEditor.applyTemplate(preset.id)
+    restoreSketch(false)
     syncControlsPanel()
     renderSignals()
     resetCamera()
@@ -510,6 +511,8 @@ let selectedUnit = null
 let selectedWire = -1
 let timer = null
 let running = false
+// The editor remains a recoverable draft. Only a validated revision can run.
+let savedSketch = EMPTY_SKETCH
 let ledSafetyWarningShown = false
 let modes = {}
 let outputs = {}
@@ -931,6 +934,7 @@ function validateSavedState(state) {
     units: savedUnits,
     connections: savedConnections,
     code: state.code,
+    sketchPending: state.sketchPending === true,
     blocks: state.blocks,
     editorExpanded: state.editorExpanded,
     usbConnected: typeof state.usbConnected === 'boolean' ? state.usbConnected : true,
@@ -996,8 +1000,9 @@ function serializeState() {
       ...(conn.points?.length ? { points: conn.points.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) } : {}),
     })),
     code: $('code').value,
+    sketchPending: sketchDirty(),
     blocks: blocksEditor.serializeBlocks(),
-    editorExpanded,
+    editorExpanded: editorBeforeHouse ?? editorExpanded,
     usbConnected,
     environment: { ...environmentState, clock: weather.serialize() },
     camera: getCameraState(),
@@ -1063,6 +1068,7 @@ function applyHistorySnapshot(rawSnapshot) {
     $('code').value = parsed.code
     $('code').dispatchEvent(new Event('input'))
     blocksEditor.restoreBlocks(parsed.blocks)
+    restoreSketch(parsed.sketchPending)
     $('console').textContent = 'คืนค่าวงจรและโค้ดแล้ว กด Run เพื่อดูผลอีกครั้ง'
     drawWires()
     syncEnvironmentUnits()
@@ -1271,6 +1277,7 @@ function openLab(restoredState = null) {
     }
     $('code').dispatchEvent(new Event('input'))
     blocksEditor.restoreBlocks(restoredState?.blocks)
+    restoreSketch(restoredState?.sketchPending)
     $('console').textContent = restoredState
       ? 'เปิดวงจรที่บันทึกไว้แล้ว กด Run เพื่อดูผล'
       : devMode ? 'เลือกชุดทดลองเพื่อต่อวงจรอัตโนมัติ แล้วกด Run'
@@ -3998,6 +4005,11 @@ window.addEventListener('keydown', event => {
     return
   }
   if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+    if (home.open() && event.key.toLowerCase()==='d') {
+      event.preventDefault()
+      home.duplicate()
+      return
+    }
     if (event.key === 'z' || event.key === 'Z') {
       event.preventDefault()
       if (event.shiftKey) redo()
@@ -4878,7 +4890,7 @@ function diagnoseCircuit(level) {
     const errors = issues.filter(i => i.severity === 'error')
     const usbOk = $('usb-toggle')?.getAttribute('aria-pressed') === 'true'
     const powerOk = ($('oled-inline-meta')?.textContent || '').includes('Power: ON')
-    const codeText = $('code')?.value || ''
+    const codeText = running ? savedSketch : $('code').value
     const circuitOnly = isCircuitOnlyCode(codeText)
     const hasButtonWait = /(IO15|SW1)\s*\(/i.test(codeText)
     const wiringOk = errors.length === 0 && issues.length === 0
@@ -4907,7 +4919,7 @@ function diagnoseCircuit(level) {
       {
         ok: true,
         title: 'โค้ดโปรแกรม',
-        detail: circuitOnly
+        detail: sketchDirty() ? (running ? 'กำลังใช้โค้ดเดิม' : 'กรุณาบันทึกโค้ดก่อน Run') : circuitOnly
           ? 'ไม่บังคับ — จะรันโหมดทดลองวงจรเปล่า (Power/เซนเซอร์/OLED)'
           : 'มีโค้ดพร้อมรัน',
         actionLabel: null,
@@ -5260,6 +5272,7 @@ function stop() {
   clearTimeout(timer)
   timer = null
   running = false
+  updateSketchStatus()
   stopAllContinuousSounds()
   if (wasRunning) playSfx('stop')
   modes = {}
@@ -5281,13 +5294,63 @@ function isCircuitOnlyCode(rawCode = '') {
   const stripped = String(rawCode)
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/\/\/.*$/gm, '')
-    .replace(/\bvoid\s+(setup|loop)\s*\(\s*\)\s*\{/g, '')
-    .replace(/[{}]/g, '')
+    .replace(/\bvoid\s+(setup|loop)\s*\(\s*\)\s*\{\s*\}/g, '')
     .trim()
   return stripped.length === 0
 }
 
-function start() {
+function sketchDirty() {
+  return savedSketch !== $('code').value
+}
+
+function updateSketchStatus(message = '') {
+  const dirty = sketchDirty()
+  const status = $('sketch-status')
+  status.dataset.state = message ? 'error' : dirty ? 'pending' : 'saved'
+  status.textContent = message || (dirty
+    ? (running ? 'ยังไม่บันทึก · กำลังใช้โค้ดเดิม' : 'ยังไม่บันทึก · บันทึกก่อน Run')
+    : (running ? 'กำลังใช้โค้ดล่าสุด' : 'บันทึกแล้ว'))
+  $('save-sketch').disabled = !dirty
+  if (!running && !dirty && $('run-state').textContent === 'กรุณาบันทึกโค้ดก่อน Run') $('run-state').textContent = 'พร้อมทดลอง'
+}
+
+function restoreSketch(pending) {
+  savedSketch = pending ? null : $('code').value
+  markSketchError()
+  updateSketchStatus()
+}
+
+function prepareSketch(source) {
+  const circuitOnlyMode = isCircuitOnlyCode(source)
+  try {
+    const program = circuitOnlyMode ? null : compile(source, boards[openedBoard])
+    return {program, circuitOnlyMode}
+  } catch (error) {
+    reportSketchError(error)
+    updateSketchStatus((running ? 'ยังใช้โค้ดเดิม · ' : '') + (error.line ? 'ตรวจบรรทัด '+error.line : 'บันทึกไม่สำเร็จ'))
+    return null
+  }
+}
+
+function saveSketch() {
+  if (!sketchDirty() || openedBoard < 0) return
+  const source = $('code').value
+  const prepared = prepareSketch(source)
+  if (!prepared) return
+  if (running) {
+    start(prepared)
+  } else {
+    restoreSketch(false)
+    renderSignals()
+  }
+}
+
+function start(prepared = null) {
+  if (!prepared && sketchDirty()) {
+    updateSketchStatus('กรุณาบันทึกโค้ดก่อน Run')
+    $('run-state').textContent = 'กรุณาบันทึกโค้ดก่อน Run'
+    return
+  }
   markSketchError()
   if (!powerOn) {
     playSfx('error')
@@ -5308,17 +5371,16 @@ function start() {
     return
   }
   const board = boards[openedBoard]
-  const rawCode = $('code').value
-  const circuitOnlyMode = isCircuitOnlyCode(rawCode)
-  let program = null
-  if (!circuitOnlyMode) {
-    try {
-      program = compile(rawCode, board)
-    } catch (error) {
-      reportSketchError(error)
-      return
-    }
+  const next = prepared ?? prepareSketch(savedSketch)
+  if (!next) return
+  const {program, circuitOnlyMode} = next
+  // Do not interrupt the previous interpreter until compilation and board checks pass.
+  if (running) {
+    clearTimeout(timer)
+    timer = null
+    stopAllContinuousSounds()
   }
+  savedSketch = $('code').value
   modes = {}
   outputs = {}
   pwmOutputs = {}
@@ -5331,6 +5393,7 @@ function start() {
   let serialLineBuf = ''
   clearPlotter()
   running = true
+  updateSketchStatus()
   playSfx('run')
   startEnvironment()
   $('run-state').classList.add('running')
@@ -6001,6 +6064,7 @@ function createModel(item, unit) {
 }
 
 let homeRoute = null
+let editorBeforeHouse = null
 const home = houseBuilder({
   getUnits: () => units, getWires: () => connections,
   relayState(relay) {
@@ -6040,7 +6104,22 @@ const home = houseBuilder({
     return unit
   },
   save: () => saveState(),
+  plugSensor(unit, pin) {
+    const jst = unit.pins['JST 2.0']
+    if (!units.includes(unit) || !jst || !pin?.isJst || pin.unit !== units[0]) return false
+    if (connections.some(w => [w.a,w.b].some(p=>p===jst || (p.unit===units[0] && p.name===pin.name)))) return false
+    pushHistory()
+    connections.push({a:jst,b:pin,kind:'jst',points:[]})
+    renderSignals()
+    drawWires()
+    playSfx('wireConnect')
+    return true
+  },
+  setEditor(expanded) {
+    if (expanded !== editorExpanded) $('toggle-editor').click()
+  },
   onOpen() {
+    editorBeforeHouse = editorExpanded
     cancelPin()
     clearSelection()
     selectMode()
@@ -6049,6 +6128,8 @@ const home = houseBuilder({
   },
   onClose() {
     $('lab').classList.remove('building')
+    if (editorBeforeHouse !== editorExpanded) $('toggle-editor').click()
+    editorBeforeHouse = null
     $('controls-panel').closest('.viewport-stage').inert = false
     requestAnimationFrame(drawWires)
   },
@@ -6068,7 +6149,18 @@ const savedState = readSavedState()
 editorExpanded = window.matchMedia('(max-width:1280px)').matches
   ? false
   : (savedState?.editorExpanded ?? true)
-$('code').addEventListener('input', scheduleSave)
+$('code').addEventListener('input', () => {
+  markSketchError()
+  updateSketchStatus()
+  scheduleSave()
+})
+$('save-sketch').onclick = saveSketch
+window.addEventListener('keydown', event => {
+  if (!(event.metaKey || event.ctrlKey) || event.code !== 'KeyS' || event.altKey || event.shiftKey ||
+      $('lab').hidden || $('lab').inert || document.querySelector('dialog[open]')) return
+  event.preventDefault()
+  if (!event.repeat) saveSketch()
+})
 const blocksEditor = initBlocksEditor({
   isDevMode: () => devMode,
   container: $('blocks-editor'),
@@ -6096,7 +6188,7 @@ initCamera(() => {
 }, startMove, savedState?.camera, () => { updateViewToggle(); drawWires(); scheduleSave() }, resetBoardAngles)
 initFold(drawWires, editorExpanded, expanded => {
   editorExpanded = expanded
-  scheduleSave()
+  if (editorBeforeHouse == null) scheduleSave()
 })
 
 window.addEventListener('lab-panels-transitionend', () => {

@@ -5,6 +5,8 @@ const paths = Object.freeze({
   tile: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   stone: 'M2 11l3-7 7-1 3 5-4 6-6 1zM15 8l5-1 2 7-4 5-5-1-2-4M5 15l1 5 5 1 2-3',
   water: 'M3 7q3-3 6 0t6 0 6 0M3 12q3-3 6 0t6 0 6 0M3 17q3-3 6 0t6 0 6 0',
+  room: 'M3 3h18v18h-7m-4 0H3zM3 11h7V3m11 12h-6v-5m-4 11v-4',
+  fill: 'M8 3l9 9-7 7-8-8 7-7M3 11h13M6 2l5 5m9 6q-5 7 0 7t0-7M3 22h12',
   wall: 'M2 5h20v15H2zM2 10h20M2 15h20M8 5v5m8-5v5m-4 0v5m-5 0v5m10-5v5',
   door: 'M2 21h20M5 21V3h14v18M5 3l10 3v15M12 13h.2',
   window: 'M4 3h16v17H4zM2 20h20M12 3v17M4 11h16',

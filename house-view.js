@@ -1,7 +1,8 @@
 import * as THREE from 'three'
 import { makeProp } from './house-props.js'
+import { size as SIDE } from './house-plan.js'
+import { shapeTool } from './house-drawing.js'
 
-const SIDE = 20
 const HALF = SIDE / 2
 const blank = '#3e5264'
 const palette = { grass:'#8cb469', wood:'#dcab77', tile:'#ede8d6', stone:'#a1abba', water:'#42bbd0' }
@@ -49,7 +50,7 @@ function surfaceMap(type) {
   return map
 }
 
-export function createHouseView(container, { paint, endStroke, inspect }) {
+export function createHouseView(container, { paint, endStroke, inspect, preview: onPreview, finishShape, moveItem, canMove = () => true }) {
   const renderer = new THREE.WebGLRenderer({ antialias:true, alpha:true })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
   renderer.shadowMap.enabled = true
@@ -150,6 +151,23 @@ export function createHouseView(container, { paint, endStroke, inspect }) {
   }
 
   const tileMatrix = new THREE.Matrix4()
+  const ghost = new THREE.InstancedMesh(new THREE.PlaneGeometry(.94,.94).rotateX(-Math.PI/2),
+    new THREE.MeshBasicMaterial({transparent:true,opacity:.55,depthTest:false,depthWrite:false}), SIDE*SIDE)
+  ghost.frustumCulled = false
+  ghost.count = 0
+  ghost.renderOrder = 9
+  scene.add(ghost)
+  function preview(cells,valid) {
+    ghost.material.color.set(valid ? 0x38efc0 : 0xff5454)
+    ghost.count = cells.length
+    cells.forEach((i,k)=>ghost.setMatrixAt(k,tileMatrix.makeTranslation(xOf(i),.02,zOf(i))))
+    ghost.instanceMatrix.needsUpdate = true
+    invalidate()
+  }
+  function clearPreview() {
+    ghost.count = 0
+    invalidate()
+  }
   const lastFloors = []
   const off = {on:false,speed:0,angle:0}
   const connected = cell => ['wall','door','window'].includes(cell?.item)
@@ -212,6 +230,7 @@ export function createHouseView(container, { paint, endStroke, inspect }) {
       }
       // Joined walls follow their neighbours; isolated walls retain the chosen heading.
       entry.group.rotation.y = item === 'wall' && join ? 0 : turn * Math.PI/2
+      entry.movable = unitId == null && !['wall','door','window','fan'].includes(item)
       entry.state = states?.get(unitId) ?? off
     })
     mark(selection,selected)
@@ -254,7 +273,7 @@ export function createHouseView(container, { paint, endStroke, inspect }) {
   }
   function indexAt(event) {
     const p = planeAt(event)
-    if (tool === 'select') {
+    if (['select','door','window','paint','erase'].includes(tool)) {
       const hits = ray.intersectObjects([...entries.values()].map(x => x.group),true)
       if (hits.length) {
         let obj = hits[0].object
@@ -298,11 +317,22 @@ export function createHouseView(container, { paint, endStroke, inspect }) {
     const stroke = drag
     drag = null
     if (canvas.hasPointerCapture(stroke.id)) canvas.releasePointerCapture(stroke.id)
-    if (!stroke.pan) endStroke()
-    canvas.style.cursor = tool === 'pan' ? 'grab' : tool === 'erase' ? 'not-allowed' : 'crosshair'
+    if (stroke.moving) {
+      clearPreview()
+      if (event?.type === 'pointerup') {
+        const dest = indexAt(event)
+        if (dest === stroke.start || Math.hypot(event.clientX-stroke.x,event.clientY-stroke.y)<5) inspect(stroke.start)
+        else if (dest >= 0) moveItem(stroke.start,dest)
+      }
+    } else if (stroke.shape) {
+      clearPreview()
+      if (event?.type === 'pointerup') finishShape(stroke.start,indexAt(event))
+    } else if (!stroke.pan) endStroke()
+    canvas.style.cursor = tool === 'pan' ? 'grab' : tool === 'select' ? 'pointer' : tool === 'erase' ? 'not-allowed' : 'crosshair'
   }
   function setTool(value) {
     finish()
+    clearPreview()
     tool = value
     canvas.style.cursor = tool === 'pan' ? 'grab' : tool === 'select' ? 'pointer' : tool === 'erase' ? 'not-allowed' : 'crosshair'
     hover.visible = false
@@ -315,6 +345,19 @@ export function createHouseView(container, { paint, endStroke, inspect }) {
       return
     }
     const i = indexAt(event)
+    if (drag?.moving) {
+      if (drag.last !== i) {
+        drag.last = i
+        preview(i<0?[]:[i],i===drag.start || !entries.has(i))
+      }
+      return
+    }
+    if (drag?.shape) {
+      if (drag.last === i) return
+      drag.last = i
+      onPreview(drag.start,i)
+      return
+    }
     mark(hover,i)
     invalidate()
     if (!drag || drag.last === i) return
@@ -334,10 +377,15 @@ export function createHouseView(container, { paint, endStroke, inspect }) {
     if (drag) return
     event.preventDefault()
     const pan = tool === 'pan' || event.button !== 0
-    if (!pan && tool === 'select') return inspect(indexAt(event))
+    const selecting = !pan && tool === 'select'
+    const shape = !pan && shapeTool(tool)
+    const start = shape || selecting ? indexAt(event) : -1
+    if (selecting && (!moveItem || !entries.get(start)?.movable || !canMove(start))) return inspect(start)
+    if (shape && start < 0) return
+    if (shape || selecting) hover.visible = false
     canvas.setPointerCapture(event.pointerId)
-    drag = {id:event.pointerId, pan, anchor:planeAt(event), last:-1}
-    if (pan) canvas.style.cursor = 'grabbing'
+    drag = {id:event.pointerId, pan, shape, start, moving:selecting, x:event.clientX, y:event.clientY, anchor:planeAt(event), last:-1}
+    if (pan || selecting) canvas.style.cursor = 'grabbing'
     else move(event)
   }
   canvas.onpointermove = move
@@ -359,5 +407,5 @@ export function createHouseView(container, { paint, endStroke, inspect }) {
     renderer.dispose()
     canvas.remove()
   }
-  return {render,setTool,zoom,rotate,reset,top,dispose}
+  return {render,preview,clearPreview,setTool,zoom,rotate,reset,top,dispose}
 }
