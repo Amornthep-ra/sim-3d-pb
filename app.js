@@ -511,7 +511,7 @@ let selectedUnit = null
 let selectedWire = -1
 let timer = null
 let running = false
-// The editor remains a recoverable draft. Only a validated revision can run.
+// The saved source is the latest explicit revision, even if it fails to compile.
 let savedSketch = EMPTY_SKETCH
 let ledSafetyWarningShown = false
 let modes = {}
@@ -3475,12 +3475,8 @@ function addUnit(type, restoredUnit = null) {
       },
       onReset: () => {
         playSfx('tactile')
-        if (running) {
-          stop()
-          setTimeout(() => start(), 30)
-        } else if (usbConnected) {
-          start()
-        }
+        if (running) stop()
+        if (usbConnected) start()
       },
       onBoot: () => {
         playSfx('tactile')
@@ -5237,10 +5233,18 @@ let pwmOutputs = {}
 let motorDirs = {}
 
 function reportSketchError(error) {
+  if (running) stop()
   playSfx('error')
   setOutputTab('console')
-  $('console').textContent = error.message
-  markSketchError(error.line)
+  const location = Number.isInteger(error.line) ? 'บรรทัด ' + error.line : ''
+  const detail = location && !error.message.includes(location) ? location + ': ' + error.message : error.message
+  $('console').textContent = detail
+  const message = 'หยุดแล้ว · ' + (location || 'โค้ดผิดพลาด')
+  $('run-state').textContent = message
+  $('run-state').dataset.sketchError = 'true'
+  updateSketchStatus(message)
+  // An older sketch may fail while the user is typing a different draft.
+  if (!sketchDirty()) markSketchError(error.line)
 }
 
 function log(message, { mirrorOled = true, plot = true } = {}) {
@@ -5311,7 +5315,12 @@ function updateSketchStatus(message = '') {
     ? (running ? 'ยังไม่บันทึก · กำลังใช้โค้ดเดิม' : 'ยังไม่บันทึก · บันทึกก่อน Run')
     : (running ? 'กำลังใช้โค้ดล่าสุด' : 'บันทึกแล้ว'))
   $('save-sketch').disabled = !dirty
-  if (!running && !dirty && $('run-state').textContent === 'กรุณาบันทึกโค้ดก่อน Run') $('run-state').textContent = 'พร้อมทดลอง'
+  const runState = $('run-state')
+  if (!message && runState.dataset.sketchError) {
+    delete runState.dataset.sketchError
+    if (!running) runState.textContent = 'พร้อมทดลอง'
+  }
+  if (!running && !dirty && runState.textContent === 'กรุณาบันทึกโค้ดก่อน Run') runState.textContent = 'พร้อมทดลอง'
 }
 
 function restoreSketch(pending) {
@@ -5323,24 +5332,27 @@ function restoreSketch(pending) {
 function prepareSketch(source) {
   const circuitOnlyMode = isCircuitOnlyCode(source)
   try {
-    const program = circuitOnlyMode ? null : compile(source, boards[openedBoard])
+    // An empty workspace is valid, but incomplete or duplicate entry points are not.
+    const hasSource = source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '').trim()
+    const program = hasSource ? compile(source, boards[openedBoard]) : null
     return {program, circuitOnlyMode}
   } catch (error) {
     reportSketchError(error)
-    updateSketchStatus((running ? 'ยังใช้โค้ดเดิม · ' : '') + (error.line ? 'ตรวจบรรทัด '+error.line : 'บันทึกไม่สำเร็จ'))
     return null
   }
 }
 
 function saveSketch() {
   if (!sketchDirty() || openedBoard < 0) return
-  const source = $('code').value
-  const prepared = prepareSketch(source)
+  const restart = running
+  // Retire the old timer and outputs before evaluating the new revision.
+  if (restart) stop()
+  restoreSketch(false)
+  const prepared = prepareSketch(savedSketch)
   if (!prepared) return
-  if (running) {
-    start(prepared)
-  } else {
-    restoreSketch(false)
+  if (restart) start(prepared)
+  else {
+    $('console').textContent = 'บันทึกโค้ดแล้ว กด Run เพื่อเริ่มจำลอง'
     renderSignals()
   }
 }
@@ -5374,13 +5386,6 @@ function start(prepared = null) {
   const next = prepared ?? prepareSketch(savedSketch)
   if (!next) return
   const {program, circuitOnlyMode} = next
-  // Do not interrupt the previous interpreter until compilation and board checks pass.
-  if (running) {
-    clearTimeout(timer)
-    timer = null
-    stopAllContinuousSounds()
-  }
-  savedSketch = $('code').value
   modes = {}
   outputs = {}
   pwmOutputs = {}
@@ -5671,7 +5676,6 @@ function start(prepared = null) {
       }
       timer = setTimeout(advance, delay)
     } catch (error) {
-      stop()
       reportSketchError(error)
     }
   }
