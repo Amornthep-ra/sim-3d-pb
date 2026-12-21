@@ -28,6 +28,10 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
   const name = u => u.type === 'mini_fan' ? fanName(u) : devices[u.type][1] + (u.type === 'board' ? '' : ' #' + u.id)
   const coord = i => String.fromCharCode(65 + i%20) + (1+Math.floor(i/20))
   const paths = u => traceWiring(u,getUnits(),getWires())
+  function hideModelPreview() {
+    const panel=q('#hb-model-preview')
+    if (panel) panel.hidden=true
+  }
   function showModelPreview(item,color='#f3ddbc') {
     const panel=q('#hb-model-preview')
     if (!panel || tab !== 'build' || !Object.hasOwn(items,item)) return
@@ -117,7 +121,6 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     updateTurnButton()
     if (tab==='circuit') showPorts()
     if (!c) return
-    if (c.item && tab === 'build') showModelPreview(c.item,c.color)
     const u = find(c.unitId)
     const label = u ? name(u) : items[c.item] ?? floors[c.floor] ?? 'พื้นที่ว่าง'
     q('.hb-title').textContent = coord(selected)+' · '+label
@@ -188,7 +191,8 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     inspector()
     render()
   }
-  function choose(key) {
+  function choose(key,toggle=false) {
+    if (toggle && key === tool && key !== 'select') key='select'
     tool = key
     root.dataset.tool = key
     if (key !== 'move' && key !== 'copy' && key !== 'select' && selected >= 0) inspect(-1)
@@ -203,10 +207,11 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       copy:'คลิกช่องว่างเพื่อวางสำเนา', move:'เลือกช่องว่างปลายทาง', erase:'โหมดลบ: คลิกหรือลากเพื่อลบวัตถุและพื้น',
       paint:'เลือกสีแล้วลากบนกำแพงที่สร้างไว้', wall:'ลากเพื่อสร้างกำแพง · กด R เพื่อเปลี่ยนแนว',
     }
-    say(prompt[key] ?? (Object.hasOwn(floors,key) ? 'ลากเป็นสี่เหลี่ยมเพื่อปู'+floors[key] : key.startsWith('unit-') || key.startsWith('new-') ?
+    say(prompt[key] ?? (Object.hasOwn(items,key) ? 'คลิกเพื่อวางหลายชิ้น · กดปุ่มเดิมซ้ำหรือ Esc เพื่อยกเลิก' : Object.hasOwn(floors,key) ? 'ลากเป็นสี่เหลี่ยมเพื่อปู'+floors[key] : key.startsWith('unit-') || key.startsWith('new-') ?
       'แตะช่องที่จะติดตั้ง • ต่อสายจริงที่หน้าวงจร' : 'เลือกช่องหรือลากเพื่อวาง · กด R เพื่อหมุน'))
   }
   function changeMode(next,keepSelection=false) {
+    hideModelPreview()
     tab = next
     tool = 'select'
     if (!keepSelection) selected = -1
@@ -275,11 +280,13 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       area.append(h)
     }
     function option(key,label,svg=key) {
-      const b = btn(label,()=>{ if (tab==='build') showModelPreview(key,picker.value); choose(key) },svg)
+      const b = btn(label,()=>choose(key,true),svg)
       b.dataset.tool = key
       if (tab==='build' && Object.hasOwn(items,key)) {
-        b.onmouseenter=()=>showModelPreview(key,picker.value)
+        b.onpointerenter=()=>showModelPreview(key,picker.value)
+        b.onpointerleave=hideModelPreview
         b.onfocus=()=>showModelPreview(key,picker.value)
+        b.onblur=hideModelPreview
       }
       area.append(b)
       return b
@@ -325,15 +332,6 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       option('room','สร้างห้อง')
       for (const k of ['wall','door','window']) option(k,items[k])
       option('fill','เติมพื้น')
-      const label = document.createElement('label')
-      label.className = 'hb-material'
-      const select = document.createElement('select')
-      select.id = 'hb-material'
-      for (const [key,text] of Object.entries(floors)) select.add(new Option(text,key))
-      select.value = material
-      select.onchange = ()=>{material=select.value}
-      label.append('พื้นห้อง',select)
-      area.append(label)
       section('พื้นและสวน')
       for(const [k,label] of Object.entries(floors)) option(k,label)
       for(const k of ['tree','shrub','plant']) option(k,items[k])
@@ -456,7 +454,6 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       if (c.unitId!=null) return say('ถอดอุปกรณ์ออกจากบ้านก่อนวางทับ')
       if (c.item) return say('ช่องนี้มีของแล้ว กรุณาเลือกช่องว่าง')
       Object.assign(c,{item:tool,turn,color})
-      if (!['tree','shrub','plant'].includes(tool)) single = true
     } else return
     selected = i
     pending = true
@@ -502,6 +499,7 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     setEditor(tab==='simulate')
     q('.hb-nav').hidden=true
     root.hidden=false
+    hideModelPreview()
     toggle.setAttribute('aria-pressed','true')
     toggle.textContent='‹ กลับไปต่อวงจร'
     say('กำลังเปิดพื้นที่ 3D…')
@@ -520,6 +518,7 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
   function close() {
     if (!open()) return
     endStroke()
+    hideModelPreview()
     root.hidden=true
     toggle.setAttribute('aria-pressed','false')
     toggle.textContent='Smart Home'
@@ -531,7 +530,7 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
   for (const b of root.querySelectorAll('[data-tab]')) b.onclick=()=>changeMode(b.dataset.tab)
   for (const b of root.querySelectorAll('[data-tool]')) {
     b.innerHTML=icon(b.dataset.tool)+b.textContent
-    b.onclick=()=>choose(b.dataset.tool)
+    b.onclick=()=>choose(b.dataset.tool,true)
   }
   const picker=q('input[type=color]')
   for (const color of ['#fff4df','#d9dde2','#36485e','#9ccfe0','#8fd5bf','#d8a93e','#bd644d','#8b5b3f','#e9a6b6']) {
@@ -560,6 +559,8 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
   q('#hb-redo').onclick=()=>document.getElementById('redo-btn').click()
   return {
     open,close,sync,show,duplicate,
+    getTab: () => tab,
+    refresh() { palette(); inspector(); render() },
     setupDemo({board,temp,light,relay,fan,lamp}) {
       const demo = examplePlan()
       for (const [unit,x,z] of [[board,4,10],[relay,5,10],[temp,8,4],[light,5,4],[fan,8,6],[lamp,5,8]]) {

@@ -337,6 +337,7 @@
   min-width: 0;
   overflow: hidden;
   z-index: 1;
+  background: #0d1729;
 }
 .viewport-stage .world-wrap {
   flex: 1 1 auto;
