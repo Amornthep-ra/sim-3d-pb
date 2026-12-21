@@ -157,18 +157,34 @@ export function createHouseView(container, { paint, endStroke, inspect, preview:
   ghost.count = 0
   ghost.renderOrder = 9
   scene.add(ghost)
-  function preview(cells,valid) {
-    ghost.material.color.set(valid ? 0x38efc0 : 0xff5454)
+  const marquee = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({
+    color:0xff5454, transparent:true, opacity:.78, depthTest:false, depthWrite:false,
+  }))
+  marquee.visible = false
+  marquee.renderOrder = 10
+  scene.add(marquee)
+  function preview(cells,valid,danger=false) {
+    ghost.material.color.set(danger || !valid ? 0xff5454 : 0x38efc0)
     ghost.count = cells.length
     cells.forEach((i,k)=>ghost.setMatrixAt(k,tileMatrix.makeTranslation(xOf(i),.02,zOf(i))))
     ghost.instanceMatrix.needsUpdate = true
+    if (danger && cells.length) {
+      const cols=cells.map(i=>i%SIDE), rows=cells.map(i=>Math.floor(i/SIDE))
+      const left=Math.min(...cols)-HALF, right=Math.max(...cols)-HALF+1
+      const top=Math.min(...rows)-HALF, bottom=Math.max(...rows)-HALF+1
+      const points=[[left,.035,top],[right,.035,top],[right,.035,bottom],[left,.035,bottom],[left,.035,top]].map(p=>new THREE.Vector3(...p))
+      marquee.geometry.dispose()
+      marquee.geometry = new THREE.BufferGeometry().setFromPoints(points)
+      marquee.visible=true
+    } else marquee.visible=false
     invalidate()
   }
   function clearPreview() {
     ghost.count = 0
+    marquee.visible = false
     invalidate()
   }
-  const lastFloors = []
+  let floorLayout = ''
   const off = {on:false,speed:0,angle:0}
   const connected = cell => ['wall','door','window'].includes(cell?.item)
   function wallShape(color, links) {
@@ -188,12 +204,23 @@ export function createHouseView(container, { paint, endStroke, inspect, preview:
   }
   function render(plan,selected,states) {
     if (disposed) return
-    if (plan.some((cell,i) => lastFloors[i] !== cell.floor)) {
+    const nextFloorLayout = plan.map(cell=>cell.floor+'|'+cell.item).join(',')
+    if (nextFloorLayout !== floorLayout) {
+      floorLayout = nextFloorLayout
       for (const layer of floors.values()) layer.count = 0
-      plan.forEach(({floor},i) => {
-        lastFloors[i] = floor
+      plan.forEach(({floor,item},i) => {
         const batch = floors.get(floor) ?? floors.get(null)
-        batch.setMatrixAt(batch.count++,tileMatrix.makeTranslation(xOf(i),0,zOf(i)))
+        let width=1, depth=1, offsetX=0, offsetZ=0
+        if (['wood','tile'].includes(floor) && connected({item})) {
+          const x=i%SIDE, z=Math.floor(i/SIDE)
+          const indoor = n => ['wood','tile'].includes(plan[n]?.floor)
+          const west=x>0 && indoor(i-1), east=x<SIDE-1 && indoor(i+1)
+          const north=z>0 && indoor(i-SIDE), south=z<SIDE-1 && indoor(i+SIDE)
+          if (west !== east) { width=.5; offsetX=west ? -.25 : .25 }
+          if (north !== south) { depth=.5; offsetZ=north ? -.25 : .25 }
+        }
+        tileMatrix.makeScale(width,1,depth).setPosition(xOf(i)+offsetX,0,zOf(i)+offsetZ)
+        batch.setMatrixAt(batch.count++,tileMatrix)
       })
       for (const layer of floors.values()) layer.instanceMatrix.needsUpdate = true
     }

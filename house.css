@@ -17,8 +17,9 @@
 #house-builder:not([data-mode=build]) :is(.hb-paint,footer,[data-tool=paint],[data-tool=erase],#hb-turn),
 #house-builder[data-mode=simulate] :is(#hb-undo,#hb-redo) {display:none}
 .hb-heading {grid-column:1/-1;display:flex;align-items:center;padding:10px 14px;gap:16px;background:#101c2f;border-bottom:1px solid #283b56}
+.hb-identity {width:max-content;display:grid;gap:7px}
 .hb-brand,.hb-bar,.hb-tabs,.hb-paint,.hb-library footer,.hb-nav {display:flex;align-items:center;gap:6px}
-.hb-brand {width:calc(var(--hb-sidebar) - 15px);gap:12px}
+.hb-brand {gap:12px}
 .hb-brand b {font-size:18px;letter-spacing:-.6px}
 .hb-brand span {font:600 11px monospace;color:#88d9cd;background:#163139;border-radius:5px;padding:4px 7px}
 .hb-tabs {gap:2px;border-radius:11px;border:1px solid #2c405c;padding:3px;background:#091523}
@@ -63,6 +64,10 @@
 #house-builder .hb-nav button {padding:5px 10px}
 .hb-message {grid-row:2;grid-column:1;min-width:0;padding:6px 14px;font-size:12px;color:#bad1e8;line-height:1.5}
 .hb-card {position:absolute;top:14px;right:16px;width:min(250px,90%);border:1px solid #365772;border-radius:14px;padding:12px;background:#0b182af7;box-shadow:0 8px 32px #0004;max-height:calc(100% - 80px);overflow:auto;z-index:2}
+.hb-model-preview {position:absolute;left:14px;bottom:14px;z-index:2;width:180px;border:1px solid #426883;border-radius:12px;background:#0b182af2;box-shadow:0 8px 24px #0007;overflow:hidden;pointer-events:none}
+.hb-model-preview img {display:block;width:176px;height:116px;object-fit:contain;background:radial-gradient(circle,#35516b,#101b2c)}
+.hb-model-preview div {display:grid;gap:2px;padding:7px 9px}.hb-model-preview strong {color:#76e5cf}.hb-model-preview small {color:#b7c7da;font-size:10px;line-height:1.35}
+.hb-tools .hb-environment {grid-column:1/-1;display:block}
 #house-builder[data-mode=simulate] .hb-card {right:45px}
 #house-builder #hb-hide {float:right;padding:1px 6px}
 .hb-live.on,.hb-title {color:#72e8cf}
@@ -90,6 +95,7 @@ label.hb-reading output,.hb-reading.active output {color:#5ae4c2}
 #house-builder #hb-fan-connect {justify-content:center;background:#153938;border-color:#329884;color:#71ecd0}
 
 @container (max-width:1100px) {
+ .hb-identity {width:auto}
  .hb-brand {display:none}
  .hb-heading {gap:6px;padding:8px}
  #house-builder .hb-tabs button {padding:6px 9px}

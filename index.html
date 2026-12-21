@@ -329,6 +329,30 @@
     </div>
   </div>
 </main>
+<main id="house-manual" hidden>
+  <header class="manual-topbar">
+    <div class="manual-topbar-left">
+      <button id="back-to-house" class="outline manual-back-btn" type="button">‹ กลับหน้า Smart Home</button>
+      <div class="manual-topbar-title"><span class="eyebrow">SMART HOME GUIDE</span><strong>คู่มือสร้างบ้านอัจฉริยะ</strong></div>
+    </div>
+  </header>
+  <div class="manual-doc-layout">
+    <aside class="manual-sidebar" aria-label="หัวข้อคู่มือ Smart Home">
+      <button class="manual-nav-item active" type="button" data-house-guide="start">1. เริ่มต้นและโหมด</button>
+      <button class="manual-nav-item" type="button" data-house-guide="tools">2. เครื่องมือสร้างบ้าน</button>
+      <button class="manual-nav-item" type="button" data-house-guide="decorate">3. ผนัง พื้น และเฟอร์นิเจอร์</button>
+      <button class="manual-nav-item" type="button" data-house-guide="settings">4. ตั้งค่าและต่อวงจร</button>
+      <button class="manual-nav-item" type="button" data-house-guide="faq">5. แก้ปัญหาที่พบบ่อย</button>
+    </aside>
+    <div class="manual-main">
+      <section class="manual-tab-panel active" data-house-panel="start"><div class="manual-section-head"><div><div class="eyebrow">GETTING STARTED</div><h2>สร้างบ้านอัจฉริยะใน 4 โหมด</h2></div></div><div class="manual-grid-2"><article class="manual-info-card"><h3>สร้างบ้าน</h3><p>เริ่มจากสร้างห้อง วางกำแพง ประตู หน้าต่าง และปูพื้น แล้วเลือกเฟอร์นิเจอร์จากรายการด้านซ้าย</p></article><article class="manual-info-card"><h3>ตั้งค่า</h3><p>ปรับเวลา อากาศ แสง อุณหภูมิ และความชื้นจากแผงสภาพแวดล้อม</p></article><article class="manual-info-card"><h3>ต่อวงจร</h3><p>วางอุปกรณ์จากวงจรลงในบ้าน แล้วเชื่อมต่อพอร์ตและสายไฟ</p></article><article class="manual-info-card"><h3>ทดลอง</h3><p>ดูการทำงานจริงของอุปกรณ์ในบ้านเมื่อกด Run จากหน้า Lab</p></article></div></section>
+      <section class="manual-tab-panel" data-house-panel="tools" hidden><div class="manual-section-head"><div><div class="eyebrow">TOOLS</div><h2>เครื่องมือที่ใช้บ่อย</h2></div></div><div class="manual-info-card"><ul><li><b>เลือก</b> เพื่อดูรายละเอียด ย้าย หรือหมุนชิ้นงาน</li><li><b>เลื่อน</b> เพื่อเลื่อนผัง และเลื่อนล้อเมาส์เพื่อซูม</li><li><b>ทาสี</b> สำหรับกำแพง ประตู หน้าต่าง และเฟอร์นิเจอร์ที่ไม่ได้ผูกวงจร</li><li><b>ลบ</b> ลากเป็นกรอบสีแดง แล้วปล่อยเพื่อยืนยันการลบครั้งเดียว</li><li><b>หมุน</b> ใช้ปุ่มหมุน หรือกด <kbd>R</kbd> / <kbd>Shift+R</kbd>; ใช้ Undo/Redo เมื่อต้องการย้อนกลับ</li></ul></div></section>
+      <section class="manual-tab-panel" data-house-panel="decorate" hidden><div class="manual-section-head"><div><div class="eyebrow">BUILD &amp; DECORATE</div><h2>ผนัง พื้น และของตกแต่ง</h2></div></div><div class="manual-grid-2"><article class="manual-info-card"><h3>แนวกำแพง</h3><p>กำแพงเชื่อมมุม L, T และ + ให้อัตโนมัติเมื่อวางติดกัน รวมถึงประตูและหน้าต่าง</p></article><article class="manual-info-card"><h3>พรีวิว 3D</h3><p>ชี้หรือเลือกของจากรายการเพื่อดูโมเดลและสีตัวอย่างก่อนวาง</p></article><article class="manual-info-card"><h3>พื้นภายใน</h3><p>พื้นไม้และกระเบื้องจะจัดให้อยู่ด้านในแนวกำแพง เพื่อไม่ล้ำออกนอกห้อง</p></article><article class="manual-info-card"><h3>สี</h3><p>เลือกสีจากจานสีหรือ color picker และเปลี่ยนสีชิ้นที่เลือกได้ทันที</p></article></div></section>
+      <section class="manual-tab-panel" data-house-panel="settings" hidden><div class="manual-section-head"><div><div class="eyebrow">ENVIRONMENT &amp; WIRING</div><h2>ตั้งค่าสภาพแวดล้อมและต่อวงจร</h2></div></div><div class="manual-info-card"><p>ในแท็บ <b>ตั้งค่า</b> ปรับเวลา สภาพอากาศ แสง อุณหภูมิ และความชื้นได้ จากนั้นไปแท็บ <b>ต่อวงจร</b> เพื่อวางอุปกรณ์ที่มีใน Lab และเชื่อมสายตามพอร์ตที่กำหนด</p><p>อุปกรณ์ที่เชื่อมวงจรแล้วจะไม่ถูกลบด้วยการลากกรอบ เพื่อป้องกันสายไฟและการจำลองเสียหาย</p></div></section>
+      <section class="manual-tab-panel" data-house-panel="faq" hidden><div class="manual-section-head"><div><div class="eyebrow">TROUBLESHOOTING</div><h2>แก้ปัญหาที่พบบ่อย</h2></div></div><div class="manual-info-card"><h3>วางของไม่ได้</h3><p>เลือกช่องว่าง หรือใช้เครื่องมือเลือกเพื่อย้าย/ลบของเดิมก่อน</p><h3>พื้นเติมไม่ได้</h3><p>ใช้กำแพง ประตู หรือหน้าต่างปิดขอบห้องให้ครบทุกด้านก่อน แล้วใช้ “เติมพื้น”</p><h3>ไม่เห็นผลการจำลอง</h3><p>ตรวจอุปกรณ์และสายไฟในแท็บต่อวงจร แล้วกลับหน้า Lab เพื่อกด Run</p></div></section>
+    </div>
+  </div>
+</main>
 <main id="lab" hidden>
   <div class="lab-top">
     <div class="lab-top-left">
@@ -553,11 +577,14 @@
       </div>
       <section id="house-builder" hidden data-mode="build" aria-label="สร้างบ้านอัจฉริยะ">
         <div class="hb-heading">
-          <div class="hb-brand"><b>Smart Home</b><span>20 × 20</span></div>
-          <div class="hb-tabs" role="group" aria-label="โหมดบ้านอัจฉริยะ">
+          <div class="hb-identity">
+            <div class="hb-brand"><b>Smart Home</b><span>20 × 20</span></div>
+            <div class="hb-tabs" role="group" aria-label="โหมดบ้านอัจฉริยะ">
             <button data-tab="build"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 11 10-8 10 8M5 9v12h5v-7h4v7h5V9"/></svg>สร้างบ้าน</button>
+            <button data-tab="settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1m0-12.8-2.1 2.1m-8.6 8.6-2.1 2.1M12 8a4 4 0 1 1 0 8 4 4 0 0 1 0-8z"/></svg>ตั้งค่า</button>
             <button data-tab="circuit"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h5v5H3zM16 15h5v5h-5zM8 6h4v11h4M3 17h5v-4m8-7h5v5"/></svg>ต่อวงจร</button>
             <button data-tab="simulate"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3v18l14-9z"/></svg>ทดลอง</button>
+            </div>
           </div>
           <div class="hb-bar">
             <button data-tool="select">เลือก</button><button data-tool="pan">เลื่อน</button>
@@ -579,6 +606,7 @@
         </aside>
         <div class="hb-work">
           <div class="hb-canvas"></div>
+          <aside id="hb-model-preview" class="hb-model-preview" hidden><img alt="ตัวอย่างโมเดล 3D"><div><strong></strong><small></small></div></aside>
           <aside class="hb-card" hidden>
             <button id="hb-hide" aria-label="ปิดรายละเอียด">×</button>
             <strong class="hb-title"></strong><span class="hb-live"></span>
