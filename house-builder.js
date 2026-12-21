@@ -6,7 +6,7 @@ import { icon } from './house-icons.js'
 import * as THREE from 'three'
 import { makeProp } from './house-props.js'
 
-export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relayState,adjustSensor,boardPower,plugSensor,setEditor,onOpen,onClose}) {
+export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relayState,adjustSensor,boardPower,plugSensor,onOpen,onClose}) {
   const root = document.getElementById('house-builder')
   const toggle = document.getElementById('house-toggle')
   const q = selector => root.querySelector(selector)
@@ -22,6 +22,9 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
   let material = 'wood'
   let pending = false, single = false, lastStatus = '', frame = 0
   const modelCache = new Map()
+  window.addEventListener('lab-panels-transitionend', () => {
+    if (open()) view?.resize()
+  })
   const find = id => getUnits().find(u => u.id === id)
   const open = () => !root.hidden
   const say = text => { q('.hb-message').textContent = text }
@@ -129,7 +132,7 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     info.replaceChildren()
     const actions = q('.hb-actions')
     actions.replaceChildren()
-    if (c.item==='fan' && tab !== 'simulate') {
+    if (c.item==='fan') {
       fanPanel({panel:info,unit:u,units:getUnits(),wires:getWires(),plan,button:btn,relayState,
         connect(target,key,title) {
           const fan = wireFan(target,key,title)
@@ -165,10 +168,6 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     } else if (['lamp','door'].includes(c.item)) {
       info.textContent = 'ของตกแต่ง • วาง '+({lamp:'LED',door:'Servo'})[c.item]+' จากแท็บวงจรทับช่องนี้เพื่อเชื่อมต่อ'
     }
-    if (tab === 'simulate') {
-      if (!u) info.textContent = 'เลือกอุปกรณ์ที่เชื่อมกับวงจรเพื่อดูผลการทำงาน'
-      return
-    }
     if (c.item) {
       const quick = document.createElement('div')
       quick.className = 'hb-quick-actions'
@@ -203,7 +202,7 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       room:'ลากจากมุมหนึ่งไปอีกมุมเพื่อสร้างห้องพร้อมพื้น',
       fill:'เลือกวัสดุพื้น แล้วคลิกด้านในห้องที่ปิดครบทุกด้าน',
       door:'คลิกกำแพงเพื่อติดตั้งประตู', window:'คลิกกำแพงเพื่อติดตั้งหน้าต่าง',
-      select:tab==='simulate'?'กด Run แล้วดูผลบนอุปกรณ์ในบ้าน':tab==='circuit'?'เลือกอุปกรณ์ในบ้านหรือพอร์ตบนบอร์ดเพื่อดูสาย':'เริ่มด้วยเครื่องมือสร้างห้อง · เลื่อนล้อเพื่อซูม', pan:'ลากเพื่อเลื่อนแผนที่',
+      select:tab==='circuit'?'เลือกอุปกรณ์ในบ้านหรือพอร์ตบนบอร์ดเพื่อดูสาย':'เริ่มด้วยเครื่องมือสร้างห้อง · เลื่อนล้อเพื่อซูม', pan:'ลากเพื่อเลื่อนแผนที่',
       copy:'คลิกช่องว่างเพื่อวางสำเนา', move:'เลือกช่องว่างปลายทาง', erase:'โหมดลบ: คลิกหรือลากเพื่อลบวัตถุและพื้น',
       paint:'เลือกสีแล้วลากบนกำแพงที่สร้างไว้', wall:'ลากเพื่อสร้างกำแพง · กด R เพื่อเปลี่ยนแนว',
     }
@@ -211,15 +210,14 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       'แตะช่องที่จะติดตั้ง • ต่อสายจริงที่หน้าวงจร' : 'เลือกช่องหรือลากเพื่อวาง · กด R เพื่อหมุน'))
   }
   function changeMode(next,keepSelection=false) {
+    if (!['build','settings','circuit'].includes(next)) next='build'
     hideModelPreview()
     tab = next
     tool = 'select'
     if (!keepSelection) selected = -1
     root.dataset.mode = tab
     q('#hb-model-preview').hidden = tab !== 'build'
-    setEditor(tab==='simulate')
     if (tab==='build') view?.top()
-    if (tab==='simulate') view?.reset()
     palette()
     inspector()
     render()
@@ -338,35 +336,6 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       section('ตกแต่งบ้าน')
       for(const [k,label] of Object.entries(items)) if(!area.querySelector('[data-tool="'+k+'"]')) option(k,label)
     } else {
-      const linked = plan.map(c=>find(c.unitId)).filter(Boolean)
-      const sensors = linked.filter(u=>['dht11','ldr01'].includes(u.type))
-      if (tab==='simulate') {
-        section('ทดลองปรับค่า')
-        for (const u of sensors) {
-          const row = document.createElement('label')
-          row.className = 'hb-reading'
-          row.dataset.reading = u.id
-          const temp = u.type === 'dht11'
-          const input = document.createElement('input')
-          Object.assign(input,{type:'range',min:0,max:temp?50:100})
-          input.oninput = () => adjustSensor(u, input.valueAsNumber)
-          row.append((temp?'อุณหภูมิ':'แสง')+' #'+u.id,document.createElement('output'),input)
-          area.append(row)
-        }
-        if (!linked.length) section('ยังไม่มีอุปกรณ์ในบ้าน · ไปที่ต่อวงจรเพื่อเริ่มต้น')
-        else section('สถานะอุปกรณ์')
-        for (const u of linked.filter(u=>!sensors.includes(u))) {
-          const row = btn(name(u),()=>inspect(plan.findIndex(c=>c.unitId===u.id)))
-          row.className = 'hb-reading'
-          row.dataset.reading = u.id
-          row.title = name(u)
-          row.append(document.createElement('output'))
-          area.append(row)
-        }
-        sync()
-        choose('select')
-        return
-      }
       section('อุปกรณ์ในวงจร')
       for(const u of getUnits()) {
         if (!Object.hasOwn(devices,u.type)) continue
@@ -496,7 +465,6 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
   async function show() {
     onOpen()
     root.dataset.mode=tab
-    setEditor(tab==='simulate')
     q('.hb-nav').hidden=true
     root.hidden=false
     hideModelPreview()
@@ -567,12 +535,11 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
         if (!install(demo, z*20+x, unit, 0, unit === fan ? '#1486a8' : '#f3ddbc')) throw Error('ตำแหน่งอุปกรณ์ในบ้านไม่ว่าง')
       }
       plan = demo
-      tab = 'simulate'
+      tab = 'circuit'
       tool = 'select'
       selected = -1
     },
     key(e) {
-      if (tab==='simulate' && e.key!=='Escape') return
       if (e.key.toLowerCase()==='r') { e.preventDefault(); rotateSelected(e.shiftKey ? -1 : 1) }
       if (e.key==='Escape') { choose('select'); inspect(-1) }
       if (['Delete','Backspace'].includes(e.key) && selected>=0) {

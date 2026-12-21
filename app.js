@@ -1049,7 +1049,7 @@ function serializeState() {
     code: $('code').value,
     sketchPending: sketchDirty(),
     blocks: blocksEditor.serializeBlocks(),
-    editorExpanded: editorBeforeHouse ?? editorExpanded,
+    editorExpanded,
     usbConnected,
     environment: { ...environmentState, clock: weather.serialize() },
     camera: getCameraState(),
@@ -6120,7 +6120,6 @@ function createModel(item, unit) {
 }
 
 let homeRoute = null
-let editorBeforeHouse = null
 const home = houseBuilder({
   getUnits: () => units, getWires: () => connections,
   relayState(relay) {
@@ -6174,11 +6173,7 @@ const home = houseBuilder({
     playSfx('wireConnect')
     return true
   },
-  setEditor(expanded) {
-    if (expanded !== editorExpanded) $('toggle-editor').click()
-  },
   onOpen() {
-    editorBeforeHouse = editorExpanded
     cancelPin()
     clearSelection()
     selectMode()
@@ -6189,8 +6184,6 @@ const home = houseBuilder({
   onClose() {
     $('lab').classList.remove('building')
     syncTopActions('lab')
-    if (editorBeforeHouse !== editorExpanded) $('toggle-editor').click()
-    editorBeforeHouse = null
     $('controls-panel').closest('.viewport-stage').inert = false
     requestAnimationFrame(drawWires)
   },
@@ -6249,7 +6242,7 @@ initCamera(() => {
 }, startMove, savedState?.camera, () => { updateViewToggle(); drawWires(); scheduleSave() }, resetBoardAngles)
 initFold(drawWires, editorExpanded, expanded => {
   editorExpanded = expanded
-  if (editorBeforeHouse == null) scheduleSave()
+  scheduleSave()
 })
 
 window.addEventListener('lab-panels-transitionend', () => {
