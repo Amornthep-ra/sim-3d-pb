@@ -85,6 +85,7 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     const c = plan[selected]
     const panel = q('.hb-card')
     panel.hidden = !c
+    updateTurnButton()
     if (!c) return
     const u = find(c.unitId)
     const label = u ? name(u) : items[c.item] ?? floors[c.floor] ?? 'พื้นที่ว่าง'
@@ -128,9 +129,16 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       info.textContent = 'ของตกแต่ง • วาง '+({lamp:'LED',door:'Servo'})[c.item]+' จากแท็บวงจรทับช่องนี้เพื่อเชื่อมต่อ'
     }
     if (c.item) {
-      actions.append(btn('หมุน',()=>{ c.turn=(c.turn+1)%4; save(); render() }))
+      const quick = document.createElement('div')
+      quick.className = 'hb-quick-actions'
+      quick.append(
+        btn('↺ -90°',()=>rotateSelected(-1)),
+        btn('↻ +90°',()=>rotateSelected(1)),
+        btn('ลบ',()=>{ removeItem(c); commit() }),
+      )
+      actions.append(quick)
       actions.append(btn('ย้าย',()=>choose('move')))
-      actions.append(btn(u?'ถอดจากบ้าน':'ลบ',()=>{removeItem(c); commit()}))
+      if (u) actions.append(btn('ถอดจากบ้าน',()=>{removeItem(c); commit()}))
     }
   }
   function wire(unit,route) {
@@ -144,11 +152,12 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
   }
   function choose(key) {
     tool = key
+    root.dataset.mode = key
     view?.setTool(key)
     for (const node of root.querySelectorAll('[data-tool]')) node.setAttribute('aria-pressed',String(node.dataset.tool===key))
     const prompt = {
       select:'เลือกช่องเพื่อดูรายละเอียด · เลื่อนล้อเพื่อซูม', pan:'ลากเพื่อเลื่อนแผนที่',
-      move:'เลือกช่องว่างปลายทาง', erase:'ลากเพื่อลบวัตถุ แล้วลบพื้นได้อีกครั้ง',
+      move:'เลือกช่องว่างปลายทาง', erase:'โหมดลบ: คลิกหรือลากเพื่อลบวัตถุและพื้น',
       paint:'เลือกสีแล้วลากบนกำแพงที่สร้างไว้', wall:'ลากเพื่อสร้างกำแพง · กด R เพื่อเปลี่ยนแนว',
     }
     say(prompt[key] ?? (key.startsWith('unit-') || key.startsWith('new-') ?
@@ -269,13 +278,21 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     }
   }
   function rotate() {
+    rotateSelected(1)
+  }
+  function updateTurnButton() {
+    const c = plan[selected]
+    const value = tool === 'select' && c?.item ? c.turn : turn
+    q('#hb-turn').textContent='หมุน '+value*90+'°'
+  }
+  function rotateSelected(direction) {
     if (tool==='select' && plan[selected]?.item) {
       const c=plan[selected]
-      c.turn=(c.turn+1)%4
+      c.turn=(c.turn+direction+4)%4
       commit()
     } else {
-      turn=(turn+1)%4
-      q('#hb-turn').textContent='หมุน '+turn*90+'°'
+      turn=(turn+direction+4)%4
+      updateTurnButton()
     }
   }
   function replace(example) {
@@ -356,7 +373,7 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       selected = -1
     },
     key(e) {
-      if (e.key.toLowerCase()==='r') rotate()
+      if (e.key.toLowerCase()==='r') { e.preventDefault(); rotateSelected(e.shiftKey ? -1 : 1) }
       if (e.key==='Escape') { choose('select'); inspect(-1) }
       if (['Delete','Backspace'].includes(e.key) && selected>=0) {
         e.preventDefault()
