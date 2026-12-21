@@ -44,6 +44,11 @@
 #house-builder .hb-info button {white-space:normal;justify-content:flex-start;text-align:left}
 .hb-actions {display:flex;flex-wrap:wrap;gap:4px}
 #house-builder .hb-actions button {font-size:11px;padding:4px 7px}
+.hb-quick-actions {display:flex;gap:3px;flex-basis:100%;padding:5px;border:1px solid #39716d;border-radius:9px;background:#102d31}
+#house-builder .hb-quick-actions button {flex:1;color:#bff7e8;background:#153c3d;border-color:#438d82}
+#house-builder .hb-quick-actions button:last-child {color:#ffd0cf;background:#48252c;border-color:#aa5360}
+#house-builder[data-mode=erase] .hb-bar [data-tool=erase] {color:#fff0f0;background:#542830;border-color:#dc626d}
+#house-builder[data-mode=erase] .hb-canvas canvas {cursor:not-allowed!important}
 .home-trace {opacity:.8;filter:drop-shadow(0 0 4px #6ef8cd)}
 @container (max-width:850px) {
  #house-builder .hb-bar button {font-size:11px;padding:5px 7px}

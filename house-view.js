@@ -152,6 +152,22 @@ export function createHouseView(container, { paint, endStroke, inspect }) {
   const tileMatrix = new THREE.Matrix4()
   const lastFloors = []
   const off = {on:false,speed:0,angle:0}
+  const connected = cell => ['wall','door','window'].includes(cell?.item)
+  function wallShape(color, links) {
+    const group = new THREE.Group()
+    // The centre post closes the tiny diagonal gaps that separate rotated tiles.
+    const add = (w,d,x=0,z=0) => {
+      const part = box(w,1.25,d,color)
+      part.position.set(x,.625,z)
+      group.add(part)
+    }
+    add(.14,.14)
+    if (links.north) add(.14,.5,0,-.25)
+    if (links.south) add(.14,.5,0,.25)
+    if (links.west) add(.5,.14,-.25,0)
+    if (links.east) add(.5,.14,.25,0)
+    return group
+  }
   function render(plan,selected,states) {
     if (disposed) return
     if (plan.some((cell,i) => lastFloors[i] !== cell.floor)) {
@@ -164,8 +180,16 @@ export function createHouseView(container, { paint, endStroke, inspect }) {
       for (const layer of floors.values()) layer.instanceMatrix.needsUpdate = true
     }
     plan.forEach(({ item,color,turn,unitId },i) => {
+      const x = i % SIDE, z = Math.floor(i / SIDE)
+      const links = item === 'wall' ? {
+        north: z > 0 && connected(plan[i-SIDE]),
+        south: z < SIDE-1 && connected(plan[i+SIDE]),
+        west: x > 0 && connected(plan[i-1]),
+        east: x < SIDE-1 && connected(plan[i+1]),
+      } : null
+      const join = links && Object.entries(links).filter(([,value]) => value).map(([key]) => key).join(',')
       let entry = entries.get(i)
-      if (entry && (entry.item !== item || entry.color !== color)) {
+      if (entry && (entry.item !== item || entry.color !== color || entry.join !== join)) {
         scene.remove(entry.group)
         disposeTree(entry.group)
         entries.delete(i)
@@ -173,8 +197,9 @@ export function createHouseView(container, { paint, endStroke, inspect }) {
       }
       if (!item) return
       if (!entry) {
-        const group = item === 'wall' ? box(1,1.25,.14,color) : makeProp(item,color)
-        group.position.set(xOf(i),item === 'wall' ? .625 : 0,zOf(i))
+        const group = item === 'wall' && join ? wallShape(color,links) :
+          item === 'wall' ? box(1,1.25,.14,color) : makeProp(item,color)
+        group.position.set(xOf(i),item === 'wall' && !join ? .625 : 0,zOf(i))
         group.traverse(child => {
           if (child.isMesh) {
             child.castShadow = !child.material.transparent
@@ -182,10 +207,11 @@ export function createHouseView(container, { paint, endStroke, inspect }) {
           }
         })
         scene.add(group)
-        entry = {item,color,group}
+        entry = {item,color,join,group}
         entries.set(i,entry)
       }
-      entry.group.rotation.y = turn * Math.PI/2
+      // Joined walls follow their neighbours; isolated walls retain the chosen heading.
+      entry.group.rotation.y = item === 'wall' && join ? 0 : turn * Math.PI/2
       entry.state = states?.get(unitId) ?? off
     })
     mark(selection,selected)
@@ -273,12 +299,12 @@ export function createHouseView(container, { paint, endStroke, inspect }) {
     drag = null
     if (canvas.hasPointerCapture(stroke.id)) canvas.releasePointerCapture(stroke.id)
     if (!stroke.pan) endStroke()
-    canvas.style.cursor = tool === 'pan' ? 'grab' : 'crosshair'
+    canvas.style.cursor = tool === 'pan' ? 'grab' : tool === 'erase' ? 'not-allowed' : 'crosshair'
   }
   function setTool(value) {
     finish()
     tool = value
-    canvas.style.cursor = tool === 'pan' ? 'grab' : tool === 'select' ? 'pointer' : 'crosshair'
+    canvas.style.cursor = tool === 'pan' ? 'grab' : tool === 'select' ? 'pointer' : tool === 'erase' ? 'not-allowed' : 'crosshair'
     hover.visible = false
     invalidate()
   }
