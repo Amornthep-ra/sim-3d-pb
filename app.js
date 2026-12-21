@@ -1336,8 +1336,11 @@ function openLab(restoredState = null) {
   syncControlsPanel()
   updateOledPopup()
   window.scrollTo(0, 0)
-  requestAnimationFrame(() => fitView())
-  drawWires()
+  requestAnimationFrame(() => {
+    labScene?.resume?.()
+    fitView()
+    drawWires()
+  })
   $('run').focus()
   if (!restoringState) {
     historyStack.length = 0
@@ -6281,7 +6284,22 @@ if (savedState) restoreWorkspace(savedState)
 function switchWorkspace(nextMode) {
   if (devMode === nextMode) return
   if (restoringState || !$('manual').hidden || document.querySelector('dialog[open]')) return
+  const wasInSmartHome = home.open()
+  const smartTab = wasInSmartHome ? home.getTab?.() : null
   clearTimeout(saveTimer)
+  // Smart Home owns a separate scene and layout. Changing teacher mode only
+  // changes feature access there; resetting the Lab would close the house and
+  // incorrectly route the user back to the board view.
+  if (wasInSmartHome) {
+    devMode = nextMode
+    updateModeTools()
+    weather.setDevMode(devMode)
+    home.refresh?.()
+    requestAnimationFrame(() => {
+      if (home.open() && home.getTab?.() === smartTab) home.sync()
+    })
+    return
+  }
   if (openedBoard >= 0) {
     saveState(false)
     stop()
@@ -6289,6 +6307,10 @@ function switchWorkspace(nextMode) {
   }
   resetWorkspace(nextMode)
   restoreWorkspace(readSavedState())
+  requestAnimationFrame(() => {
+    labScene?.resume?.()
+    drawWires()
+  })
   if (devMode && !editorExpanded) $('toggle-editor').click()
 }
 

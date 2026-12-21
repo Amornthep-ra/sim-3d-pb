@@ -23,6 +23,16 @@ export function createLabScene(world) {
   canvas.className = 'lab-canvas'
   canvas.setAttribute('aria-hidden', 'true')
   surface.prepend(canvas)
+  let contextLost = false
+  canvas.addEventListener('webglcontextlost', event => {
+    event.preventDefault()
+    contextLost = true
+  })
+  canvas.addEventListener('webglcontextrestored', () => {
+    contextLost = false
+    canvas.dataset.ready = ''
+    requestAnimationFrame(() => resume())
+  })
   const scene = new THREE.Scene()
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 8000)
   const key = new THREE.DirectionalLight(0xfff3de, 2.7)
@@ -269,7 +279,7 @@ export function createLabScene(world) {
   }
 
   function invalidate() {
-    if (frame) return
+    if (frame || contextLost) return
     frame = requestAnimationFrame(now => {
       frame = 0
       let more = false
@@ -671,6 +681,7 @@ export function createLabScene(world) {
     }
   }
   function sync(connections, selected, preview, shorts) {
+    if (contextLost) return
     const view = surface.getBoundingClientRect()
     const origin = world.querySelector('#wires').getBoundingClientRect()
     if (!view.width || !view.height) return
@@ -695,8 +706,15 @@ export function createLabScene(world) {
     syncPumpStreams()
     invalidate()
   }
+  function resume() {
+    if (contextLost || !surface.clientWidth || !surface.clientHeight) return false
+    renderer.setSize(surface.clientWidth, surface.clientHeight, false)
+    canvas.dataset.ready = 'true'
+    invalidate()
+    return true
+  }
   const waypoint = p => new THREE.Vector3(p.x,-p.y,12)
-  return { createUnit, pick, targetAt, highlightTarget, probePosition, setPumpStreams, sync, unproject, projectPlane: (x,y) => project(new THREE.Vector3(x,-y,0)),
+  return { createUnit, pick, targetAt, highlightTarget, probePosition, setPumpStreams, sync, resume, unproject, projectPlane: (x,y) => project(new THREE.Vector3(x,-y,0)),
     pinOnPlane(pin) {
       const p = pinPosition(pin)
       return { x:p.x, y:-p.y }

@@ -105,8 +105,9 @@ export function makeProp(type, color) {
   } else if(type==='door' || type==='window') {
     const door=type==='door'
     const low=door?0:.43
-    for(const side of [-1,1]) box(side*.46,(low+1.25)/2,0,.08,1.25-low,.115,dark)
-    box(0,1.213,0,.9,.074,.115,dark)
+    const frame=door ? dark : accent
+    for(const side of [-1,1]) box(side*.46,(low+1.25)/2,0,.08,1.25-low,.115,frame)
+    box(0,1.213,0,.9,.074,.115,frame)
     if(door) {
       const pivot=new THREE.Group()
       pivot.position.x=-.42
@@ -118,9 +119,12 @@ export function makeProp(type, color) {
         pivot.rotation.y=-THREE.MathUtils.degToRad(THREE.MathUtils.clamp(state.angle ?? (state.on?90:0),0,180))
       }
     } else {
-      box(0,low,0,1,.065,.165,cream)
-      box(0,.815,0,.038,.735,.075,dark)
-      const glass=box(0,.815,0,.84,.729,.022,accent)
+      // Keep the original wall material below and around the opening so a
+      // window replacement never leaves a see-through gap in the wall.
+      box(0,low/2,0,1,low,.14,accent)
+      box(0,low,0,1,.065,.165,frame)
+      box(0,.815,0,.038,.735,.075,frame)
+      const glass=box(0,.815,0,.84,.729,.022,'#a9e5ef')
       Object.assign(glass.material,{transparent:true,opacity:.36,depthWrite:false})
     }
   } else if(type==='lamp') {

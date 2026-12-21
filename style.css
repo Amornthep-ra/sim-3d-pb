@@ -473,6 +473,8 @@ dialog::backdrop { background: var(--overlay-bg); opacity:.82; }
   box-sizing: border-box;
 }
 
+.viewport { background:#0d1729; }
+
 /* Smart Pin Guide — floating pin info card & live compatibility highlights */
 .pin-guide-tooltip {
   position: fixed;
