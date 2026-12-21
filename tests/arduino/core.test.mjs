@@ -52,7 +52,7 @@ function simulate(code, read = () => 0) {
 }
 
 test('all bundled examples compile and produce output with mock hardware', async t => {
-  assert.deepEqual(SKETCH_PRESETS.map(p => p.id), ['climate', 'water', 'fan', 'farm-relay', 'lighting'])
+  assert.deepEqual(SKETCH_PRESETS.map(p => p.id), ['climate', 'water', 'fan', 'farm-relay', 'lighting', 'home'])
   assert.deepEqual(BLOCK_TEMPLATES.map(t => t.id), SKETCH_PRESETS.map(p => p.id))
   assert.deepEqual(SKETCH_PRESETS.filter(p => p.name.includes('Smart Farm')).map(p => p.name), ['Smart Farm'])
   assert.ok(SKETCH_PRESETS.every(p => !p.name.includes('ผ่านรีเลย์')))
@@ -271,5 +271,26 @@ test('relay lessons drive RM01 on A2 from A0 in both editors, including fan hyst
       assert.deepEqual(sim.events.filter(([type]) => type === 'write').slice(0, levels.length),
         levels.map(level => ['write', 'GPIO32', level]), id)
     }
+  }
+})
+
+test('Smart Home uses independent temperature and light inputs with fan hysteresis', () => {
+  const samples = [[33,800],[29,2000],[27,1637],[28,1638]]
+  for (const code of [SKETCH_PRESETS.find(p=>p.id==='home').code,
+    compileBlocksToCode(BLOCK_TEMPLATES.find(t=>t.id==='home'))]) {
+    let i = 0
+    const sim = simulate(code, (fn,pin) => {
+      const row = samples[i] ?? samples.at(-1)
+      if (fn === 'dhtReadTemp') {
+        assert.equal(pin,'GPIO39')
+        return row[0]
+      }
+      assert.equal(pin,'GPIO34')
+      i++
+      return row[1]
+    })
+    sim.step(12)
+    assert.deepEqual(sim.events.filter(([type])=>type==='write').slice(0,8),
+      [[1,1],[1,0],[0,1],[0,0]].flatMap(([fan,led])=>[['write','GPIO32',fan],['write','GPIO25',led]]))
   }
 })

@@ -124,4 +124,53 @@ void loop() {
   delay(800);
 }`,
   },
+  {
+    id: 'home', relay: true,
+    name: 'Smart Home · ไฟและพัดลมอัตโนมัติ',
+    hint: 'แล้วปรับอุณหภูมิและแสงในแท็บวงจรของบ้าน',
+    code: `// DHT11 → A0, Relay RM01 → A2
+// LDR01 → A1, LED → A4
+int fanOn = 0;
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(A2, OUTPUT);
+  pinMode(A4, OUTPUT);
+}
+
+void loop() {
+  float temp = dhtReadTemp(A0);
+  Serial.println("Air C: " + temp);
+  oled.clear();
+  oled.println("Air C: " + temp);
+  if (temp > 30) {
+    fanOn = 1;
+  }
+  if (temp < 28) {
+    fanOn = 0;
+  }
+  if (fanOn == 1) {
+    digitalWrite(A2, HIGH);
+    Serial.println("Fan ON");
+    oled.println("Fan ON");
+  } else {
+    digitalWrite(A2, LOW);
+    Serial.println("Fan OFF");
+    oled.println("Fan OFF");
+  }
+  int light = analogRead(A1);
+  Serial.println("Light ADC: " + light);
+  oled.println("Light ADC: " + light);
+  if (light < 1638) {
+    digitalWrite(A4, HIGH);
+    Serial.println("LED ON");
+    oled.println("LED ON");
+  } else {
+    digitalWrite(A4, LOW);
+    Serial.println("LED OFF");
+    oled.println("LED OFF");
+  }
+  delay(800);
+}`,
+  },
 ]
