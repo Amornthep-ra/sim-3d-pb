@@ -434,5 +434,5 @@ export function createHouseView(container, { paint, endStroke, inspect, preview:
     renderer.dispose()
     canvas.remove()
   }
-  return {render,preview,clearPreview,setTool,zoom,rotate,reset,top,dispose}
+  return {render,preview,clearPreview,setTool,zoom,rotate,reset,top,resize,dispose}
 }
