@@ -1076,7 +1076,7 @@ export function buildTemplateWorkspaceState({ globals = [], setup = [], loop = [
 export const EMPTY_BLOCKLY_STATE = buildTemplateWorkspaceState({})
 
 // The direct and relay pump lessons differ only by the output pin.
-function actuatorWorkspace(pin, variable) {
+function actuatorWorkspace(pin, variable, home = false) {
   const fan = variable === 'temp'
   const [reader, label, device] = {
     temp: ['sf_dht_temp', 'Air C: ', 'Fan'],
@@ -1093,11 +1093,12 @@ function actuatorWorkspace(pin, variable) {
       DO: chainBlocks([{ type: 'nkp_var_set', fields: { NAME: 'fanOn' }, inputs: { VALUE: blkNum(flag) } }]),
     },
   })
-  const output = on => {
-    const state = device + (on ? ' ON' : ' OFF')
+  const output = (on, lamp = false) => {
+    const state = (lamp ? 'LED' : device) + (on ? ' ON' : ' OFF')
     const message = variable === 'soil' ? (on ? 'ดินแห้ง เปิดปั๊มน้ำ' : 'ดินชื้น ปิดปั๊มน้ำ') : state
     return chainBlocks([
-      { type: 'sf_relay_module', fields: { PIN: pin, STATUS: on ? 'HIGH' : 'LOW' } },
+      lamp ? { type: 'nkp_digital_write', fields: { PIN: 'A4', VAL: on ? 'HIGH' : 'LOW' } }
+        : { type: 'sf_relay_module', fields: { PIN: pin, STATUS: on ? 'HIGH' : 'LOW' } },
       { type: 'serial_println', inputs: { TEXT: blkText(message) } },
       { type: 'oled_println', inputs: { TEXT: blkText(state) } },
     ])
@@ -1107,6 +1108,7 @@ function actuatorWorkspace(pin, variable) {
     setup: [
       { type: 'serial_begin', fields: { BAUD: '115200' } },
       { type: 'nkp_pin_mode', fields: { PIN: pin, MODE: 'OUTPUT' } },
+      ...(home ? [{ type: 'nkp_pin_mode', fields: { PIN: 'A4', MODE: 'OUTPUT' } }] : []),
     ],
     loop: [
       {
@@ -1124,6 +1126,15 @@ function actuatorWorkspace(pin, variable) {
           DO: output(true), ELSE: output(false),
         },
       },
+      ...(home ? [
+        { type: 'nkp_var_decl', fields: { TYPE: 'int', NAME: 'light' },
+          inputs: { VALUE: { block: { type: 'sf_ldr_read', fields: { PIN: 'A1' } } } } },
+        { type: 'serial_println', inputs: { TEXT: blkJoin(blkText('Light ADC: '), blkVar('light')) } },
+        { type: 'oled_println', inputs: { TEXT: blkJoin(blkText('Light ADC: '), blkVar('light')) } },
+        { type: 'nkp_if_else', inputs: {
+          COND: compare('light', '<', 1638), DO: output(true,true), ELSE: output(false,true),
+        } },
+      ] : []),
       { type: 'nkp_delay', inputs: { MS: blkNum(800) } },
     ],
   })
@@ -1173,6 +1184,7 @@ export const BLOCK_TEMPLATES = [
   { id: 'fan', blockly: actuatorWorkspace('A2', 'temp') },
   { id: 'farm-relay', blockly: actuatorWorkspace('A2', 'soil') },
   { id: 'lighting', blockly: actuatorWorkspace('A2', 'light') },
+  { id: 'home', blockly: actuatorWorkspace('A2', 'temp', true) },
 ]
 
 export function compileWorkspaceToCode(workspace) {

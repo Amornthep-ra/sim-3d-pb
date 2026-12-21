@@ -1,3 +1,5 @@
+import { connectFan } from './house-fans.js'
+import { houseBuilder } from './house-builder.js'
 import { createEnvironment } from './environment.js'
 import { integrate, transfer, evaporation, chamberStep } from './environment-physics.js'
 import { SCENARIOS } from './scenarios.js'
@@ -327,9 +329,10 @@ function loadExample(preset) {
   if (!devMode) return
   const board = units[0]
   if (!board) return
-  const hasWork = running || units.length > 1 || connections.length ||
+  const isHome = preset.id === 'home'
+  const hasWork = (isHome && home.snapshot().length) || running || units.length > 1 || connections.length ||
     $('code').value !== EMPTY_SKETCH
-  if (hasWork && !window.confirm('เปิดชุด “' + preset.name + '” และแทนที่วงจรกับโค้ดปัจจุบันหรือไม่?\nกดเลิกทำเพื่อย้อนกลับได้')) return
+  if (hasWork && !window.confirm('เปิดชุด “' + preset.name + '” และแทนที่' + (isHome ? 'ผังบ้าน วงจร และโค้ด' : 'วงจรกับโค้ด') + 'ปัจจุบันหรือไม่?\nกดเลิกทำเพื่อย้อนกลับได้')) return
 
   clearTimeout(saveTimer)
   pushHistory()
@@ -356,7 +359,27 @@ function loadExample(preset) {
       if (!a || !b) throw Error('ไม่พบพินของชุดทดลอง')
       connections.push({ a, b, kind, ...(kind === 'wire' ? {color: smartWireColor(a)} : {}), points: [] })
     }
-    if (preset.host) {
+    if (isHome) {
+      const temp = place('dht11', center - 180)
+      const light = place('ldr01', center - 180, left - 225)
+      const relay = place('relay01', center)
+      const fan = place('mini_fan', center, left - 225)
+      const resistor = place('resistor', center + 175)
+      const lamp = place('led', center + 175, left - 225)
+      wire(temp.pins['JST 2.0'], board.pins.A0, 'jst')
+      wire(light.pins['JST 2.0'], board.pins.A1, 'jst')
+      wire(relay.pins['JST 2.0'], board.pins.A2, 'jst')
+      wire(board.pins['5V'], relay.pins.C)
+      wire(fan.pins['+'], relay.pins.NO)
+      wire(fan.pins['-'], board.pins.GND)
+      wire(board.pins.A4, resistor.pins['1'])
+      wire(resistor.pins['2'], lamp.pins.A)
+      wire(lamp.pins.K, board.pins.GND)
+      syncClimatePair(temp, 33, 60)
+      syncLightPair(light, 20)
+      home.setupDemo({board, temp, light, relay, fan, lamp})
+      setDrawerTab('controls')
+    } else if (preset.host) {
       const farm = preset.host === 'pot'
       const host = place(preset.host, center - (farm || preset.relay ? 165 : 0))
       const sensor = place(preset.sensor, host.element.offsetTop)
@@ -413,6 +436,7 @@ function loadExample(preset) {
     restoringState = false
   }
   saveState()
+  if (isHome) home.show()
 }
 
 let units = []
@@ -903,6 +927,7 @@ function validateSavedState(state) {
 
   return {
     openedBoard: state.openedBoard,
+    house: state.house,
     units: savedUnits,
     connections: savedConnections,
     code: state.code,
@@ -936,6 +961,7 @@ function readSavedState() {
 function serializeState() {
   return {
     version: 1,
+    house: home.snapshot(),
     openedBoard,
     units: units.map(unit => ({
       id: unit.id,
@@ -979,6 +1005,8 @@ function serializeState() {
 }
 
 function updateHistoryButtons() {
+  $('hb-undo').disabled = historyIndex <= 0
+  $('hb-redo').disabled = historyIndex < 0 || historyIndex >= historyStack.length - 1
   const undoBtn = $('undo-btn')
   const redoBtn = $('redo-btn')
   if (undoBtn) undoBtn.disabled = historyIndex <= 0
@@ -1029,6 +1057,7 @@ function applyHistorySnapshot(rawSnapshot) {
       if (!first || !second) throw new Error('Unable to restore wire.')
       return { a: first, b: second, kind, ...(color ? { color } : {}), points: points ?? [] }
     })
+    home.restore(parsed.house)
     usbConnected = parsed.usbConnected
     updateUsbUi()
     $('code').value = parsed.code
@@ -1248,6 +1277,7 @@ function openLab(restoredState = null) {
         : 'ต่อวงจรและเขียนโค้ดด้วย Code หรือ Block Code แล้วกด Run'
     renderSignals()
   }
+  if (isNewLab) home.restore(restoredState?.house)
   syncControlsPanel()
   updateOledPopup()
   window.scrollTo(0, 0)
@@ -1272,6 +1302,7 @@ $('confirm-back-cancel')?.addEventListener('click', () => {
 
 $('confirm-back-ok')?.addEventListener('click', () => {
   $('confirm-back-dialog')?.close()
+  home.close()
   stop()
   activePumpStreams = []
   labScene?.setPumpStreams([])
@@ -3927,6 +3958,7 @@ function selectUnit(unit) {
 }
 
 function clearSelection() {
+  homeRoute = null
   selectedUnit?.element.classList.remove('selected')
   if (selectedUnit) (findControlParent(selectedUnit) ?? selectedUnit).controlCard?.classList.remove('selected')
   selectedUnit = null
@@ -3979,6 +4011,7 @@ window.addEventListener('keydown', event => {
     }
   }
   if (event.ctrlKey || event.metaKey || event.altKey) return
+  if (home.open()) return home.key(event)
   if ((event.key === 'Delete' || event.key === 'Backspace') && (selectedWire !== -1 || (selectedUnit && selectedUnit.type !== 'board'))) {
     event.preventDefault()
     $('remove').click()
@@ -4063,6 +4096,7 @@ $('remove').onclick = () => {
     if (selectedUnit.type === 'ir_sensor' && selectedUnit.boundIrTarget) selectedUnit.boundIrTarget.boundIrSensor = null
     disposeUnit(selectedUnit)
     units = units.filter(unit => unit !== selectedUnit)
+    home.remove(selectedUnit.id)
     soilLab.refresh()
     waterLab.refresh()
     redrawEnvironmentBindings()
@@ -4076,6 +4110,7 @@ $('remove').onclick = () => {
 }
 $('clear-circuit').onclick = clearCircuit
 function clearCircuit() {
+  home.close()
   restoreWeather(null)
   if (units.length > 1 || connections.length > 0) playSfx('remove')
   stop()
@@ -4087,6 +4122,7 @@ function clearCircuit() {
     if (unit !== board) disposeUnit(unit)
   }
   units = board ? [board] : []
+  home.remove()
   syncControlsPanel()
   connections = []
   nextUnit = board ? board.id + 1 : 0
@@ -4432,6 +4468,11 @@ function drawWires() {
         d:dMain, class:'wire-shadow', fill:'none', stroke:'#000', 'stroke-width':3,
         'pointer-events':'none',
       }))
+    }
+    if (homeRoute?.has(conn)) {
+      svg.append(svgEl('path', { d:dMain, class:'home-trace', fill:'none', stroke:'#6ef8cd',
+        'stroke-width':9, 'stroke-linecap':'round', 'pointer-events':'none' }))
+      highlight(true)
     }
     svg.append(hit)
     if (!shortedWireIndices.has(index) && (level(conn.a) > 0 || level(conn.b) > 0)) {
@@ -5109,6 +5150,7 @@ function renderSignals() {
       if (unit.statusEl) {
         unit.statusEl.textContent = active ? `🌀 กำลังหมุน (${Math.round(speed * 100)}%)` : 'หยุดหมุน (OFF)'
       }
+      unit.houseSpeed = active ? speed : 0
       if (active) maxFanSpeed = Math.max(maxFanSpeed, speed)
       unit.model.setSimState?.({ active, speed })
     } else if (unit.type === 'light_source') {
@@ -5162,6 +5204,7 @@ function renderSignals() {
   }
   fanSpeed = maxFanSpeed
   updateSceneModels(maxMotorSpeed, fanSpeed, anyPumpActive)
+  home.sync()
   activePumpStreams = nextPumpStreams
   labScene?.setPumpStreams(nextPumpVisuals)
   syncActuatorSounds({
@@ -5957,6 +6000,70 @@ function createModel(item, unit) {
   }
 }
 
+let homeRoute = null
+const home = houseBuilder({
+  getUnits: () => units, getWires: () => connections,
+  relayState(relay) {
+    const pin = getRelayBoardPin(relay)
+    const automatic = pin && running && modes[pin.name] === 'OUTPUT'
+    return {manual:usbConnected && !automatic, active:isRelayEnergized(relay),
+      message: !usbConnected ? 'เสียบ USB-C ก่อนทดสอบ' : automatic ? 'โค้ดกำลังควบคุม '+pin.port : ''}
+  },
+  wireFan(existing, key, roomName) {
+    pushHistory()
+    const before = historyStack[historyIndex]
+    try {
+      const fan = existing ?? addUnit('mini_fan')
+      if (key !== 'keep') {
+        connections = connectFan(units,connections,fan,key,()=>addUnit('relay01'))
+      }
+      fan.sim.roomName = roomName
+      clearSelection()
+      syncControlsPanel()
+      renderSignals()
+      drawWires()
+      return fan
+    } catch (error) {
+      applyHistorySnapshot(before)
+      throw error
+    }
+  },
+  adjustSensor(unit, value) {
+    const source = findControlParent(unit) ?? unit
+    if (unit.type === 'dht11') syncClimatePair(source, value, source.sim.humid)
+    if (unit.type === 'ldr01') syncLightPair(source, value)
+  },
+  boardPower: () => powerOn && usbConnected,
+  create(type) {
+    const unit = addUnit(type)
+    renderSignals()
+    return unit
+  },
+  save: () => saveState(),
+  onOpen() {
+    cancelPin()
+    clearSelection()
+    selectMode()
+    $('lab').classList.add('building')
+    $('controls-panel').closest('.viewport-stage').inert = true
+  },
+  onClose() {
+    $('lab').classList.remove('building')
+    $('controls-panel').closest('.viewport-stage').inert = false
+    requestAnimationFrame(drawWires)
+  },
+  goWire(unit, route) {
+    selectMode()
+    setControlsFolded(true)
+    if (editorExpanded) $('toggle-editor').click()
+    selectUnit(unit)
+    $('circuit-tip').textContent = route?.label ?? 'เลือกพินที่อุปกรณ์และบอร์ดเพื่อต่อสาย'
+    if (route) homeRoute = new Set(route.wires.map(index => connections[index]))
+    fitView()
+    drawWires()
+  },
+})
+$('hb-demo').onclick = () => loadExample(SKETCH_PRESETS.find(p => p.id === 'home'))
 const savedState = readSavedState()
 editorExpanded = window.matchMedia('(max-width:1280px)').matches
   ? false
@@ -6036,6 +6143,8 @@ function switchWorkspace(nextMode) {
 }
 
 function resetWorkspace(nextMode) {
+  home.close()
+  home.restore([])
   devMode = nextMode
   updateModeTools()
   // Never expose an answer through Undo, the output panes or a pending action.
