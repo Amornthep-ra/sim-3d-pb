@@ -179,6 +179,7 @@ function closeManual() {
   document.querySelector('footer')?.removeAttribute('hidden')
   history.replaceState(null, '', manualReturn === 'picker' ? '#' : '#lab')
   syncTopActions(manualReturn === 'house' ? 'smart' : manualReturn)
+  requestAnimationFrame(() => { labScene?.resize?.(); labScene?.invalidate?.() })
 }
 
 function startLabFromManual() {
@@ -192,6 +193,7 @@ function startLabFromManual() {
     $('lab').hidden = false
     syncTopActions('lab')
     history.replaceState(null, '', '#lab')
+    requestAnimationFrame(() => { labScene?.resize?.(); labScene?.invalidate?.() })
   } else openLab(null)
 }
 
@@ -1279,6 +1281,10 @@ function openLab(restoredState = null) {
     labScene = createLabScene(world)
     new ResizeObserver(drawWires).observe(world.parentElement)
   }
+  requestAnimationFrame(() => {
+    labScene?.resize?.()
+    labScene?.invalidate?.()
+  })
   updateViewToggle()
 
   if (isNewLab) {
@@ -2024,10 +2030,12 @@ function setControlsFolded(folded) {
     topToggle.setAttribute('aria-expanded', String(!folded))
     topToggle.textContent = folded ? '◧ เปิดอุปกรณ์' : '◧ อุปกรณ์'
   }
-  requestAnimationFrame(drawWires)
+  requestAnimationFrame(() => { labScene?.resize?.(); labScene?.invalidate?.(); drawWires() })
   let finishTimer = null
   const finish = () => {
     if (finishTimer) clearTimeout(finishTimer)
+    labScene?.resize?.()
+    labScene?.invalidate?.()
     drawWires()
     stage?.removeEventListener('transitionend', finish)
   }
@@ -6102,12 +6110,13 @@ const home = houseBuilder({
     $('lab').classList.add('building')
     syncTopActions('smart')
     $('controls-panel').closest('.viewport-stage').inert = true
+    requestAnimationFrame(() => { labScene?.resize?.(); labScene?.invalidate?.() })
   },
   onClose() {
     $('lab').classList.remove('building')
     syncTopActions('lab')
     $('controls-panel').closest('.viewport-stage').inert = false
-    requestAnimationFrame(drawWires)
+    requestAnimationFrame(() => { labScene?.resize?.(); labScene?.invalidate?.(); drawWires() })
   },
   goWire(unit, route) {
     selectMode()
@@ -6161,13 +6170,22 @@ initCamera(() => {
   clearSelection()
   cancelPin()
   drawWires()
-}, startMove, savedState?.camera, () => { updateViewToggle(); drawWires(); scheduleSave() }, resetBoardAngles)
+}, startMove, savedState?.camera, () => {
+  updateViewToggle()
+  drawWires()
+  // drawWires -> labScene.sync renders the matching WebGL camera immediately.
+  labScene?.invalidate?.()
+  scheduleSave()
+}, resetBoardAngles)
 initFold(drawWires, editorExpanded, expanded => {
   editorExpanded = expanded
   scheduleSave()
+  requestAnimationFrame(() => { labScene?.resize?.(); labScene?.invalidate?.() })
 })
 
 window.addEventListener('lab-panels-transitionend', () => {
+  labScene?.resize?.()
+  labScene?.invalidate?.()
   drawWires()
 })
 

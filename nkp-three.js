@@ -678,7 +678,7 @@ export function createNkp3d(element, overlay) {
   }
 
   function render() {
-    if (disposed || width === 0 || height === 0) return
+    if (disposed || width < 2 || height < 2 || ![camera.position.x, camera.position.y, camera.position.z, camera.aspect].every(Number.isFinite)) return
     renderer.render(scene, camera)
     onUpdate()
   }
@@ -687,7 +687,7 @@ export function createNkp3d(element, overlay) {
     if (disposed) return
     const nextWidth = element.clientWidth
     const nextHeight = element.clientHeight
-    if (nextWidth <= 0 || nextHeight <= 0) return
+    if (nextWidth < 2 || nextHeight < 2) return
     width = nextWidth
     height = nextHeight
 
@@ -811,6 +811,8 @@ export function createNkp3d(element, overlay) {
         })
       })
       renderer.dispose()
+      renderer.forceContextLoss()
+      renderer.domElement.remove()
     },
   }
 }

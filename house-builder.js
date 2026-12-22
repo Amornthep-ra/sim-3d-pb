@@ -5,6 +5,7 @@ import { traceWiring } from './house-routing.js'
 import { icon } from './house-icons.js'
 import * as THREE from 'three'
 import { makeProp } from './house-props.js'
+import { renderSceneSnapshot } from './parts-three.js'
 
 export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relayState,adjustSensor,boardPower,plugSensor,onOpen,onClose}) {
   const root = document.getElementById('house-builder')
@@ -44,8 +45,6 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     panel.hidden=false
     const key=item+'|'+color
     if (modelCache.has(key)) { image.src=modelCache.get(key); return }
-    const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:true})
-    renderer.setPixelRatio(1); renderer.setSize(176,116,false)
     const scene=new THREE.Scene(), camera=new THREE.PerspectiveCamera(34,176/116,.1,100)
     const model=item==='wall' ? new THREE.Mesh(new THREE.BoxGeometry(1,1.25,.14),new THREE.MeshStandardMaterial({color})) : makeProp(item,color)
     scene.add(model,new THREE.HemisphereLight(0xffffff,0x25364d,2.4))
@@ -53,11 +52,9 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     const bounds=new THREE.Box3().setFromObject(model), center=bounds.getCenter(new THREE.Vector3())
     const span=Math.max(...bounds.getSize(new THREE.Vector3()).toArray(),.7)
     model.position.sub(center); camera.position.set(span*1.6,span*1.1,span*1.9); camera.lookAt(0,.18,0)
-    renderer.render(scene,camera)
-    const url=renderer.domElement.toDataURL('image/png')
+    const url=renderSceneSnapshot(scene,camera,176,116)
     modelCache.set(key,url); image.src=url
     model.traverse(node=>{ node.geometry?.dispose(); for (const material of [node.material].flat()) material?.dispose?.() })
-    renderer.dispose()
   }
   function state(u) {
     const speed = u.houseSpeed ?? 1
