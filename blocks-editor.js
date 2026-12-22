@@ -201,7 +201,10 @@ export function initBlocksEditor({
     const safe = isValidBlocklyState(nextState) ? cloneState(nextState) : cloneState(EMPTY_BLOCKLY_STATE)
     blocklyState = safe
     if (workspace) {
+      // Blockly queues events. A restored project must not replay the previous
+      // workspace's deletes or let Undo resurrect its blocks.
       suppressWorkspaceEvents = true
+      Blockly.Events.disable()
       try {
         workspace.clear()
         Blockly.serialization.workspaces.load(safe, workspace)
@@ -221,6 +224,8 @@ export function initBlocksEditor({
         }
         blocklyState = Blockly.serialization.workspaces.save(workspace)
       } finally {
+        Blockly.Events.enable()
+        workspace.clearUndo()
         suppressWorkspaceEvents = false
       }
       requestAnimationFrame(() => {
