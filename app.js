@@ -31,8 +31,8 @@ import {
   resetCamera, fitView, zoomOutCamera, selectMode, handActive,
 } from './camera.js'
 import {initFold} from './fold.js'
-import { nkpBoard, nkpSockets, portAliases } from './nkp-board.js'
-import { drawNkp } from './nkp-model.js'
+import { ALL_BOARDS, getBoardAliases, getBoardSockets } from './nkp-board.js'
+import { drawBoardPreview } from './nkp-model.js'
 import { createNkp3d } from './nkp-three.js'
 import {
   PRINCEBOT_PARTS,
@@ -57,18 +57,19 @@ $('sound-toggle')?.addEventListener('click', () => {
   toggleSoundMuted()
   syncSoundToggleUi()
 })
-const boards = [nkpBoard]
+const boards = ALL_BOARDS
 let activeBoard = 0
 let openedBoard = -1
 let activeBoardView = null
 let inspectedPartType = null
+if ($('boards-count')) $('boards-count').textContent = `${boards.length} บอร์ด`
 
 const cards = boards.map((board, index) => {
   const button = document.createElement('button')
   button.className = 'card'
   button.type = 'button'
   button.innerHTML = `<span class="board-art"><span class="card-check" aria-hidden="true">✓</span><canvas aria-hidden="true"></canvas></span><span class="card-caption"><strong>${board.title}</strong><small>${board.chip}</small></span>`
-  drawNkp(button.querySelector('canvas'))
+  drawBoardPreview(button.querySelector('canvas'), board)
   button.onclick = () => selectBoard(index)
   $('cards').append(button)
   return button
@@ -91,6 +92,18 @@ function selectBoard(index) {
   activeBoardView?.dispose()
   activeBoardView = createModel(board)
   activeBoardView.setUsbConnected?.(true)
+  activeBoardView.setBoardCallbacks?.({
+    onSw1Change: pressed => { if (pressed) playSfx('tactile') },
+    onPowerChange: on => playSfx(on ? 'switchOn' : 'switchOff'),
+    onReset: () => {
+      playSfx('tactile')
+      activeBoardView?.setOledLines?.([`${board.title} RESET`, 'Booting ESP32...', 'Ready'])
+    },
+    onBoot: () => {
+      playSfx('tactile')
+      activeBoardView?.setOledLines?.(['BOOT (IO0) HELD', `${board.title} OK`])
+    },
+  })
   $('board-model').replaceChildren(activeBoardView.element)
   $('view-front').onclick = () => activeBoardView?.setView(14, -12)
   $('view-back').onclick = () => activeBoardView?.setView(14, 168)
@@ -568,6 +581,7 @@ let modes = {}
 let outputs = {}
 let oledBuffer = []
 let sw1Pressed = false
+let bootPressed = false
 let sw1LatchUntil = 0
 let sw1LatchTimer = null
 let knobValue = 2048
@@ -598,19 +612,21 @@ function drawOledToCanvas(canvas) {
   ctx.fillStyle = '#071525'
   ctx.fillRect(0, 0, w, h)
   if (!powerOn || !usbConnected) return
+  const currentBoard = boards[openedBoard >= 0 ? openedBoard : activeBoard]
+  const isV2 = currentBoard?.id === 'nkp_v2'
   ctx.textAlign = 'left'
   ctx.textBaseline = 'middle'
-  ctx.fillStyle = '#57dfbd'
+  ctx.fillStyle = isV2 ? '#60a5fa' : '#57dfbd'
   ctx.font = 'bold 30px monospace'
-  ctx.fillText('NKP_ONE OLED', 20, 34)
-  ctx.strokeStyle = '#1f536e'
+  ctx.fillText(`${currentBoard?.title ?? 'NKP_ONE'} OLED`, 20, 34)
+  ctx.strokeStyle = isV2 ? '#1d4ed8' : '#1f536e'
   ctx.lineWidth = 3
   ctx.beginPath()
   ctx.moveTo(18, 56)
   ctx.lineTo(w - 18, 56)
   ctx.stroke()
   ctx.fillStyle = '#e0f7ff'
-  const lines = oledBuffer.length ? oledBuffer.slice(-3) : ['USB-C: READY', 'JST A0-A8 OK', 'Press Run']
+  const lines = oledBuffer.length ? oledBuffer.slice(-3) : ['USB-C: READY', isV2 ? 'M1-M4 · S1-S5' : 'JST A0-A8 OK', 'Press Run']
   const maxWidth = w - 40
   lines.forEach((text, index) => {
     drawFittedOledLine(ctx, text, 20, 102 + index * 52, maxWidth, 26, 13)
@@ -901,7 +917,7 @@ function validateSavedState(state) {
   const pinNames = new Map(savedUnits.map(unit => [
     unit.id,
     new Set(unit.type === 'board'
-      ? [...Object.keys(boards[state.openedBoard].pins), ...Object.keys(portAliases)]
+      ? [...Object.keys(boards[state.openedBoard].pins), ...Object.keys(getBoardAliases(boards[state.openedBoard]))]
       : components[unit.type].pins),
   ]))
   const occupied = new Set()
@@ -1595,7 +1611,7 @@ if (partCardsEl) {
 
 function attachBoardPins(unit, board) {
   const overlay = unit.visual.querySelector('.model-object')
-  for (const { name, port, isJst = false, isServo = false, x, y, z = 8 } of nkpSockets()) {
+  for (const { name, port, isJst = false, isServo = false, x, y, z = 8 } of getBoardSockets(board)) {
     const pin = document.createElement('button')
     const classes = ['pin', 'board-pin']
     if (isJst) classes.push('jst-socket')
@@ -2755,7 +2771,7 @@ function syncControlsPanel() {
 
 function attachSensorControls(unit) {
   const type = unit.type
-  const hasControls = ['tank', 'storage_tank', 'pot', 'light_source', 'climate_chamber', 'ir_object', 'ldr01', 'soil01', 'dht11', 'sensor', 'ds18b20', 'ir_sensor', 'water_pump', 'relay01', 'buzzer', 'ultrasonic', 'dc_motor', 'mini_fan', 'switch'].includes(type)
+  const hasControls = ['tank', 'storage_tank', 'pot', 'light_source', 'climate_chamber', 'ir_object', 'ldr01', 'soil01', 'dht11', 'sensor', 'ds18b20', 'ir_sensor', 'line_sensor', 'color_sensor', 'imu_sensor', 'water_pump', 'relay01', 'buzzer', 'ultrasonic', 'dc_motor', 'mini_fan', 'switch'].includes(type)
   if (!hasControls) return
 
   const card = document.createElement('div')
@@ -3110,6 +3126,114 @@ function attachSensorControls(unit) {
     unit.envDistanceInput = r1
     applyIrUi(unit)
     box.append(r1.row, badge)
+  } else if (type === 'line_sensor') {
+    title.textContent = `Line 5-CH #${unit.id} · เซนเซอร์จับเส้น`
+    unit.sim.linePos = clampEnvValue(unit.sim.linePos, 0, 100, 50)
+    const dots = pos => {
+      const idx = (clampEnvValue(pos, 0, 100, 50) / 100) * 4
+      return [0, 1, 2, 3, 4].map(i => (Math.abs(idx - i) < 0.85 ? '●' : '○')).join(' ')
+    }
+    const lineBadge = document.createElement('div')
+    lineBadge.className = 'pump-status'
+    lineBadge.textContent = `S1–S5: ${dots(unit.sim.linePos)} · readline() = ${Math.round(unit.sim.linePos * 4)}`
+    const r1 = createRangeRow('ตำแหน่งเส้นดำ', 0, 100, 1, unit.sim.linePos, v => `${v}%`, v => {
+      unit.sim.linePos = v
+      lineBadge.textContent = `S1–S5: ${dots(v)} · readline() = ${Math.round(v * 4)}`
+      renderSignals()
+      saveState()
+    })
+    const presets = document.createElement('div')
+    presets.className = 'water-presets'
+    for (const [label, val] of [['ซ้าย', 10], ['กลาง', 50], ['ขวา', 90]]) {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.className = 'soil-action'
+      b.textContent = label
+      b.onclick = () => {
+        r1.input.value = String(val)
+        r1.input.dispatchEvent(new Event('input'))
+      }
+      presets.append(b)
+    }
+    unit.linePosRow = r1
+    unit.lineBadge = lineBadge
+    box.append(r1.row, presets, lineBadge)
+  } else if (type === 'color_sensor') {
+    title.textContent = `Color RGB #${unit.id} · TCS34725`
+    unit.sim.r = clampEnvValue(unit.sim.r, 0, 255, 220)
+    unit.sim.g = clampEnvValue(unit.sim.g, 0, 255, 60)
+    unit.sim.b = clampEnvValue(unit.sim.b, 0, 255, 60)
+    const swatch = document.createElement('div')
+    swatch.className = 'pump-status'
+    const updateSwatch = () => {
+      const { r, g, b } = unit.sim
+      swatch.textContent = `สีปัจจุบัน: RGB(${r}, ${g}, ${b})`
+      swatch.style.borderLeft = `12px solid rgb(${r}, ${g}, ${b})`
+    }
+    updateSwatch()
+    const rRow = createRangeRow('แดง (R)', 0, 255, 1, unit.sim.r, v => String(v), v => {
+      unit.sim.r = v; updateSwatch(); renderSignals(); saveState()
+    })
+    const gRow = createRangeRow('เขียว (G)', 0, 255, 1, unit.sim.g, v => String(v), v => {
+      unit.sim.g = v; updateSwatch(); renderSignals(); saveState()
+    })
+    const bRow = createRangeRow('น้ำเงิน (B)', 0, 255, 1, unit.sim.b, v => String(v), v => {
+      unit.sim.b = v; updateSwatch(); renderSignals(); saveState()
+    })
+    const presets = document.createElement('div')
+    presets.className = 'water-presets'
+    for (const [label, rgb] of [
+      ['แดง', [235, 40, 40]],
+      ['เขียว', [35, 210, 80]],
+      ['น้ำเงิน', [40, 100, 240]],
+      ['เหลือง', [245, 210, 35]],
+      ['ขาว', [245, 245, 245]],
+    ]) {
+      const b = document.createElement('button')
+      b.type = 'button'
+      b.className = 'soil-action'
+      b.textContent = label
+      b.onclick = () => {
+        ;[unit.sim.r, unit.sim.g, unit.sim.b] = rgb
+        rRow.input.value = String(rgb[0]); rRow.valEl.textContent = String(rgb[0])
+        gRow.input.value = String(rgb[1]); gRow.valEl.textContent = String(rgb[1])
+        bRow.input.value = String(rgb[2]); bRow.valEl.textContent = String(rgb[2])
+        updateSwatch()
+        renderSignals()
+        saveState()
+      }
+      presets.append(b)
+    }
+    unit.colorRows = { r: rRow, g: gRow, b: bRow, updateSwatch }
+    box.append(swatch, presets, rRow.row, gRow.row, bRow.row)
+  } else if (type === 'imu_sensor') {
+    title.textContent = `IMU Gyro #${unit.id} · MPU6050`
+    unit.sim.pitch = clampEnvValue(unit.sim.pitch, -90, 90, 0)
+    unit.sim.roll = clampEnvValue(unit.sim.roll, -90, 90, 0)
+    unit.sim.yaw = clampEnvValue(unit.sim.yaw, 0, 360, 0)
+    const pRow = createRangeRow('Pitch (X)', -90, 90, 1, unit.sim.pitch, v => `${v}°`, v => {
+      unit.sim.pitch = v; renderSignals(); saveState()
+    })
+    const rRow = createRangeRow('Roll (Y)', -90, 90, 1, unit.sim.roll, v => `${v}°`, v => {
+      unit.sim.roll = v; renderSignals(); saveState()
+    })
+    const yRow = createRangeRow('Yaw (Z)', 0, 360, 1, unit.sim.yaw, v => `${v}°`, v => {
+      unit.sim.yaw = v; renderSignals(); saveState()
+    })
+    const resetBtn = document.createElement('button')
+    resetBtn.type = 'button'
+    resetBtn.className = 'soil-action'
+    resetBtn.textContent = 'รีเซ็ตมุม 0°'
+    resetBtn.onclick = () => {
+      unit.sim.pitch = 0; unit.sim.roll = 0; unit.sim.yaw = 0
+      pRow.input.value = '0'; pRow.valEl.textContent = '0°'
+      rRow.input.value = '0'; rRow.valEl.textContent = '0°'
+      yRow.input.value = '0'; yRow.valEl.textContent = '0°'
+      renderSignals()
+      saveState()
+    }
+    unit.imuRows = { pitch: pRow, roll: rRow, yaw: yRow }
+    box.append(pRow.row, rRow.row, yRow.row, resetBtn)
   }
 
   card.append(box)
@@ -3442,6 +3566,7 @@ function addUnit(type, restoredUnit = null) {
   element.className = 'unit'
   const unit = {
     type,
+    ...(type === 'board' ? { boardId: board.id } : {}),
     element,
     id: restoredUnit?.id ?? nextUnit++,
     pins: {},
@@ -3464,6 +3589,9 @@ function addUnit(type, restoredUnit = null) {
         threshold: 67,
       }
     }
+    if (type === 'line_sensor') unit.sim = { linePos: 50 }
+    if (type === 'color_sensor') unit.sim = { r: 220, g: 60, b: 60 }
+    if (type === 'imu_sensor') unit.sim = { pitch: 0, roll: 0, yaw: 0 }
   }
   nextUnit = Math.max(nextUnit, unit.id + 1)
   units.push(unit)
@@ -3539,59 +3667,83 @@ function addUnit(type, restoredUnit = null) {
       onReset: () => {
         playSfx('tactile')
         if (running) stop()
-        if (usbConnected) start()
+        oledBuffer = [`${board.title} RESET`, 'Restarting...']
+        unit.model.setOledLines?.(oledBuffer)
+        updateOledPopup()
+        if (usbConnected && powerOn) start()
+      },
+      onBootChange: pressed => {
+        bootPressed = Boolean(pressed)
       },
       onBoot: () => {
         playSfx('tactile')
-        oledBuffer = ['BOOT: HOLD', ...oledBuffer].slice(-3)
+        oledBuffer = ['BOOT (IO0): HOLD', ...oledBuffer].slice(-3)
         unit.model.setOledLines?.(oledBuffer)
         updateOledPopup()
       },
     })
+    const ctrl = board.controls ?? {}
     const sw1Hotspot = document.createElement('button')
     sw1Hotspot.type = 'button'
     sw1Hotspot.className = 'nkp-board-hotspot nkp-sw1-hotspot'
-    sw1Hotspot.title = 'SW1 (IO15) — กดปุ่ม'
-    sw1Hotspot.setAttribute('aria-label', 'SW1 IO15')
+    sw1Hotspot.title = ctrl.sw1?.label ?? `${board.buttonLabel ?? 'SW1 (IO15)'} — กดปุ่ม`
+    sw1Hotspot.setAttribute('aria-label', ctrl.sw1?.label ?? (board.buttonLabel ?? 'SW1 IO15'))
 
     const powerHotspot = document.createElement('button')
     powerHotspot.type = 'button'
-    powerHotspot.className = 'nkp-board-hotspot nkp-power-hotspot'
+    powerHotspot.className = `nkp-board-hotspot nkp-power-hotspot${ctrl.power?.horizontal ? ' horizontal' : ''}`
     powerHotspot.dataset.state = powerOn ? 'on' : 'off'
     powerHotspot.title = powerOn
       ? 'สวิตช์ไฟเลี้ยง: ON (คลิกเพื่อปิด)'
       : 'สวิตช์ไฟเลี้ยง: OFF (คลิกเพื่อเปิด)'
     powerHotspot.setAttribute('aria-label', 'สวิตช์ไฟเลี้ยง Power ON OFF')
 
-    const stopSw1 = event => {
-      event?.stopPropagation?.()
-      model.pressControl?.('sw1')
-      sw1Hotspot.classList.add('pressed')
+    const bindMomentaryHotspot = (hotspot, controlName) => {
+      const press = event => {
+        event.preventDefault()
+        event.stopPropagation()
+        hotspot.setPointerCapture?.(event.pointerId)
+        model.pressControl?.(controlName)
+        hotspot.classList.add('pressed')
+        labScene?.invalidate?.()
+      }
+      const release = event => {
+        event?.stopPropagation?.()
+        if (!hotspot.classList.contains('pressed')) return
+        model.releaseControl?.(controlName)
+        hotspot.classList.remove('pressed')
+        labScene?.invalidate?.()
+      }
+      hotspot.addEventListener('pointerdown', press)
+      hotspot.addEventListener('pointerup', release)
+      hotspot.addEventListener('pointercancel', release)
+      hotspot.addEventListener('lostpointercapture', release)
+      hotspot.addEventListener('click', event => event.stopPropagation())
     }
-    sw1Hotspot.addEventListener('pointerdown', event => {
-      event.preventDefault()
-      event.stopPropagation()
-      sw1Hotspot.setPointerCapture?.(event.pointerId)
-      stopSw1(event)
-    })
-    const releaseSw1 = event => {
-      event?.stopPropagation?.()
-      model.releaseControl?.('sw1')
-      sw1Hotspot.classList.remove('pressed')
-    }
-    sw1Hotspot.addEventListener('pointerup', releaseSw1)
-    sw1Hotspot.addEventListener('pointercancel', releaseSw1)
-    sw1Hotspot.addEventListener('lostpointercapture', releaseSw1)
-    sw1Hotspot.addEventListener('click', event => event.stopPropagation())
+    bindMomentaryHotspot(sw1Hotspot, 'sw1')
+
+    const enHotspot = document.createElement('button')
+    enHotspot.type = 'button'
+    enHotspot.className = 'nkp-board-hotspot nkp-tactile-hotspot'
+    enHotspot.title = ctrl.en?.label ?? 'EN (Reset) — กดรีเซ็ตบอร์ด'
+    enHotspot.setAttribute('aria-label', enHotspot.title)
+    bindMomentaryHotspot(enHotspot, 'en')
+
+    const bootHotspot = document.createElement('button')
+    bootHotspot.type = 'button'
+    bootHotspot.className = 'nkp-board-hotspot nkp-tactile-hotspot'
+    bootHotspot.title = ctrl.boot?.label ?? 'BOOT (IO0) — กดปุ่ม BOOT'
+    bootHotspot.setAttribute('aria-label', bootHotspot.title)
+    bindMomentaryHotspot(bootHotspot, 'boot')
 
     powerHotspot.addEventListener('pointerdown', event => {
-      event.preventEventDefault?.()
       event.preventDefault()
       event.stopPropagation()
     })
     powerHotspot.addEventListener('click', event => {
       event.stopPropagation()
       model.pressControl?.('power')
+      labScene?.invalidate?.()
     })
 
     const oledHotspot = document.createElement('button')
@@ -3608,38 +3760,56 @@ function addUnit(type, restoredUnit = null) {
       model.pressControl?.('oled')
     })
 
-    const knobHotspot = document.createElement('button')
-    knobHotspot.type = 'button'
-    knobHotspot.className = 'nkp-board-hotspot nkp-knob-hotspot'
-    knobHotspot.title = 'คลิกเพื่อปรับค่า KNOB 36'
-    knobHotspot.setAttribute('aria-label', 'คลิกเพื่อปรับค่า KNOB 36')
-    knobHotspot.addEventListener('pointerdown', event => {
-      event.preventDefault()
-      event.stopPropagation()
-    })
-    knobHotspot.addEventListener('click', event => {
-      event.stopPropagation()
-      openKnobDialog()
-    })
+    let knobHotspot = null
+    if (ctrl.knob) {
+      knobHotspot = document.createElement('button')
+      knobHotspot.type = 'button'
+      knobHotspot.className = 'nkp-board-hotspot nkp-knob-hotspot'
+      knobHotspot.title = 'คลิกเพื่อปรับค่า KNOB 36'
+      knobHotspot.setAttribute('aria-label', 'คลิกเพื่อปรับค่า KNOB 36')
+      knobHotspot.addEventListener('pointerdown', event => {
+        event.preventDefault()
+        event.stopPropagation()
+      })
+      knobHotspot.addEventListener('click', event => {
+        event.stopPropagation()
+        openKnobDialog()
+      })
+    }
 
-    model.element.append(sw1Hotspot, powerHotspot, oledHotspot, knobHotspot)
+    model.element.append(
+      sw1Hotspot,
+      powerHotspot,
+      enHotspot,
+      bootHotspot,
+      oledHotspot,
+      ...(knobHotspot ? [knobHotspot] : []),
+    )
     const positionHotspots = () => {
-      const sw1 = model.projectPoint({ x: 229, y: 97, z: 21.3 })
-      const power = model.projectPoint({ x: 236.5, y: 142, z: 10.9 })
-      const oledCenter = model.projectPoint({ x: 174.5, y: 35, z: 9.92 })
-      const oledTopLeft = model.projectPoint({ x: 145.5, y: 18.5, z: 9.92 })
-      const oledBottomRight = model.projectPoint({ x: 203.5, y: 51.5, z: 9.92 })
-      const knob = model.projectPoint({ x: 35, y: 9, z: 17.5 })
-      if ([sw1, power, oledCenter, oledTopLeft, oledBottomRight, knob].some(p => !Number.isFinite(p?.x) || !Number.isFinite(p?.y))) return
+      const sw1 = model.projectPoint(ctrl.sw1 ?? { x: 229, y: 97, z: 21.3 })
+      const power = model.projectPoint(ctrl.power ?? { x: 236.5, y: 142, z: 10.9 })
+      const en = model.projectPoint(ctrl.en ?? { x: 76.5, y: 142, z: 9.6 })
+      const boot = model.projectPoint(ctrl.boot ?? { x: 108.5, y: 142, z: 9.6 })
+      const oledTopLeft = model.projectPoint(ctrl.oled?.tl ?? { x: 145.5, y: 18.5, z: 9.92 })
+      const oledBottomRight = model.projectPoint(ctrl.oled?.br ?? { x: 203.5, y: 51.5, z: 9.92 })
+      const knob = ctrl.knob ? model.projectPoint(ctrl.knob) : null
+      const points = [sw1, power, en, boot, oledTopLeft, oledBottomRight, ...(knob ? [knob] : [])]
+      if (points.some(p => !Number.isFinite(p?.x) || !Number.isFinite(p?.y))) return
 
       sw1Hotspot.style.left = `${sw1.x}px`
       sw1Hotspot.style.top = `${sw1.y}px`
       powerHotspot.style.left = `${power.x}px`
       powerHotspot.style.top = `${power.y}px`
-      knobHotspot.style.left = `${knob.x}px`
-      knobHotspot.style.top = `${knob.y}px`
-      oledHotspot.style.left = `${oledTopLeft.x}px`
-      oledHotspot.style.top = `${oledTopLeft.y}px`
+      enHotspot.style.left = `${en.x}px`
+      enHotspot.style.top = `${en.y}px`
+      bootHotspot.style.left = `${boot.x}px`
+      bootHotspot.style.top = `${boot.y}px`
+      if (knobHotspot && knob) {
+        knobHotspot.style.left = `${knob.x}px`
+        knobHotspot.style.top = `${knob.y}px`
+      }
+      oledHotspot.style.left = `${Math.min(oledTopLeft.x, oledBottomRight.x)}px`
+      oledHotspot.style.top = `${Math.min(oledTopLeft.y, oledBottomRight.y)}px`
       oledHotspot.style.width = `${Math.max(28, Math.abs(oledBottomRight.x - oledTopLeft.x))}px`
       oledHotspot.style.height = `${Math.max(24, Math.abs(oledBottomRight.y - oledTopLeft.y))}px`
       oledHotspot.style.margin = '0'
@@ -4476,7 +4646,7 @@ function svgEl(tag, attrs = {}) {
 }
 
 function wirePinLabel(pin) {
-  if (pin.unit?.type === 'board') return `NKP_ONE (${pin.name})`
+  if (pin.unit?.type === 'board') return `${boards[openedBoard]?.title ?? 'NKP_ONE'} (${pin.name})`
   const label = components[pin.unit?.type]?.shortLabel ?? components[pin.unit?.type]?.label ?? pin.unit?.type ?? 'อุปกรณ์'
   return `${label} (${pin.name})`
 }
@@ -4699,6 +4869,12 @@ function readAnalogValue(pinName) {
   if (jstSensor && isJstUnitPowered(jstSensor)) {
     if (jstSensor.type === 'ldr01') return Math.round(((jstSensor.sim.light ?? 50) / 100) * 4095)
     if (jstSensor.type === 'soil01') return soilAdc(soilReading(jstSensor))
+    if (jstSensor.type === 'line_sensor') return Math.round(((jstSensor.sim.linePos ?? 50) / 100) * 4095)
+    if (jstSensor.type === 'color_sensor') {
+      const avg = ((jstSensor.sim.r ?? 220) + (jstSensor.sim.g ?? 60) + (jstSensor.sim.b ?? 60)) / 3
+      return Math.round((avg / 255) * 4095)
+    }
+    if (jstSensor.type === 'imu_sensor') return Math.round(((jstSensor.sim.yaw ?? 0) / 360) * 4095)
   }
   // Check wired IR sensor AO pin
   const board = units[0]
@@ -4813,14 +4989,14 @@ function diagnoseCircuit(level) {
           unit,
         })
       }
-    } else if (['ldr01', 'soil01', 'dht11', 'ds18b20', 'relay01'].includes(unit.type)) {
+    } else if (['ldr01', 'soil01', 'dht11', 'ds18b20', 'relay01', 'line_sensor', 'color_sensor', 'imu_sensor'].includes(unit.type)) {
       const hasJst = connections.some(c => c.kind === 'jst' && (c.a.unit === unit || c.b.unit === unit))
       if (!hasJst) {
         unit.element.classList.add('diag-warn-unit')
         issues.push({
           severity: 'warn',
           title: `🔌 ${components[unit.type].shortLabel} ยังไม่ได้เสียบสาย JST 2.0`,
-          detail: 'คลิกช่อง JST 2.0 บนตัวอุปกรณ์ แล้วคลิกพอร์ต A0–A8 บนบอร์ด NKP_ONE',
+          detail: `คลิกช่อง JST 2.0 บนตัวอุปกรณ์ แล้วคลิกพอร์ต JST บนบอร์ด ${boards[openedBoard]?.title ?? 'NKP_ONE'}`,
           unit,
         })
       }
@@ -5000,6 +5176,17 @@ function renderSignals() {
     if (unit.type === 'ir_object') unit.envDistanceInput.input.disabled = !!unit.sim.moving
   }
   const level = signalNetwork()
+  if (units[0]?.type === 'board') {
+    const activeBoardDef = boards[openedBoard]
+    const motorStates = {}
+    for (const ch of activeBoardDef?.motorChannels ?? ['M1', 'M2']) {
+      motorStates[ch] = {
+        active: Boolean(running && modes[ch] === 'OUTPUT' && outputs[ch]),
+        dir: motorDirs[ch] ?? 1,
+      }
+    }
+    units[0].model.setSimState?.({ motorStates })
+  }
   const nextPumpStreams = []
   const nextPumpVisuals = []
   let maxMotorSpeed = 0
@@ -5188,6 +5375,31 @@ function renderSignals() {
         distance: unit.sim.distance,
         irLevel: unit.sim.irLevel,
         threshold: unit.sim.threshold,
+        powered,
+      })
+    } else if (unit.type === 'line_sensor') {
+      const powered = isJstUnitPowered(unit)
+      unit.element.classList.toggle('powered', powered)
+      unit.controlCard?.classList.toggle('powered', powered)
+      unit.model.setSimState?.({ linePos: unit.sim.linePos ?? 50, powered })
+    } else if (unit.type === 'color_sensor') {
+      const powered = isJstUnitPowered(unit)
+      unit.element.classList.toggle('powered', powered)
+      unit.controlCard?.classList.toggle('powered', powered)
+      unit.model.setSimState?.({
+        r: unit.sim.r ?? 220,
+        g: unit.sim.g ?? 60,
+        b: unit.sim.b ?? 60,
+        powered,
+      })
+    } else if (unit.type === 'imu_sensor') {
+      const powered = isJstUnitPowered(unit)
+      unit.element.classList.toggle('powered', powered)
+      unit.controlCard?.classList.toggle('powered', powered)
+      unit.model.setSimState?.({
+        pitch: unit.sim.pitch ?? 0,
+        roll: unit.sim.roll ?? 0,
+        yaw: unit.sim.yaw ?? 0,
         powered,
       })
     }
@@ -5406,7 +5618,8 @@ function start(prepared = null) {
   const servoAttachments = new Map()
   const servoWarnings = new Set()
   const sensorWarnings = new Set()
-  const SERVO_CHANNEL_PINS = ['GPIO23', 'GPIO19', 'GPIO18', 'GPIO5']
+  const SERVO_CHANNEL_PINS = board.servoPins ?? ['GPIO23', 'GPIO19', 'GPIO18', 'GPIO5']
+  const MOTOR_CHANNELS = board.motorChannels ?? ['M1', 'M2']
 
   function warnServoOnce(name, message) {
     if (servoWarnings.has(name)) return
@@ -5509,15 +5722,52 @@ function start(prepared = null) {
           p.name === 'AO' && level(p.unit.pins.VCC) === 1 && level(p.unit.pins.GND) === 0)
       }
       const analogPowered = analogSensor && isJstUnitPowered(analogSensor) &&
-        (analogSensor.type === 'ldr01' || analogSensor.type === 'soil01')
+        ['ldr01', 'soil01', 'line_sensor', 'color_sensor', 'imu_sensor'].includes(analogSensor.type)
       if (!analogPowered && !irSensorPowered) {
         warnSensorOnce('analogRead:' + pin,
-          `ต่อเซนเซอร์ LDR/Soil01 หรือจ่ายไฟให้เซนเซอร์ก่อนอ่าน analogRead(${pin})`)
+          `ต่อเซนเซอร์อนาล็อกหรือจ่ายไฟให้เซนเซอร์ก่อนอ่าน analogRead(${pin})`)
       }
       return readAnalogValue(pin)
     }
+    if (fn === 'readLine') {
+      const lineUnit = units.find(u => u.type === 'line_sensor' && isJstUnitPowered(u))
+      if (!lineUnit) {
+        warnSensorOnce('readLine', 'ต่อแถบเซนเซอร์จับเส้น 5-CH เข้าพอร์ต JST ก่อนเรียก readline()')
+        return 200
+      }
+      return Math.round(((lineUnit.sim.linePos ?? 50) / 100) * 400)
+    }
+    if (fn === 'readColor') {
+      const colorUnit = units.find(u => u.type === 'color_sensor' && isJstUnitPowered(u))
+      if (!colorUnit) {
+        warnSensorOnce('readColor', 'ต่อเซนเซอร์สี RGB (TCS34725) เข้าพอร์ต JST ก่อนเรียก Read_Color_TCS()')
+        return 0
+      }
+      const r = colorUnit.sim.r ?? 220
+      const g = colorUnit.sim.g ?? 60
+      const b = colorUnit.sim.b ?? 60
+      const avg = Math.max(1, (r + g + b) / 3)
+      const ch = Number(pin)
+      if (ch === 0) return Math.round((r / avg) * 100)
+      if (ch === 1) return Math.round((g / avg) * 100)
+      if (ch === 2) return Math.round((b / avg) * 100)
+      return 0
+    }
+    if (fn === 'readAngle') {
+      const imuUnit = units.find(u => u.type === 'imu_sensor' && isJstUnitPowered(u))
+      if (!imuUnit) {
+        warnSensorOnce('readAngle', 'ต่อเซนเซอร์ไจโร IMU (MPU6050) เข้าพอร์ต JST ก่อนเรียก Read_angle()')
+        return 1000
+      }
+      const axis = Number(pin)
+      if (axis === 0) return 1000 + Math.round(imuUnit.sim.pitch ?? 0)
+      if (axis === 1) return 1000 + Math.round(imuUnit.sim.roll ?? 0)
+      if (axis === 2) return 1000 + Math.round(imuUnit.sim.yaw ?? 0)
+      return 1000
+    }
     if (fn === 'digitalRead') {
-      if (pin === 'GPIO15') return sw1Pressed ? 0 : 1
+      if (pin === (board.buttonPin ?? 'GPIO15')) return sw1Pressed ? 0 : 1
+      if (pin === 'GPIO0') return bootPressed ? 0 : 1
       return signalNetwork()(units[0].pins[pin]) ?? 0
     }
     if (fn === 'dhtReadTemp' || fn === 'dhtReadHumid') {
@@ -5598,17 +5848,19 @@ function start(prepared = null) {
     },
     servoAttach(name, pin) { servoAttachments.set(name, pin) },
     nkpServo(ch, angle) {
-      driveServoOnPin(SERVO_CHANNEL_PINS[ch - 1], angle, 'servo:' + ch)
+      const targetPin = SERVO_CHANNEL_PINS[ch - 1]
+      if (targetPin) driveServoOnPin(targetPin, angle, 'servo:' + ch)
     },
     nkpMotor(ch, spd) {
-      const pin = ch === 1 ? 'M1' : 'M2'
+      const pin = MOTOR_CHANNELS[ch - 1]
+      if (!pin) return
       modes[pin] = 'OUTPUT'
       outputs[pin] = spd !== 0 ? 1 : 0
       pwmOutputs[pin] = Math.abs(spd) / 100
       motorDirs[pin] = spd < 0 ? -1 : 1
     },
     nkpMotorStop(ch) {
-      const targets = ch === 1 ? ['M1'] : ch === 2 ? ['M2'] : ['M1', 'M2']
+      const targets = ch >= 1 && ch <= MOTOR_CHANNELS.length ? [MOTOR_CHANNELS[ch - 1]] : MOTOR_CHANNELS
       for (const pin of targets) {
         modes[pin] = 'OUTPUT'
         outputs[pin] = 0
@@ -5625,7 +5877,7 @@ function start(prepared = null) {
     oledPrint: oledPrintLine,
     nkpInit() {
       oledExplicitlyUsed = true
-      oledBuffer = ['NKP_ONE READY', 'Serial 115200']
+      oledBuffer = [`${board.title} READY`, 'Serial 115200']
       units[0]?.model.setOledLines?.(oledBuffer)
       updateOledPopup()
     },
@@ -5633,8 +5885,8 @@ function start(prepared = null) {
       if (!sw1Pressed) {
         if (!ioWaitConsoleShown) {
           ioWaitConsoleShown = true
-          oledPrintLine('press sw1 to start')
-          log('กำลังรอการกดปุ่มแดง SW1 (IO15)', { mirrorOled: false, plot: false })
+          oledPrintLine(board.id === 'nkp_v2' ? 'press SW OK' : 'press sw1 to start')
+          log(`กำลังรอการกดปุ่ม ${board.buttonLabel ?? 'SW1 (IO15)'}`, { mirrorOled: false, plot: false })
         }
         return false
       }
@@ -5876,7 +6128,7 @@ function createModel(item, unit) {
   const sceneModel = unit
     ? labScene.createUnit(unit, element, model)
     : isBoard
-      ? createNkp3d(element, model)
+      ? createNkp3d(element, model, item.id)
       : isPart3d
         ? createPart3d(element, model, item)
         : createStandaloneThreeModel(item, element)
@@ -6084,6 +6336,38 @@ const home = houseBuilder({
         field === 'humid' ? value : source.sim.humid)
     }
     if (unit.type === 'ldr01') syncLightPair(source, value)
+    if (unit.type === 'line_sensor') {
+      unit.sim.linePos = clampEnvValue(value, 0, 100, 50)
+      if (unit.linePosRow) {
+        unit.linePosRow.input.value = String(unit.sim.linePos)
+        unit.linePosRow.valEl.textContent = `${unit.sim.linePos}%`
+      }
+      renderSignals()
+      saveState()
+    }
+    if (unit.type === 'color_sensor' && ['r', 'g', 'b'].includes(field)) {
+      unit.sim[field] = clampEnvValue(value, 0, 255, 0)
+      const row = unit.colorRows?.[field]
+      if (row) {
+        row.input.value = String(unit.sim[field])
+        row.valEl.textContent = String(unit.sim[field])
+      }
+      unit.colorRows?.updateSwatch?.()
+      renderSignals()
+      saveState()
+    }
+    if (unit.type === 'imu_sensor' && ['pitch', 'roll', 'yaw'].includes(field)) {
+      unit.sim[field] = field === 'yaw'
+        ? clampEnvValue(value, 0, 360, 0)
+        : clampEnvValue(value, -90, 90, 0)
+      const row = unit.imuRows?.[field]
+      if (row) {
+        row.input.value = String(unit.sim[field])
+        row.valEl.textContent = `${unit.sim[field]}°`
+      }
+      renderSignals()
+      saveState()
+    }
   },
   boardPower: boardPowered,
   create(type) {

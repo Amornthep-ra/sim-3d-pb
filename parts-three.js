@@ -166,6 +166,45 @@ export const PRINCEBOT_PARTS = {
     ],
     description: 'พัดลมระบายความร้อน 5V ขนาดจิ๋ว ใบพัดหมุนจริงพร้อมแนวลม 3D เหมาะใช้คู่กับ Relay RM01 หรือระบบ Smart Farm',
   },
+  line_sensor: {
+    label: 'แถบเซนเซอร์จับเส้น 5 ช่อง (Line Tracker)',
+    shortLabel: 'Line 5-CH',
+    category: 'Sensor (JST 2.0 · NKP_V2)',
+    connector: 'jst',
+    pins: ['JST 2.0'],
+    pinDetails: [
+      ['JST 2.0 (VCC)', 'ไฟเลี้ยง 3.3V–5V จากพอร์ต JST บนบอร์ด NKP_V2 / NKP_ONE'],
+      ['JST 2.0 (S)', 'สัญญาณตำแหน่งเส้น 0–4095 (ใช้กับ analog() หรือ readline())'],
+      ['JST 2.0 (GND)', 'กราวด์ร่วม'],
+    ],
+    description: 'แถบเซนเซอร์อินฟราเรดจับเส้น 5 ช่อง (TCRT5000) สำหรับหุ่นยนต์เดินตามเส้น PID และระบบนำทางใน Smart Home พร้อมไฟ LED 5 ดวงแสดงตำแหน่งเส้นแบบเรียลไทม์',
+  },
+  color_sensor: {
+    label: 'เซนเซอร์ตรวจจับสี RGB (TCS34725)',
+    shortLabel: 'Color RGB',
+    category: 'Sensor (JST 2.0 · NKP_V2)',
+    connector: 'jst',
+    pins: ['JST 2.0'],
+    pinDetails: [
+      ['JST 2.0 (VCC)', 'ไฟเลี้ยง 3.3V–5V'],
+      ['JST 2.0 (S)', 'สัญญาณอ่านสี RGB ด้วย Read_Color_TCS(0/1/2) หรือความสว่างด้วย analogRead()'],
+      ['JST 2.0 (GND)', 'กราวด์ร่วม'],
+    ],
+    description: 'โมดูลเซนเซอร์ตรวจจับสี RGB (TCS34725) พร้อมหลอดไฟ LED สีขาวส่องพื้นผิวและวงแสงแสดงสีที่ตรวจจับได้จริง ใช้ได้ทั้งหุ่นยนต์แยกสีและ Smart Home',
+  },
+  imu_sensor: {
+    label: 'เซนเซอร์ไจโรวัดมุมเอียง 6 แกน (MPU6050 IMU)',
+    shortLabel: 'IMU Gyro',
+    category: 'Sensor (JST 2.0 · NKP_V2)',
+    connector: 'jst',
+    pins: ['JST 2.0'],
+    pinDetails: [
+      ['JST 2.0 (VCC)', 'ไฟเลี้ยง 3.3V–5V'],
+      ['JST 2.0 (S)', 'อ่านมุมเอียง Pitch/Roll/Yaw ด้วย Read_angle(0/1/2) หรือ analogRead()'],
+      ['JST 2.0 (GND)', 'กราวด์ร่วม'],
+    ],
+    description: 'โมดูลไจโรสโคปและมาตรวัดความเร่ง MPU6050 วัดมุม Pitch (X), Roll (Y), Yaw (Z) พร้อมแกนเอียง 3D แสดงองศาสด ใช้ทำหุ่นยนต์เลี้ยวตามองศาหรือตรวจจับการเอียง/สั่นใน Smart Home',
+  },
 }
 
 export const PRINCEBOT_CABLES = {
@@ -2606,6 +2645,195 @@ function buildMiniFan() {
   return group
 }
 
+// ---------- 12. Line Tracker 5-CH Sensor (NKP_V2 PID Line Follower) ----------
+
+function buildLineSensor() {
+  const group = new THREE.Group()
+  const W = 54
+  const H = 18
+  const T = 1.6
+  const holes = [[-23.5, 0], [23.5, 0]]
+
+  addChamferedPcb(group, W, H, T, 2.0, '#132138', holes, 1.55)
+
+  const frontTex = makeCanvasTexture(768, 256, (ctx, cw, ch) => {
+    ctx.clearRect(0, 0, cw, ch)
+    ctx.fillStyle = '#e2eeff'
+    ctx.font = 'bold 28px Arial, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('LINE TRACKER 5-CH  ·  NKP_V2', cw * 0.5, 34)
+    ctx.font = 'bold 22px monospace'
+    for (let i = 0; i < 5; i++) {
+      const x = cw * (0.2 + i * 0.15)
+      ctx.fillText(`S${i + 1}`, x, ch - 18)
+    }
+  })
+  addPlane(group, W, H, 0, 0, T / 2 + 0.04, new THREE.MeshBasicMaterial({ map: frontTex, transparent: true }))
+
+  // 5 reflective TCRT5000 IR emitter/receiver pairs + 5 live green indicator LEDs
+  const irBodyMat = stdMat('#11161d', 0.45, 0.1)
+  const irBlueMat = stdMat('#1d4ed8', 0.25, 0.15)
+  const irBlackMat = stdMat('#070a0f', 0.2, 0.2)
+  const ledMats = []
+  for (let i = 0; i < 5; i++) {
+    const sx = -16 + i * 8
+    addBox(group, 5.4, 7.2, 3.6, sx, -1.6, T / 2 + 1.8, irBodyMat, 0.4)
+    addCyl(group, 1.15, 1.15, 0.9, sx, -3.4, T / 2 + 3.8, irBlueMat, 'z', 14)
+    addCyl(group, 1.15, 1.15, 0.9, sx, 0.2, T / 2 + 3.8, irBlackMat, 'z', 14)
+    const led = addSmdLed(group, sx, 4.8, T / 2, 0, '#4ade80', 0.95)
+    ledMats.push(led.userData.lensMat)
+  }
+
+  // JST 2.0 3-pin connector on top edge
+  addJst20Connector(group, 0, 7.6, T / 2, 0)
+  addPinAnchor(group, 'JST 2.0', 0, 10.2, T / 2 + 2.55, {
+    exitDir: [0, 1, 0], rowAxis: [1, 0, 0], sideEntry: true, pinPitch: 2.0,
+  })
+
+  group.userData.updateSim = ({ linePos = 50, powered = false }) => {
+    const norm = THREE.MathUtils.clamp(linePos / 100, 0, 1) * 4
+    ledMats.forEach((mat, i) => {
+      const dist = Math.abs(norm - i)
+      const hit = powered && dist < 0.85
+      mat.emissive.set(hit ? '#22c55e' : '#000000')
+      mat.emissiveIntensity = hit ? Math.max(0.8, 2.8 - dist * 2) : 0
+    })
+  }
+  return group
+}
+
+// ---------- 13. TCS34725 RGB Color Sensor (NKP_V2) ----------
+
+function buildColorSensor() {
+  const group = new THREE.Group()
+  const W = 26
+  const H = 28
+  const T = 1.6
+  const holes = [[-9.2, -9.8], [9.2, -9.8]]
+
+  addChamferedPcb(group, W, H, T, 2.2, '#2d1c5a', holes, 1.5)
+
+  const frontTex = makeCanvasTexture(512, 550, (ctx, cw, ch) => {
+    ctx.clearRect(0, 0, cw, ch)
+    ctx.fillStyle = '#f3e8ff'
+    ctx.font = 'bold 34px Arial, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('TCS34725', cw * 0.5, ch * 0.16)
+    ctx.font = 'bold 24px monospace'
+    ctx.fillText('RGB COLOR', cw * 0.5, ch * 0.88)
+  })
+  addPlane(group, W, H, 0, 0, T / 2 + 0.04, new THREE.MeshBasicMaterial({ map: frontTex, transparent: true }))
+
+  // Optical glass RGB photodiode package in center
+  addBox(group, 5.4, 5.4, 1.4, 0, -2.5, T / 2 + 0.7, stdMat('#1b1f27', 0.35, 0.25), 0.35)
+  addBox(group, 3.6, 3.6, 0.5, 0, -2.5, T / 2 + 1.5, physMat('#7dd3fc', {
+    roughness: 0.08, metalness: 0.15, clearcoat: 1,
+  }), 0.15)
+
+  // Warm-white illumination LED beside optical sensor
+  const whiteLed = addSmdLed(group, 6.2, -2.5, T / 2, 0, '#fef9c3', 1.25)
+
+  // Live sensed-color optical preview ring around the sensor
+  const haloMat = new THREE.MeshStandardMaterial({
+    color: '#ef4444',
+    emissive: new THREE.Color('#ef4444'),
+    emissiveIntensity: 0.35,
+    roughness: 0.25,
+    transparent: true,
+    opacity: 0.88,
+  })
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.75, 12, 28), haloMat)
+  ring.position.set(0, -2.5, T / 2 + 1.4)
+  group.add(ring)
+
+  addJst20Connector(group, 0, 9.6, T / 2, 0)
+  addPinAnchor(group, 'JST 2.0', 0, 12.2, T / 2 + 2.55, {
+    exitDir: [0, 1, 0], rowAxis: [1, 0, 0], sideEntry: true, pinPitch: 2.0,
+  })
+
+  group.userData.updateSim = ({ r = 220, g = 60, b = 60, powered = false }) => {
+    const hex = new THREE.Color(
+      THREE.MathUtils.clamp(r / 255, 0, 1),
+      THREE.MathUtils.clamp(g / 255, 0, 1),
+      THREE.MathUtils.clamp(b / 255, 0, 1),
+    )
+    haloMat.color.copy(hex)
+    haloMat.emissive.copy(hex)
+    haloMat.emissiveIntensity = powered ? 1.8 : 0.25
+    whiteLed.userData.lensMat.emissive.set(powered ? '#fef08a' : '#000000')
+    whiteLed.userData.lensMat.emissiveIntensity = powered ? 2.4 : 0
+  }
+  return group
+}
+
+// ---------- 14. MPU6050 6-Axis IMU / Gyro Sensor (NKP_V2) ----------
+
+function buildImuSensor() {
+  const group = new THREE.Group()
+  const W = 28
+  const H = 30
+  const T = 1.6
+  const holes = [[-10.2, -10.8], [10.2, -10.8]]
+
+  addChamferedPcb(group, W, H, T, 2.2, '#144fa6', holes, 1.55)
+
+  const frontTex = makeCanvasTexture(512, 550, (ctx, cw, ch) => {
+    ctx.clearRect(0, 0, cw, ch)
+    ctx.fillStyle = '#eff6ff'
+    ctx.strokeStyle = '#eff6ff'
+    ctx.font = 'bold 34px Arial, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('MPU6050', cw * 0.5, ch * 0.16)
+    ctx.font = 'bold 22px monospace'
+    ctx.fillText('IMU GYRO 6-AXIS', cw * 0.5, ch * 0.89)
+    // X / Y axis arrows on silkscreen
+    ctx.lineWidth = 6
+    ctx.beginPath()
+    ctx.moveTo(cw * 0.24, ch * 0.64)
+    ctx.lineTo(cw * 0.44, ch * 0.64)
+    ctx.moveTo(cw * 0.24, ch * 0.64)
+    ctx.lineTo(cw * 0.24, ch * 0.44)
+    ctx.stroke()
+    ctx.font = 'bold 26px monospace'
+    ctx.fillText('X', cw * 0.48, ch * 0.66)
+    ctx.fillText('Y', cw * 0.24, ch * 0.40)
+  })
+  addPlane(group, W, H, 0, 0, T / 2 + 0.04, new THREE.MeshBasicMaterial({ map: frontTex, transparent: true }))
+
+  // Center QFN-24 MEMS Gyro IC
+  addBox(group, 6.2, 6.2, 1.4, 0, -2.5, T / 2 + 0.7, stdMat('#161b22', 0.4, 0.22), 0.3)
+  const pwrLed = addSmdLed(group, 7.6, -2.5, T / 2, 0, '#4ade80', 1.0)
+
+  // Floating 3D attitude indicator gimbal tilting live with Pitch/Roll/Yaw
+  const gimbal = new THREE.Group()
+  gimbal.position.set(0, -2.5, T / 2 + 4.4)
+  const ringMat = stdMat('#38bdf8', 0.25, 0.5, { emissive: new THREE.Color('#0284c7'), emissiveIntensity: 0.7 })
+  const needleMat = stdMat('#f97316', 0.25, 0.3, { emissive: new THREE.Color('#ea580c'), emissiveIntensity: 0.6 })
+  const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(4.4, 0.45, 10, 28), ringMat)
+  const arrowMesh = new THREE.Mesh(new THREE.ConeGeometry(1.2, 3.6, 12), needleMat)
+  arrowMesh.position.set(0, 3.2, 0)
+  gimbal.add(ringMesh, arrowMesh)
+  group.add(gimbal)
+
+  addJst20Connector(group, 0, 10.6, T / 2, 0)
+  addPinAnchor(group, 'JST 2.0', 0, 13.2, T / 2 + 2.55, {
+    exitDir: [0, 1, 0], rowAxis: [1, 0, 0], sideEntry: true, pinPitch: 2.0,
+  })
+
+  group.userData.updateSim = ({ pitch = 0, roll = 0, yaw = 0, powered = false }) => {
+    gimbal.rotation.set(
+      THREE.MathUtils.degToRad(pitch),
+      THREE.MathUtils.degToRad(roll),
+      THREE.MathUtils.degToRad(-yaw),
+      'YXZ',
+    )
+    pwrLed.userData.lensMat.emissive.set(powered ? '#22c55e' : '#000000')
+    pwrLed.userData.lensMat.emissiveIntensity = powered ? 2.4 : 0
+    ringMat.emissiveIntensity = powered ? 1.2 : 0.25
+  }
+  return group
+}
+
 // ---------- Public Builder Registry ----------
 
 const builders = {
@@ -2620,6 +2848,9 @@ const builders = {
   ultrasonic: buildUltrasonic,
   dc_motor: buildDcMotor,
   mini_fan: buildMiniFan,
+  line_sensor: buildLineSensor,
+  color_sensor: buildColorSensor,
+  imu_sensor: buildImuSensor,
   dht11: buildDht11,
   ds18b20: buildDs18b20,
   ir_sensor: buildIrSensor,

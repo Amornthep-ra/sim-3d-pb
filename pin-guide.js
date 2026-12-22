@@ -2,7 +2,7 @@ import { getPartMeta } from './parts-three.js'
 
 const POWER_POS_PINS = new Set(['5V', '3V3', 'VCC', 'VIN', 'VBUS', 'VSYS', '+'])
 const POWER_NEG_PINS = new Set(['GND', 'AGND', '-'])
-const MOTOR_OUT_PINS = new Set(['M1', 'M2'])
+const MOTOR_OUT_PINS = new Set(['M1', 'M2', 'M3', 'M4'])
 
 const BASIC_PIN_HINTS = {
   led: {

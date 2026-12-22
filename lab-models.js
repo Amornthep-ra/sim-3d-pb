@@ -4,8 +4,8 @@ import { buildStorageTank } from './storage-tank.js'
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { buildSoilPot } from './soil-pot.js'
-import { buildBoard } from './nkp-three.js'
-import { nkpSockets } from './nkp-board.js'
+import { buildBoardById } from './nkp-three.js'
+import { getBoardSockets } from './nkp-board.js'
 import {
   addBox, addCyl, addPinAnchor, addPlane, makeCanvasTexture, stdMat, disposeScene,
   buildPartGroup, centerPartGroup, isPrinceBotPart, renderSceneSnapshot,
@@ -266,7 +266,7 @@ function buildHomeModel() {
   }
 }
 
-export function buildLabModel(type) {
+export function buildLabModel(type, boardId = 'nkp_one') {
   if (Object.hasOwn(SCENARIOS, type)) return buildScenario(type)
   if (type === 'home') return buildHomeModel()
   if (type === 'tank') return buildWaterLab()
@@ -274,16 +274,23 @@ export function buildLabModel(type) {
   if (type === 'pot') return buildSoilPot()
   const group = type === 'board' ? new THREE.Group()
     : isPrinceBotPart(type) ? buildPartGroup(type) : buildBasicPart(type)
-  const board = type === 'board' ? buildBoard(group) : null
+  const board = type === 'board' ? buildBoardById(group, boardId) : null
   const pins = new Map()
   const pinMetas = new Map()
   if (board) {
-    for (const { name, port, isJst, isServo, x, y, z } of nkpSockets()) {
+    const isV2 = boardId === 'nkp_v2'
+    for (const { name, port, isJst, isServo, x, y, z } of getBoardSockets(boardId)) {
       const point = board.point(x, y, z)
       const meta = isJst
         ? { exitDir: [0, 0, 1], rowAxis: [0, 1, 0], sideEntry: false, pinPitch: 3.6 }
         : isServo
-          ? { exitDir: [0, 0, 1], rowAxis: [1, 0, 0], sideEntry: false, pinPitch: 7.0, isServoHeader: true }
+          ? {
+              exitDir: [0, 0, 1],
+              rowAxis: isV2 ? [0, -1, 0] : [1, 0, 0],
+              sideEntry: false,
+              pinPitch: isV2 ? 4.8 : 7.0,
+              isServoHeader: true,
+            }
           : { exitDir: [0, 0, 1], rowAxis: [1, 0, 0], sideEntry: false, pinPitch: 0 }
       pins.set(name, point)
       pinMetas.set(name, meta)
@@ -306,6 +313,7 @@ export function buildLabModel(type) {
   function setSimState(next) {
     Object.assign(state, next)
     if (board && 'running' in next) board.setRunning?.(Boolean(state.running))
+    if (board && 'motorStates' in next) board.setMotorStates?.(state.motorStates)
     group.userData.updateSim?.({ ...state, phase: performance.now() * 0.004 })
   }
   return {

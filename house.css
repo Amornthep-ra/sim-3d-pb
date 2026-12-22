@@ -47,7 +47,7 @@
 #house-builder:not([data-mode=build]) .hb-tools {grid-template-columns:repeat(2,minmax(0,1fr))}
 .hb-tools small {color:#8fcfce;font-size:11px}
 #hb-ports {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding-bottom:10px;border-bottom:1px solid #30425b}
-#hb-ports::before {content:'NKP_ONE';font:600 12px monospace;color:#b3c9df;grid-column:1/-1}
+#hb-ports::before {content:attr(data-board);font:600 12px monospace;color:#b3c9df;grid-column:1/-1}
 #house-builder #hb-ports button {flex-direction:column;gap:2px;padding:4px 2px}
 #hb-ports :is(small,span) {width:100%;overflow:hidden;text-overflow:ellipsis}
 #hb-ports small {font-size:10px;color:#a6bcd4}
@@ -60,7 +60,7 @@
 #house-builder .hb-nav button {padding:5px 10px}
 .hb-message {grid-row:2;grid-column:1;min-width:0;padding:6px 14px;font-size:12px;color:#bad1e8;line-height:1.5}
 .hb-card {position:absolute;top:14px;right:16px;width:min(250px,90%);border:1px solid #365772;border-radius:14px;padding:12px;background:#0b182af7;box-shadow:0 8px 32px #0004;max-height:calc(100% - 80px);overflow:auto;z-index:2}
-.hb-model-preview {position:absolute;left:14px;bottom:14px;z-index:2;width:180px;border:1px solid #426883;border-radius:12px;background:#0b182af2;box-shadow:0 8px 24px #0007;overflow:hidden;pointer-events:none}
+.hb-model-preview {position:absolute;left:14px;bottom:54px;z-index:2;width:180px;border:1px solid #426883;border-radius:12px;background:#0b182af2;box-shadow:0 8px 24px #0007;overflow:hidden;pointer-events:none}
 .hb-model-preview img {display:block;width:176px;height:116px;object-fit:contain;background:radial-gradient(circle,#35516b,#101b2c)}
 .hb-model-preview div {display:grid;gap:2px;padding:7px 9px}.hb-model-preview strong {color:#76e5cf}.hb-model-preview small {color:#b7c7da;font-size:10px;line-height:1.35}
 #house-builder:not([data-mode=build]) .hb-model-preview {display:none}
@@ -107,6 +107,7 @@ label.hb-reading output,.hb-reading.active output {color:#5ae4c2}
  .hb-nav {grid-row:2;grid-column:1;justify-content:center;padding:6px}
  .hb-message {grid-row:3;grid-column:1;text-align:center;padding:4px}
  .hb-card {max-height:calc(100% - 112px)}
+ .hb-model-preview {bottom:84px}
 }
 @container (max-width:690px) {
  .hb-heading {flex-wrap:wrap;justify-content:center}
