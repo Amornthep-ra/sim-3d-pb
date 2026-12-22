@@ -78,7 +78,7 @@ export function examplePlan() {
   }
   for(let x=3;x<=15;x++) {
     put(x,3,[5,6,12,13].includes(x)?'window':'wall')
-    if(x!==9) put(x,12,x===8?'door':[5,6,13,14].includes(x)?'window':'wall')
+    put(x,12,x===8?'door':[5,6,13,14].includes(x)?'window':'wall')
     if(x>10 && x!==12) put(x,8,'wall',0,'#78aeb8')
   }
   for(let z=4;z<12;z++) {
