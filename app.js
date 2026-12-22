@@ -4200,6 +4200,7 @@ function cancelPin() {
   movingWire = null
   pendingPin?.element.classList.remove('active')
   pendingPin = null
+  world.classList.remove('wiring-active')
   pendingWaypoints = []
   pendingCursor = null
   setJstMode(false)
@@ -4266,6 +4267,7 @@ function connect(pin) {
       return
     }
     pendingPin = pin
+    world.classList.add('wiring-active')
     pendingWireColor = wantServo ? '#eab308' : jstMode ? '#57dfbd' : smartWireColor(pin)
     pendingWaypoints = []
     pendingCursor = null
@@ -4567,7 +4569,8 @@ function drawWires() {
           class: 'wire-mid-handle',
         })
         mid.addEventListener('pointerdown', e => {
-          if (e.button !== 0) return
+          if (e.button !== 0 || handActive()) return
+          pushHistory()
           conn.points.splice(i, 0, labScene.unproject(mx, my))
           startWaypointDrag(e, conn, i)
           drawWires()
@@ -4584,7 +4587,8 @@ function drawWires() {
           class: 'wire-waypoint',
         })
         dot.addEventListener('pointerdown', e => {
-          if (e.button !== 0) return
+          if (e.button !== 0 || handActive()) return
+          pushHistory()
           startWaypointDrag(e, conn, wpIdx)
         })
         dot.addEventListener('dblclick', e => {
