@@ -29,9 +29,12 @@ export function drawShape(plan, tool, start, index, turn, color, floor = 'wood')
     const right = Math.max(x(index),x(start)), bottom = Math.max(z(index),z(start))
     for (let row=top;row<=bottom;row++) for (let col=left;col<=right;col++) cells.push(row*size+col)
     const removable = cells.filter(i => plan[i].unitId == null && (plan[i].item || plan[i].floor))
-    const protectedCount = cells.length - removable.length
-    if (!removable.length) return invalid('ไม่มีสิ่งที่ลบได้ในกรอบนี้')
-    return valid('ลบ '+removable.length+' ช่อง'+(protectedCount ? ' · ข้ามอุปกรณ์ที่ต่อวงจรแล้ว '+protectedCount+' ชิ้น' : ''), cell => {
+    const protectedCount = cells.filter(i => plan[i].unitId != null).length
+    const skipped = protectedCount ? ' · ข้ามอุปกรณ์ในวงจร '+protectedCount+' ชิ้น' : ''
+    if (!removable.length) {
+      return invalid(protectedCount ? 'ลบ 0 ช่อง'+skipped+' · เลือกอุปกรณ์แล้วกด “ถอดจากบ้าน”' : 'ไม่มีสิ่งที่ลบได้ในกรอบนี้')
+    }
+    return valid('ลบ '+removable.length+' ช่อง'+skipped, cell => {
       if (cell.unitId != null) return
       if (cell.item) { cell.item=null; cell.turn=0 }
       else cell.floor=null

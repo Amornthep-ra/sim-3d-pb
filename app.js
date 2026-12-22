@@ -6048,7 +6048,13 @@ function createModel(item, unit) {
 }
 
 let homeRoute = null
+function sensorIsAutomatic(unit) {
+  const host = findControlParent(unit)
+  return weather.auto && (host?.type === 'climate_chamber' || host?.type === 'light_source')
+}
+
 const home = houseBuilder({
+  sensorIsAutomatic,
   getUnits: () => units, getWires: () => connections,
   relayState(relay) {
     const pin = getRelayBoardPin(relay)
@@ -6076,6 +6082,7 @@ const home = houseBuilder({
     }
   },
   adjustSensor(unit, value, field = 'temp') {
+    if (sensorIsAutomatic(unit)) return
     const source = findControlParent(unit) ?? unit
     if (unit.type === 'dht11' || unit.type === 'sensor') {
       syncClimatePair(source, field === 'humid' ? source.sim.temp : value,
