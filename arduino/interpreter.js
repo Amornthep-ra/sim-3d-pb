@@ -3,7 +3,6 @@ import { resolvePinName } from './compiler.js'
 
 // Cooperative execution: the browser owns scheduling and can stop between slices.
 const MAX_STEPS = 400
-const MAX_SYNC_STEPS = 2000
 const MAX_EXPRESSION_NODES = 4096
 const MAX_DEPTH = 128
 const servoPins = new Set([portAliases.SERVO1, portAliases.SERVO2, portAliases.SERVO3, portAliases.SERVO4])
@@ -26,37 +25,34 @@ function convert(type, value) {
   return numeric(value)
 }
 
-function frame(stmts, extra = {}) {
-  return { stmts, index: 0, locals: new Map(), ...extra }
-}
-
 export function createInterpreter(program, hardware, board = nkpBoard) {
-  const globals = frame(program.globals)
-  const stack = [globals]
+  const globals = { locals: new Map(), parent: null }
+  let scope = globals
   const modes = new Map()
   const startTime = performance.now()
-  let phase = 'globals'
   let done = false
   let line = 1
   let expressionNodes = 0
+  let nesting = 0
+  let calls = 0
 
   function lookup(name) {
-    for (let i = stack.length - 1; i >= 0; i--) {
-      const entry = stack[i].locals.get(name)
+    for (let env = scope; env; env = env.parent) {
+      const entry = env.locals.get(name)
       if (entry) return entry
     }
     throw Error('ยังไม่ได้ประกาศตัวแปร ' + name)
   }
 
-  function pinName(pin, depth = 0, fn) {
+  function* pinName(pin, depth = 0, fn) {
     if (typeof pin === 'string') return pin
-    return resolvePinName(String(evaluate(pin, depth + 1)), board, fn)
+    return resolvePinName(String(yield* evaluate(pin, depth + 1)), board, fn)
   }
 
-  function evalBuiltin(fn, args, depth) {
+  function* evalBuiltin(fn, args, depth) {
     if (fn === 'millis') return Math.floor(performance.now() - startTime)
     if (fn === 'micros') return Math.floor((performance.now() - startTime) * 1000)
-    const vals = args.map(a => evaluate(a, depth + 1))
+    const vals = yield* argumentsOf(args, depth)
     switch (fn) {
       case 'abs': return Math.abs(numeric(vals[0]))
       case 'min': return Math.min(numeric(vals[0]), numeric(vals[1]))
@@ -88,138 +84,68 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
     throw Error('ฟังก์ชันที่ยังไม่รองรับ ' + fn)
   }
 
-  function runFunctionSync(fnDef, argValues, depth) {
-    if (depth > 32 || stack.length > MAX_DEPTH) throw Error('เรียกฟังก์ชันซ้อนกันลึกเกินไป: ' + fnDef.name)
-    const fnFrame = frame(fnDef.body, { isFunction: true })
-    fnDef.params.forEach((p, idx) => {
-      fnFrame.locals.set(p.name, {
-        value: convert(p.dataType, argValues[idx] ?? (p.dataType === 'String' ? '' : 0)),
-        type: p.dataType,
-        constant: p.constant,
-      })
-    })
-    stack.push(fnFrame)
-    let retVal = fnDef.returnType === 'String' ? '' : 0
-    let steps = 0
-
-    function execSync(stmts, scopeFrame) {
-      for (const s of stmts) {
-        if (++steps > MAX_SYNC_STEPS) throw Error('ลูปในฟังก์ชัน ' + fnDef.name + ' ทำงานนานเกินไป')
-        line = s.line ?? line
-        if (s.kind === 'noop') continue
-        if (s.kind === 'return') {
-          retVal = s.expr ? evaluate(s.expr, depth + 1) : (fnDef.returnType === 'String' ? '' : 0)
-          return 'return'
-        }
-        if (s.kind === 'break') return 'break'
-        if (s.kind === 'continue') return 'continue'
-        if (s.kind === 'if') {
-          const branch = evaluate(s.cond, depth + 1) ? s.thenBody : s.elseBody
-          if (branch.length) {
-            const sub = frame(branch)
-            stack.push(sub)
-            try {
-              const sig = execSync(branch, sub)
-              if (sig) return sig
-            } finally {
-              stack.pop()
-            }
-          }
-          continue
-        }
-        if (s.kind === 'while') {
-          while (evaluate(s.cond, depth + 1)) {
-            if (++steps > MAX_SYNC_STEPS) throw Error('ลูปในฟังก์ชัน ' + fnDef.name + ' ทำงานนานเกินไป')
-            const sub = frame(s.body)
-            stack.push(sub)
-            let sig = null
-            try { sig = execSync(s.body, sub) } finally { stack.pop() }
-            if (sig === 'return') return 'return'
-            if (sig === 'break') break
-          }
-          continue
-        }
-        if (s.kind === 'doWhile') {
-          do {
-            if (++steps > MAX_SYNC_STEPS) throw Error('ลูปในฟังก์ชัน ' + fnDef.name + ' ทำงานนานเกินไป')
-            const sub = frame(s.body)
-            stack.push(sub)
-            let sig = null
-            try { sig = execSync(s.body, sub) } finally { stack.pop() }
-            if (sig === 'return') return 'return'
-            if (sig === 'break') break
-          } while (evaluate(s.cond, depth + 1))
-          continue
-        }
-        if (s.kind === 'for') {
-          const loopFrame = frame(s.body)
-          stack.push(loopFrame)
-          try {
-            if (s.init) execute(s.init, loopFrame)
-            while (evaluate(s.cond, depth + 1)) {
-              if (++steps > MAX_SYNC_STEPS) throw Error('ลูปในฟังก์ชัน ' + fnDef.name + ' ทำงานนานเกินไป')
-              const sub = frame(s.body)
-              stack.push(sub)
-              let sig = null
-              try { sig = execSync(s.body, sub) } finally { stack.pop() }
-              if (sig === 'return') return 'return'
-              if (sig === 'break') break
-              if (s.step) execute(s.step, loopFrame)
-            }
-          } finally {
-            stack.pop()
-          }
-          continue
-        }
-        if (s.kind === 'callStmt') {
-          const target = program.functions?.get(s.name)
-          if (!target) throw Error('ไม่พบฟังก์ชัน ' + s.name)
-          runFunctionSync(target, s.args.map(a => evaluate(a, depth + 1)), depth + 1)
-          continue
-        }
-        execute(s, scopeFrame)
-      }
-      return null
-    }
-
-    try {
-      execSync(fnDef.body, fnFrame)
-    } finally {
-      stack.pop()
-    }
-    return fnDef.returnType === 'void' ? 0 : convert(fnDef.returnType, retVal)
+  function* argumentsOf(args, depth) {
+    const values = []
+    for (const arg of args) values.push(yield* evaluate(arg, depth + 1))
+    return values
   }
 
-  function evaluate(expr, depth = 0) {
-    if (depth > MAX_DEPTH || ++expressionNodes > MAX_EXPRESSION_NODES) {
-      throw Error('นิพจน์ซับซ้อนเกินไป')
-    }
+  // A call suspends its caller, including partially evaluated expressions.
+  // Only parameters and globals are visible at the root of a function.
+  function* call(node, depth) {
+    const fn = program.functions?.get(node.name)
+    if (!fn) throw Error('ไม่พบฟังก์ชัน ' + node.name)
+    const values = yield* argumentsOf(node.args, depth)
+    if (++calls > 32) throw Error('เรียกฟังก์ชันซ้อนกันลึกเกินไป: ' + node.name)
+    const locals = new Map()
+    fn.params.forEach((param, i) => {
+      locals.set(param.name, {
+        value: convert(param.dataType, values[i] ?? (param.dataType === 'String' ? '' : 0)),
+        type: param.dataType,
+        constant: param.constant,
+      })
+    })
+    const result = yield* block(fn.body, { locals, parent: globals })
+    calls--
+    if (fn.returnType === 'void') return 0
+    return convert(fn.returnType, result?.value ?? (fn.returnType === 'String' ? '' : 0))
+  }
+
+  function* evaluate(expr, depth = 0) {
+    const callerLine = line
+    line = expr.line ?? line
+    if (depth > MAX_DEPTH) throw Error('นิพจน์ซับซ้อนเกินไป')
+    if (++expressionNodes > MAX_EXPRESSION_NODES) yield 16
+    const value = yield* expression(expr, depth)
+    // On failure leave the innermost source location for advance().
+    line = callerLine
+    return value
+  }
+
+  function* expression(expr, depth) {
     if (expr.kind === 'lit') return expr.value
     if (expr.kind === 'var') return lookup(expr.name).value
     if (expr.kind === 'index') {
       const entry = lookup(expr.name)
-      const i = Math.trunc(numeric(evaluate(expr.index, depth + 1)))
+      const i = Math.trunc(numeric(yield* evaluate(expr.index, depth + 1)))
       if (!Array.isArray(entry.value) || i < 0 || i >= entry.value.length) return 0
       return entry.value[i]
     }
     if (expr.kind === 'hwRead') {
-      const pin = pinName(expr.pin, depth, expr.fn)
+      const pin = yield* pinName(expr.pin, depth, expr.fn)
       if (expr.fn === 'analogRead' && pin === 'GPIO36') return hardware.read('knobRead', '36')
       return hardware.read(expr.fn, pin)
     }
     if (expr.kind === 'nkpKnob') {
+      const args = yield* argumentsOf(expr.args, depth)
       const raw = Number(hardware.read('knobRead', '36')) || 0
-      if (expr.args.length === 0) return raw
-      if (expr.args.length === 1) {
-        const maxOut = numeric(evaluate(expr.args[0], depth + 1))
-        return Math.round((raw / 4095) * maxOut)
-      }
-      const lo = numeric(evaluate(expr.args[0], depth + 1))
-      const hi = numeric(evaluate(expr.args[1], depth + 1))
+      if (!args.length) return raw
+      if (args.length === 1) return Math.round((raw / 4095) * numeric(args[0]))
+      const [lo, hi] = args.map(numeric)
       return Math.round(lo + (raw / 4095) * (hi - lo))
     }
     if (expr.kind === 'nkpAnalog') {
-      const ch = Math.trunc(numeric(evaluate(expr.arg, depth + 1)))
+      const ch = Math.trunc(numeric(yield* evaluate(expr.arg, depth + 1)))
       if (!Number.isInteger(ch) || ch < 0 || ch > 8) {
         throw Error('analog() รองรับช่อง A0–A8 (ระบุเลข 0 ถึง 8)')
       }
@@ -227,13 +153,13 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
       return hardware.read('analogRead', pin)
     }
     if (expr.kind === 'ultrasonicRead') {
-      const trig = pinName(expr.trigPin, depth, 'ultrasonicRead')
-      const echo = pinName(expr.echoPin, depth, 'ultrasonicRead')
+      const trig = yield* pinName(expr.trigPin, depth, 'ultrasonicRead')
+      const echo = expr.echoPin === expr.trigPin ? trig : yield* pinName(expr.echoPin, depth, 'ultrasonicRead')
       if (hardware.ultrasonicRead) return hardware.ultrasonicRead(trig, echo)
       return hardware.read('ultrasonicRead', trig)
     }
     if (expr.kind === 'serialRead') {
-      const args = expr.args.map(a => evaluate(a, depth + 1))
+      const args = yield* argumentsOf(expr.args, depth)
       if (hardware.serialRead) return hardware.serialRead(expr.method, args)
       if (expr.method === 'read') return -1
       if (expr.method === 'readString' || expr.method === 'readStringUntil') return ''
@@ -250,24 +176,19 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
       throw Error('ไม่รองรับเมธอด ' + expr.method)
     }
     if (expr.kind === 'builtin') {
-      return evalBuiltin(expr.fn, expr.args, depth)
+      return yield* evalBuiltin(expr.fn, expr.args, depth)
     }
-    if (expr.kind === 'callExpr') {
-      const fnDef = program.functions?.get(expr.name)
-      if (!fnDef) throw Error('ไม่พบฟังก์ชัน ' + expr.name)
-      const argValues = expr.args.map(a => evaluate(a, depth + 1))
-      return runFunctionSync(fnDef, argValues, depth + 1)
-    }
+    if (expr.kind === 'callExpr') return yield* call(expr, depth)
     if (expr.kind === 'unary') {
-      const value = evaluate(expr.arg, depth + 1)
+      const value = yield* evaluate(expr.arg, depth + 1)
       return expr.op === '!' ? Number(!value) : -numeric(value)
     }
     if (expr.kind === 'bin') {
-      const a = evaluate(expr.left, depth + 1)
+      const a = yield* evaluate(expr.left, depth + 1)
       // An unneeded RHS must never perform a hardware read.
       if (expr.op === '&&' && !a) return 0
       if (expr.op === '||' && a) return 1
-      const b = evaluate(expr.right, depth + 1)
+      const b = yield* evaluate(expr.right, depth + 1)
       switch (expr.op) {
         case '&&':
         case '||': return Number(Boolean(b))
@@ -297,102 +218,99 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
     throw Error('ไม่รองรับนิพจน์นี้')
   }
 
-  function execute(stmt, current) {
+  function* block(stmts, env = { locals: new Map(), parent: scope }) {
+    if (++nesting > MAX_DEPTH) throw Error('บล็อกคำสั่งซ้อนกันมากเกินไป')
+    const previous = scope
+    scope = env
+    for (const stmt of stmts) {
+      const signal = yield* execute(stmt)
+      if (signal) {
+        scope = previous
+        nesting--
+        return signal
+      }
+    }
+    scope = previous
+    nesting--
+  }
+
+  function* loop(stmt) {
+    const previous = scope
+    scope = { locals: new Map(), parent: previous }
+    if (stmt.init) yield* execute(stmt.init)
+    let first = stmt.kind === 'doWhile'
+    while (first || (yield* evaluate(stmt.cond))) {
+      first = false
+      yield // Even an empty loop must give the scheduler a checkpoint.
+      const signal = yield* block(stmt.body)
+      if (signal?.kind === 'return') {
+        scope = previous
+        return signal
+      }
+      if (signal?.kind === 'break') break
+      if (stmt.step) yield* execute(stmt.step)
+    }
+    scope = previous
+  }
+
+  function* execute(stmt) {
+    yield
+    line = stmt.line ?? line
     switch (stmt.kind) {
       case 'noop': break
       case 'exprStmt':
-        evaluate(stmt.expr)
+        yield* evaluate(stmt.expr)
         break
       case 'declare': {
-        if (current.locals.has(stmt.name)) throw Error('ประกาศตัวแปรซ้ำ ' + stmt.name)
-        const value = convert(stmt.dataType, evaluate(stmt.expr))
-        current.locals.set(stmt.name, { value, type: stmt.dataType, constant: stmt.constant })
+        if (scope.locals.has(stmt.name)) throw Error('ประกาศตัวแปรซ้ำ ' + stmt.name)
+        const value = convert(stmt.dataType, yield* evaluate(stmt.expr))
+        scope.locals.set(stmt.name, { value, type: stmt.dataType, constant: stmt.constant })
         break
       }
       case 'arrayDecl': {
-        if (current.locals.has(stmt.name)) throw Error('ประกาศตัวแปรซ้ำ ' + stmt.name)
-        const vals = stmt.elements.map(e => convert(stmt.dataType, evaluate(e)))
-        const len = stmt.sizeExpr ? Math.max(vals.length, Math.trunc(numeric(evaluate(stmt.sizeExpr)))) : vals.length
+        if (scope.locals.has(stmt.name)) throw Error('ประกาศตัวแปรซ้ำ ' + stmt.name)
+        const vals = []
+        for (const element of stmt.elements) vals.push(convert(stmt.dataType, yield* evaluate(element)))
+        const len = stmt.sizeExpr ? Math.max(vals.length, Math.trunc(numeric(yield* evaluate(stmt.sizeExpr)))) : vals.length
         if (len < 0 || len > 1024) throw Error('ขนาดอาร์เรย์ต้องอยู่ระหว่าง 0 ถึง 1024')
         const fillVal = stmt.dataType === 'String' ? '' : 0
         while (vals.length < len) vals.push(fillVal)
-        current.locals.set(stmt.name, { value: vals, type: stmt.dataType, constant: stmt.constant, isArray: true })
+        scope.locals.set(stmt.name, { value: vals, type: stmt.dataType, constant: stmt.constant, isArray: true })
         break
       }
       case 'assign': {
         const entry = lookup(stmt.name)
         if (entry.constant) throw Error('เปลี่ยนค่าคงที่ไม่ได้ ' + stmt.name)
-        entry.value = convert(entry.type, evaluate(stmt.expr))
+        entry.value = convert(entry.type, yield* evaluate(stmt.expr))
         break
       }
       case 'arrayAssign': {
         const entry = lookup(stmt.name)
         if (entry.constant) throw Error('เปลี่ยนค่าคงที่ไม่ได้ ' + stmt.name)
-        const idx = Math.trunc(numeric(evaluate(stmt.index)))
+        const idx = Math.trunc(numeric(yield* evaluate(stmt.index)))
         if (Array.isArray(entry.value) && idx >= 0 && idx < entry.value.length) {
-          entry.value[idx] = convert(entry.type, evaluate(stmt.expr))
+          entry.value[idx] = convert(entry.type, yield* evaluate(stmt.expr))
         }
         break
       }
       case 'if': {
-        const branch = evaluate(stmt.cond) ? stmt.thenBody : stmt.elseBody
-        if (branch.length) stack.push(frame(branch))
-        break
+        const branch = (yield* evaluate(stmt.cond)) ? stmt.thenBody : stmt.elseBody
+        return yield* block(branch)
       }
       case 'while':
-        if (evaluate(stmt.cond)) {
-          stack.push(frame([], { loopKind: 'while', loopNode: stmt }))
-          stack.push(frame(stmt.body))
-        }
-        break
       case 'doWhile':
-        stack.push(frame([], { loopKind: 'doWhile', loopNode: stmt }))
-        stack.push(frame(stmt.body))
-        break
-      case 'for': {
-        const loopFrame = frame([], { loopKind: 'for', loopNode: stmt })
-        stack.push(loopFrame)
-        if (stmt.init) execute(stmt.init, loopFrame)
-        if (evaluate(stmt.cond)) {
-          stack.push(frame(stmt.body))
-        } else {
-          stack.pop()
-        }
-        break
-      }
+      case 'for':
+        return yield* loop(stmt)
       case 'break':
-        while (stack.length > 1) {
-          const popped = stack.pop()
-          if (popped.loopKind) break
-        }
-        break
       case 'continue':
-        while (stack.length > 1 && !stack[stack.length - 1].loopKind) stack.pop()
+        return stmt
+      case 'callStmt':
+        yield* call(stmt, 0)
         break
-      case 'callStmt': {
-        const fnDef = program.functions?.get(stmt.name)
-        if (!fnDef) throw Error('ไม่พบฟังก์ชัน ' + stmt.name)
-        const argValues = stmt.args.map(a => evaluate(a))
-        const fnFrame = frame(fnDef.body, { isFunction: true })
-        fnDef.params.forEach((p, idx) => {
-          fnFrame.locals.set(p.name, {
-            value: convert(p.dataType, argValues[idx] ?? (p.dataType === 'String' ? '' : 0)),
-            type: p.dataType,
-            constant: p.constant,
-          })
-        })
-        stack.push(fnFrame)
-        break
-      }
       case 'return':
-        if (stmt.expr) evaluate(stmt.expr)
-        while (stack.length > 1) {
-          const popped = stack.pop()
-          if (popped.isFunction) break
-        }
-        break
+        return { kind: 'return', value: stmt.expr ? yield* evaluate(stmt.expr) : undefined }
       case 'mode': {
-        const pin = pinName(stmt.pin)
+        const pin = yield* pinName(stmt.pin)
         if (stmt.value === 'OUTPUT' && (board.pins[pin]?.startsWith('อินพุตเท่านั้น'))) {
           throw Error(pin + ' เป็นอินพุตเท่านั้น')
         }
@@ -402,19 +320,19 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         break
       }
       case 'write': {
-        const pin = pinName(stmt.pin)
+        const pin = yield* pinName(stmt.pin)
         if (modes.get(pin) !== 'OUTPUT') throw Error('ตั้ง pinMode ของ ' + pin + ' เป็น OUTPUT ก่อนใช้ digitalWrite')
-        hardware.write(pin, Number(Boolean(evaluate(stmt.expr))))
+        hardware.write(pin, Number(Boolean(yield* evaluate(stmt.expr))))
         hardware.render?.()
         break
       }
       case 'pwmWrite': {
-        const pin = pinName(stmt.pin)
+        const pin = yield* pinName(stmt.pin)
         if (board.pins[pin]?.startsWith('อินพุตเท่านั้น')) {
           throw Error(pin + ' เป็นอินพุตเท่านั้น')
         }
         modes.set(pin, 'OUTPUT')
-        const duty = Math.max(0, Math.min(255, Math.round(numeric(evaluate(stmt.expr)))))
+        const duty = Math.max(0, Math.min(255, Math.round(numeric(yield* evaluate(stmt.expr)))))
         if (hardware.pwmWrite) hardware.pwmWrite(pin, duty)
         else {
           hardware.mode(pin, 'OUTPUT')
@@ -424,28 +342,28 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         break
       }
       case 'servoAttach': {
-        const pin = pinName(stmt.pin)
+        const pin = yield* pinName(stmt.pin)
         if (!servoPins.has(pin)) throw Error('Servo รองรับพอร์ต SERVO 1–4 (GPIO23, GPIO19, GPIO18, GPIO5) เท่านั้น')
         hardware.servoAttach(stmt.name, pin)
         break
       }
       case 'servoWrite':
-        hardware.servoWrite(stmt.name, Math.round(Math.max(0, Math.min(180, numeric(evaluate(stmt.expr))))))
+        hardware.servoWrite(stmt.name, Math.round(Math.max(0, Math.min(180, numeric(yield* evaluate(stmt.expr))))))
         hardware.render?.()
         break
       case 'nkpServo': {
-        const ch = Math.round(numeric(evaluate(stmt.channelExpr)))
+        const ch = Math.round(numeric(yield* evaluate(stmt.channelExpr)))
         if (ch < 1 || ch > 4) throw Error('servo() รองรับช่อง 1 ถึง 4 เท่านั้น')
-        const angle = Math.round(Math.max(0, Math.min(180, numeric(evaluate(stmt.angleExpr)))))
+        const angle = Math.round(Math.max(0, Math.min(180, numeric(yield* evaluate(stmt.angleExpr)))))
         hardware.nkpServo?.(ch, angle)
         hardware.render?.()
         break
       }
       case 'nkpMotor': {
-        const ch = Math.round(numeric(evaluate(stmt.channelExpr)))
+        const ch = Math.round(numeric(yield* evaluate(stmt.channelExpr)))
         if (ch < 1 || ch > 2) throw Error('motor() รองรับช่อง 1 (M1) หรือ 2 (M2) เท่านั้น')
         const pin = ch === 1 ? 'M1' : 'M2'
-        const spd = Math.max(-100, Math.min(100, numeric(evaluate(stmt.speedExpr))))
+        const spd = Math.max(-100, Math.min(100, numeric(yield* evaluate(stmt.speedExpr))))
         modes.set(pin, 'OUTPUT')
         if (hardware.nkpMotor) hardware.nkpMotor(ch, spd)
         else {
@@ -456,7 +374,7 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         break
       }
       case 'nkpMotorStop': {
-        const ch = stmt.channelExpr ? Math.round(numeric(evaluate(stmt.channelExpr))) : 0
+        const ch = stmt.channelExpr ? Math.round(numeric(yield* evaluate(stmt.channelExpr))) : 0
         const targets = ch === 1 ? ['M1'] : ch === 2 ? ['M2'] : ['M1', 'M2']
         for (const pin of targets) modes.set(pin, 'OUTPUT')
         if (hardware.nkpMotorStop) hardware.nkpMotorStop(ch)
@@ -470,98 +388,58 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         break
       }
       case 'beep': {
-        const freq = numeric(evaluate(stmt.freqExpr))
-        const dur = numeric(evaluate(stmt.durExpr))
+        const freq = numeric(yield* evaluate(stmt.freqExpr))
+        const dur = numeric(yield* evaluate(stmt.durExpr))
         hardware.beep?.(freq, dur)
         break
       }
       case 'print': {
-        const chunk = String(evaluate(stmt.expr))
+        const chunk = String(yield* evaluate(stmt.expr))
         if (stmt.newline === false && hardware.printRaw) hardware.printRaw(chunk)
         else hardware.print(chunk)
         break
       }
-      case 'oledPrint': hardware.oledPrint(String(evaluate(stmt.expr))); break
+      case 'oledPrint': hardware.oledPrint(String(yield* evaluate(stmt.expr))); break
       case 'oledClear': hardware.oledClear(); break
       case 'nkpInit': hardware.nkpInit(); break
       case 'readWait': hardware.read('sw1', ''); break
       case 'ioWait':
-        if (!hardware.ioWait()) {
-          current.index--
-          return 40
-        }
+        while (!hardware.ioWait()) yield 40
         break
-      case 'delay': return Math.max(10, Math.min(60000, numeric(evaluate(stmt.expr))))
+      case 'delay':
+        yield Math.max(10, Math.min(60000, numeric(yield* evaluate(stmt.expr))))
+        break
       default: throw Error('ไม่รองรับคำสั่ง ' + stmt.kind)
     }
   }
 
+  function* run() {
+    yield* block(program.globals, globals)
+    yield* block(program.setup)
+    while (program.loop.length) {
+      yield 40
+      yield* block(program.loop)
+    }
+  }
+
+  const execution = run()
   function advance() {
     if (done) return null
     try {
-      let work = 0
+      expressionNodes = 0
       const deadline = performance.now() + 12
       for (let steps = 0; steps < MAX_STEPS; steps++) {
         if (hardware.isRunning?.() === false) {
           done = true
           return null
         }
-        const current = stack[stack.length - 1]
-        if (current.index === current.stmts.length) {
-          if (current === globals) {
-            if (phase === 'globals') {
-              phase = 'setup'
-              stack.push(frame(program.setup, { isFunction: true }))
-            } else {
-              phase = 'loop'
-              if (!program.loop.length) {
-                done = true
-                return null
-              }
-              stack.push(frame(program.loop, { isFunction: true }))
-              return 40
-            }
-          } else if (current.loopKind === 'while' || current.loopKind === 'doWhile') {
-            line = current.loopNode.line ?? line
-            if (evaluate(current.loopNode.cond)) {
-              stack.push(frame(current.loopNode.body))
-              work += expressionNodes
-              if (work >= MAX_EXPRESSION_NODES || performance.now() >= deadline) return 16
-              continue
-            }
-            stack.pop()
-          } else if (current.loopKind === 'for') {
-            line = current.loopNode.line ?? line
-            if (current.loopNode.step) execute(current.loopNode.step, current)
-            if (evaluate(current.loopNode.cond)) {
-              stack.push(frame(current.loopNode.body))
-              work += expressionNodes
-              if (work >= MAX_EXPRESSION_NODES || performance.now() >= deadline) return 16
-              continue
-            }
-            stack.pop()
-          } else {
-            stack.pop()
-            if (stack.length === 1) {
-              phase = 'loop'
-              if (!program.loop.length) {
-                done = true
-                return null
-              }
-              stack.push(frame(program.loop, { isFunction: true }))
-              return 40
-            }
-          }
-          continue
+        const next = execution.next()
+        if (next.done) {
+          done = true
+          return null
         }
-        const stmt = current.stmts[current.index++]
-        line = stmt.line ?? line
-        if (stack.length > MAX_DEPTH) throw Error('บล็อกคำสั่งซ้อนกันมากเกินไป')
-        expressionNodes = 0
-        const delay = execute(stmt, current)
-        if (delay !== undefined) return delay
-        work += expressionNodes
-        if (work >= MAX_EXPRESSION_NODES || performance.now() >= deadline) return 16
+        if (next.value !== undefined) return next.value
+        if (performance.now() >= deadline) return 16
       }
       return 16
     } catch (cause) {
