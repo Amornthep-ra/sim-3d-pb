@@ -65,12 +65,15 @@ test('erase counts only changed cells and skips linked devices in a mixed 5 × 5
   Object.assign(plan[84],{item:'fan',unitId:7,floor:'tile'})
   const before = structuredClone(plan)
   const stroke = draw(plan,'erase',84,0)
-  assert.equal(stroke.message,'ลบ 8 ช่อง · ข้ามอุปกรณ์ในวงจร 1 ชิ้น')
+  assert.match(stroke.message,/ลบวัตถุ 8 ชิ้น · ข้ามอุปกรณ์ที่เชื่อมวงจร 1 ชิ้น/)
   assert.deepEqual(plan,before)
   assert.ok(stroke.apply())
   assert.deepEqual(plan[84],before[84])
   assert.equal(plan.filter(c=>c.item).length,1)
-  assert.equal(draw(plan,'erase',0,84).message,'ลบ 3 ช่อง · ข้ามอุปกรณ์ในวงจร 1 ชิ้น')
+  assert.equal(draw(plan,'erase',0,84).apply(),false)
+  const floor = draw(plan,'erase',20,22)
+  assert.ok(floor.apply())
+  assert.equal(plan[20].floor,'grass')
 })
 
 test('erase rejects protected-only and blank strokes and does not count empty cells',()=>{
@@ -79,7 +82,7 @@ test('erase rejects protected-only and blank strokes and does not count empty ce
   const before = structuredClone(plan)
   for (const end of [0,42]) {
     const stroke = draw(plan,'erase',0,end)
-    assert.match(stroke.message,/ลบ 0 ช่อง · ข้ามอุปกรณ์ในวงจร 1 ชิ้น/)
+    assert.match(stroke.message,/ข้ามอุปกรณ์ที่เชื่อมวงจร 1 ชิ้น/)
     assert.equal(stroke.apply(),false)
   }
   assert.deepEqual(plan,before)
@@ -88,7 +91,7 @@ test('erase rejects protected-only and blank strokes and does not count empty ce
   assert.doesNotMatch(blank.message,/ข้าม/)
   plan[21].floor = 'wood'
   const floor = draw(plan,'erase',1,43)
-  assert.equal(floor.message,'ลบ 1 ช่อง')
+  assert.equal(floor.message,'คืนพื้นเป็นหญ้า 1 ช่อง')
   assert.ok(floor.apply())
-  assert.equal(plan[21].floor,null)
+  assert.equal(plan[21].floor,'grass')
 })
