@@ -255,7 +255,10 @@ export function initCamera(onChange, startMove, initialState = null, onCameraCha
   let resizeFitTimer = null
   window.addEventListener('resize', () => {
     clearTimeout(resizeFitTimer)
-    resizeFitTimer = setTimeout(() => centerView(), 180)
+    resizeFitTimer = setTimeout(() => {
+      centerView()
+      onViewChange()
+    }, 180)
   })
 
   surface.addEventListener('wheel', event => {

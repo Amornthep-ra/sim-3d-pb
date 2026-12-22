@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { SOIL_TARGET, POT_PUMP_SLOT } from './soil-pot.js'
 import { buildLabModel } from './lab-models.js'
 import { createLabWires } from './lab-wires.js'
-import { getOrbit, cameraScale } from './camera.js'
+import { getOrbit } from './camera.js'
 
 // Circuit coordinates use CSS pixels with Y down. The common work plane is Z=0.
 export function createLabScene(world) {
@@ -22,16 +22,36 @@ export function createLabScene(world) {
   const canvas = renderer.domElement
   canvas.className = 'lab-canvas'
   canvas.setAttribute('aria-hidden', 'true')
-  surface.prepend(canvas)
+  // Keep the WebGL canvas in the same transformed coordinate space as pins,
+  // captions and SVG wires.  camera.js transforms #world as one unit.
+  world.prepend(canvas)
   let contextLost = false
+  let recoveryNotice = null
+  const showRecoveryNotice = message => {
+    recoveryNotice ??= Object.assign(document.createElement('button'), {
+      type: 'button', className: 'lab-scene-recovery', textContent: message,
+      title: 'ลองกู้คืนฉาก 3D อีกครั้ง',
+    })
+    recoveryNotice.textContent = message
+    recoveryNotice.onclick = () => requestAnimationFrame(() => {
+      if (resize()) invalidate()
+      else showRecoveryNotice('พื้นที่ฉาก 3D ยังไม่พร้อม — กดเพื่อทดลองใหม่')
+    })
+    if (!recoveryNotice.isConnected) surface.append(recoveryNotice)
+  }
+  const clearRecoveryNotice = () => recoveryNotice?.remove()
   canvas.addEventListener('webglcontextlost', event => {
     event.preventDefault()
     contextLost = true
+    showRecoveryNotice('ฉาก 3D กำลังกู้คืน…')
   })
   canvas.addEventListener('webglcontextrestored', () => {
     contextLost = false
     canvas.dataset.ready = ''
-    requestAnimationFrame(() => resume())
+    requestAnimationFrame(() => {
+      if (resize()) { clearRecoveryNotice(); invalidate() }
+      else showRecoveryNotice('กู้คืนฉาก 3D ไม่สำเร็จ — กดเพื่อลองใหม่')
+    })
   })
   const scene = new THREE.Scene()
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 8000)
@@ -278,6 +298,33 @@ export function createLabScene(world) {
     invalidate()
   }
 
+  function cameraIsFinite() {
+    return [...camera.position.toArray(), camera.rotation.x, camera.rotation.y, camera.rotation.z,
+      camera.left, camera.right, camera.top, camera.bottom].every(Number.isFinite)
+  }
+  function resize() {
+    if (contextLost) return false
+    const width = Math.floor(world.clientWidth), height = Math.floor(world.clientHeight)
+    if (width < 2 || height < 2) return false
+    center.set(width / 2, -height / 2, 0)
+    if (canvas.width !== Math.round(width * renderer.getPixelRatio()) || canvas.height !== Math.round(height * renderer.getPixelRatio()) || !canvas.dataset.ready) {
+      renderer.setSize(width, height, false)
+      canvas.dataset.ready = 'true'
+    }
+    return true
+  }
+  function render() {
+    if (contextLost || !resize()) return false
+    if (!cameraIsFinite()) {
+      camera.rotation.set(0.72, 0, 0, 'ZXY')
+      camera.position.set(0, 0, 3600).applyQuaternion(camera.quaternion).add(center)
+      camera.left = -1; camera.right = 1; camera.top = 1; camera.bottom = -1
+      camera.updateProjectionMatrix()
+      camera.updateMatrixWorld()
+    }
+    renderer.render(scene, camera)
+    return true
+  }
   function invalidate() {
     if (frame || contextLost) return
     frame = requestAnimationFrame(now => {
@@ -286,9 +333,12 @@ export function createLabScene(world) {
       for (const { model } of models.values()) if (model.tick(now)) more = true
       if (tickPumpStreams(now)) more = true
       if (more) invalidate()
-      renderer.render(scene, camera)
+      render()
     })
   }
+  const stage = surface.closest('.viewport-stage') ?? surface
+  const resizeObserver = new ResizeObserver(() => requestAnimationFrame(() => { if (resize()) invalidate() }))
+  resizeObserver.observe(stage)
   let activeBoardControl = null
   function controlRay(event) {
     const bounds = canvas.getBoundingClientRect()
@@ -682,21 +732,15 @@ export function createLabScene(world) {
   }
   function sync(connections, selected, preview, shorts) {
     if (contextLost) return
-    const view = surface.getBoundingClientRect()
-    const origin = world.querySelector('#wires').getBoundingClientRect()
-    if (!view.width || !view.height) return
-    const scale = cameraScale()
-    if (canvas.clientWidth !== surface.clientWidth || canvas.clientHeight !== surface.clientHeight || !canvas.dataset.ready) {
-      renderer.setSize(surface.clientWidth, surface.clientHeight)
-      canvas.dataset.ready = 'true'
-    }
+    if (!resize()) return
     const { pitch, yaw } = getOrbit()
-    camera.rotation.set(pitch, 0, yaw, 'ZXY')
+    camera.rotation.set(Number.isFinite(pitch) ? pitch : 0.72, 0, Number.isFinite(yaw) ? yaw : 0, 'ZXY')
     camera.position.set(0,0,3600).applyQuaternion(camera.quaternion).add(center)
-    camera.left = (view.left - origin.left) / scale - center.x
-    camera.top = (origin.top - view.top) / scale - center.y
-    camera.right = camera.left + view.width / scale
-    camera.bottom = camera.top - view.height / scale
+    // Do not apply cameraScale here: CSS transforms the shared #world once.
+    camera.left = -center.x
+    camera.top = -center.y
+    camera.right = center.x
+    camera.bottom = center.y
     camera.updateProjectionMatrix()
     camera.updateMatrixWorld()
     // A saved sensor may precede its pot in insertion order.
@@ -704,17 +748,16 @@ export function createLabScene(world) {
     for (const [unit, entry] of models) if (!isEnvironment(unit)) entry.layout()
     wires.update(connections, selected, pinSocket, preview && {...preview, b:waypoint(preview.b)}, shorts)
     syncPumpStreams()
-    invalidate()
+    // Camera, pins and hotspots are now projected in this same frame.
+    render()
   }
   function resume() {
-    if (contextLost || !surface.clientWidth || !surface.clientHeight) return false
-    renderer.setSize(surface.clientWidth, surface.clientHeight, false)
-    canvas.dataset.ready = 'true'
+    if (!resize()) return false
     invalidate()
     return true
   }
   const waypoint = p => new THREE.Vector3(p.x,-p.y,12)
-  return { createUnit, pick, targetAt, highlightTarget, probePosition, setPumpStreams, sync, resume, unproject, projectPlane: (x,y) => project(new THREE.Vector3(x,-y,0)),
+  return { createUnit, pick, targetAt, highlightTarget, probePosition, setPumpStreams, sync, resize, render, invalidate, resume, unproject, projectPlane: (x,y) => project(new THREE.Vector3(x,-y,0)),
     pinOnPlane(pin) {
       const p = pinPosition(pin)
       return { x:p.x, y:-p.y }

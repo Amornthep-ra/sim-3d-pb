@@ -284,7 +284,9 @@ export function createHouseView(container, { paint, endStroke, inspect, preview:
   }
   function resize() {
     if (disposed) return
-    renderer.setSize(container.clientWidth,container.clientHeight,false)
+    const width = container.clientWidth, height = container.clientHeight
+    if (width < 2 || height < 2) return
+    renderer.setSize(width,height,false)
     position()
   }
   const observer = new ResizeObserver(resize)
@@ -432,6 +434,7 @@ export function createHouseView(container, { paint, endStroke, inspect, preview:
     entries.clear()
     sun.shadow.dispose()
     renderer.dispose()
+    renderer.forceContextLoss()
     canvas.remove()
   }
   return {render,preview,clearPreview,setTool,zoom,rotate,reset,top,resize,dispose}
