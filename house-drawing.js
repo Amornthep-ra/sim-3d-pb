@@ -17,8 +17,8 @@ function neighbours(i) {
 export function drawShape(plan, tool, start, index, turn, color, floor = 'wood') {
   const cells = []
   const invalid = message => ({cells,valid:false,message,apply:()=>false})
-  const valid = (message,edit) => ({cells,valid:true,message,apply() {
-    for (const i of cells) edit(plan[i],i)
+  const valid = (message,edit,targetCells = cells) => ({cells,valid:true,message,apply() {
+    for (const i of targetCells) edit(plan[i],i)
     return true
   }})
   if (!shapeTool(tool) || !validIndex(start) || !validIndex(index)) return invalid('เลือกภายในพื้นที่ 20 × 20 ช่อง')
@@ -28,17 +28,30 @@ export function drawShape(plan, tool, start, index, turn, color, floor = 'wood')
     const left = Math.min(x(index),x(start)), top = Math.min(z(index),z(start))
     const right = Math.max(x(index),x(start)), bottom = Math.max(z(index),z(start))
     for (let row=top;row<=bottom;row++) for (let col=left;col<=right;col++) cells.push(row*size+col)
-    const removable = cells.filter(i => plan[i].unitId == null && (plan[i].item || plan[i].floor))
-    const protectedCount = cells.filter(i => plan[i].unitId != null).length
-    const skipped = protectedCount ? ' · ข้ามอุปกรณ์ในวงจร '+protectedCount+' ชิ้น' : ''
-    if (!removable.length) {
-      return invalid(protectedCount ? 'ลบ 0 ช่อง'+skipped+' · เลือกอุปกรณ์แล้วกด “ถอดจากบ้าน”' : 'ไม่มีสิ่งที่ลบได้ในกรอบนี้')
+    const removableItems = cells.filter(i => plan[i].item && plan[i].unitId == null)
+    const protectedUnits = new Set(cells.filter(i => plan[i].unitId != null).map(i => plan[i].unitId))
+    const skipped = protectedUnits.size
+    const skipMessage = skipped ? ` · ข้ามอุปกรณ์ที่เชื่อมวงจร ${skipped} ชิ้น (ถอดจากบ้านก่อนลบ)` : ''
+
+    // First pass removes only loose objects, preserving every floor tile.
+    if (removableItems.length) {
+      return valid(`ลบวัตถุ ${removableItems.length} ชิ้น${skipMessage}`, cell => {
+        cell.item = null
+        cell.turn = 0
+      }, removableItems)
     }
-    return valid('ลบ '+removable.length+' ช่อง'+skipped, cell => {
-      if (cell.unitId != null) return
-      if (cell.item) { cell.item=null; cell.turn=0 }
-      else cell.floor=null
-    })
+
+    // A circuit device is still an object. Never erase its floor as fallback.
+    if (cells.some(i => plan[i].item)) {
+      return invalid(`ไม่มีวัตถุที่ลบได้ในกรอบนี้${skipMessage}`)
+    }
+
+    // With no objects, restore decorative floors to grass consistently.
+    const floorCells = cells.filter(i => plan[i].unitId == null && plan[i].floor && plan[i].floor !== 'grass')
+    if (!floorCells.length) return invalid(`ไม่มีพื้นตกแต่งให้ลบในกรอบนี้${skipMessage}`)
+    return valid(`คืนพื้นเป็นหญ้า ${floorCells.length} ช่อง${skipMessage}`, cell => {
+      cell.floor = 'grass'
+    }, floorCells)
   }
 
   if (tool === 'door' || tool === 'window') {
