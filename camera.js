@@ -114,7 +114,7 @@ function updateView() {
   updateZoomControls()
 }
 
-function centerView() {
+function centerView(targets) {
   panX = 0
   panY = 0
   updateView()
@@ -123,14 +123,15 @@ function centerView() {
   const board = world.querySelector('.board-unit')
   // Frame environment models alongside the board, including after a resize or reload.
   const hosts = [...world.querySelectorAll('.pot-unit, .tank-unit, .climate-chamber-unit, .scenario-unit, [data-part=light_source], [data-part=relay01], [data-part=mini_fan], .basic-unit')]
+  const framed = targets ?? (board && hosts.length ? [board, ...hosts] : null)
   const bounds = () => {
-    const rects = [board, ...hosts].map(el => el.getBoundingClientRect())
+    const rects = framed.map(el => el.getBoundingClientRect())
     const left = Math.min(...rects.map(r => r.left))
     const top = Math.min(...rects.map(r => r.top))
     return { left, top, width: Math.max(...rects.map(r => r.right)) - left,
       height: Math.max(...rects.map(r => r.bottom)) - top }
   }
-  const group = board && hosts.length ? bounds() : null
+  const group = framed ? bounds() : null
   const boardWidth = group ? group.width / scale : board?.offsetWidth || 250
   const boardHeight = group ? group.height / scale : board?.offsetHeight || 180
   const bottomReserve = 72
@@ -158,8 +159,8 @@ function centerView() {
   updateView()
 }
 
-export function fitView() {
-  centerView()
+export function fitView(targets) {
+  centerView(targets)
   onViewChange()
 }
 

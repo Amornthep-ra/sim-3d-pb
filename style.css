@@ -371,7 +371,7 @@ dialog::backdrop { background: var(--overlay-bg); opacity:.82; }
   gap: 8px;
 }
 
-/* Pre-Run Checklist inside #diag-list & #pre-run-dialog */
+/* Pre-Run Checklist inside #diag-list */
 .diag-checklist {
   display: flex;
   flex-direction: column;
@@ -438,20 +438,19 @@ dialog::backdrop { background: var(--overlay-bg); opacity:.82; }
   border-color: var(--sky);
 }
 
-.pre-run-sub {
-  margin: 4px 0 8px;
-  color: var(--muted);
-  font-size: 13px;
+.diag-check-text span { overflow-wrap: anywhere }
+#diag-list {
+  width: min(340px, calc(100vw - 32px));
+  min-width: 0;
+  max-height: min(440px, 60vh);
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
 }
 
-.pre-run-missing-list {
-  margin: 0 0 14px;
-  padding-left: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-  color: #fbbf24;
+@media (max-width: 720px) {
+  #diag-menu { position: static }
+  #diag-list { top: calc(100% + 2px); max-height: min(400px, 50dvh) }
 }
 
 #run.is-running {

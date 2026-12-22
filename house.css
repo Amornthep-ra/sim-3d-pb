@@ -1,5 +1,5 @@
 #house-toggle[aria-pressed=true], #house-builder button[aria-pressed=true],#house-builder #hb-wire {color:#70ebcd;background:#113734;border-color:#329884}
-#lab.building :is(#toggle-left-drawer,#lab-board,#circuit-tip,.lab-top-status) {display:none}
+#lab.building :is(#toggle-left-drawer,#lab-board,#circuit-tip,.lab-top-status > button) {display:none}
 #lab.building .viewport-stage {display:flex;visibility:hidden;pointer-events:none}
 #lab.building .viewport {position:relative;overflow:clip;min-height:max(490px,calc(100dvh - 190px))}
 #house-builder {position:absolute;inset:0 var(--editor-width,400px) 0 0;display:grid;--hb-sidebar:clamp(226px,19vw,278px);grid-template-columns:var(--hb-sidebar) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);background:#0b1424;color:#e2e8f0;font-size:13px;z-index:6;container-type:inline-size}

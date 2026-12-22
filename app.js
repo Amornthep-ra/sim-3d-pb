@@ -4,7 +4,7 @@ import { houseBuilder } from './house-builder.js'
 import { createEnvironment } from './environment.js'
 import { integrate, transfer, evaporation, chamberStep } from './environment-physics.js'
 import { SCENARIOS } from './scenarios.js'
-import { compile } from './arduino/compiler.js'
+import { inspectSketch, runReadiness } from './arduino/run-diagnostics.js'
 import { createInterpreter } from './arduino/interpreter.js'
 import { SKETCH_PRESETS } from './arduino/presets.js'
 import { parsePlotterLine, playBeepSound } from './arduino/extras.js'
@@ -563,6 +563,9 @@ let timer = null
 let running = false
 // The saved source is the latest explicit revision, even if it fails to compile.
 let savedSketch = EMPTY_SKETCH
+let inspection = inspectSketch(savedSketch)
+let runtimeError = null
+let previousChecks = null
 let ledSafetyWarningShown = false
 let modes = {}
 let outputs = {}
@@ -1119,7 +1122,7 @@ function applyHistorySnapshot(rawSnapshot) {
     $('code').dispatchEvent(new Event('input'))
     blocksEditor.restoreBlocks(parsed.blocks)
     restoreSketch(parsed.sketchPending)
-    $('console').textContent = 'คืนค่าวงจรและโค้ดแล้ว กด Run เพื่อดูผลอีกครั้ง'
+    $('console').textContent = restoredSketchMessage()
     drawWires()
     syncEnvironmentUnits()
     renderSignals()
@@ -1334,7 +1337,7 @@ function openLab(restoredState = null) {
     blocksEditor.restoreBlocks(restoredState?.blocks)
     restoreSketch(restoredState?.sketchPending)
     $('console').textContent = restoredState
-      ? 'เปิดวงจรที่บันทึกไว้แล้ว กด Run เพื่อดูผล'
+      ? restoredSketchMessage()
       : devMode ? 'เลือกชุดทดลองเพื่อต่อวงจรอัตโนมัติ แล้วกด Run'
         : 'ต่อวงจรและเขียนโค้ดด้วย Code หรือ Block Code แล้วกด Run'
     renderSignals()
@@ -4839,7 +4842,7 @@ function diagnoseCircuit(level) {
       const anyConnected = Object.values(unit.pins).some(hasWireOnPin)
       const vccOk = level(unit.pins.VCC) === 1
       const gndOk = level(unit.pins.GND) === 0
-      if (anyConnected && (!vccOk || !gndOk)) {
+      if (boardPowered() && anyConnected && (!vccOk || !gndOk)) {
         unit.element.classList.add('diag-warn-unit')
         issues.push({
           severity: 'warn',
@@ -4856,17 +4859,53 @@ function diagnoseCircuit(level) {
   currentDiagnostics = issues
   if (prevShortKey !== [...shortedWireIndices].join(',')) drawWires()
 
+  refreshChecks()
+  if (running && shortedWireIndices.size > 0) {
+    stop()
+    log('⚡ หยุดอัตโนมัติ: ตรวจพบการลัดวงจร (Short Circuit) กรุณาแก้ไขสายสีแดงก่อนรันใหม่')
+  }
+}
+
+function readiness() {
+  return runReadiness({ usbConnected, powerOn, issues: currentDiagnostics,
+    dirty: sketchDirty(), running, compileError: inspection.error, runtimeError })
+}
+
+function goToSketch(line) {
+  if (!editorExpanded) $('toggle-editor').click()
+  blocksEditor.setMode('code')
+  const code = $('code')
+  code.focus()
+  if (!line) return
+  const rows = code.value.split('\n')
+  const start = rows.slice(0, line - 1).reduce((n, row) => n + row.length + 1, 0)
+  code.setSelectionRange(start, start + (rows[line - 1]?.length ?? 0))
+  markSketchError(line)
+}
+
+function refreshChecks() {
+  if (openedBoard < 0) return
+  const issues = currentDiagnostics
+  const dirty = sketchDirty()
+  const error = dirty ? null : inspection.error ?? runtimeError
+  const state = readiness()
+  // Keep the focused action alive when the simulator repaints the same circuit.
+  const key = JSON.stringify([usbConnected, powerOn, dirty, running, state.label,
+    inspection.circuitOnlyMode, error?.message, error?.line,
+    issues.map(i => [i.title, i.detail, i.wireIndex])])
+  const targets = issues.map(i => i.unit ?? connections[i.wireIndex])
+  if (previousChecks?.key === key && targets.every((t, i) => t === previousChecks.targets[i])) return
+  previousChecks = { key, targets }
   const badge = $('diag-badge')
   const list = $('diag-list')
   if (badge && list) {
-    const errors = issues.filter(i => i.severity === 'error')
     const usbOk = usbConnected
     const powerOk = powerOn
-    const codeText = running ? savedSketch : $('code').value
-    const circuitOnly = isCircuitOnlyCode(codeText)
-    const hasButtonWait = /(IO15|SW1)\s*\(/i.test(codeText)
-    const wiringOk = errors.length === 0 && issues.length === 0
-
+    const hasButtonWait = /(IO15|SW1)\s*\(/i.test(savedSketch ?? '')
+    const wiringOk = !issues.length
+    const codeDetail = dirty ? (running ? 'ยังไม่บันทึก · กำลังรันโค้ดเดิม' : 'บันทึกโค้ดก่อนกด Run')
+      : error ? error.message + (runtimeError ? ' · ปรับค่าแล้วลองรันอีกครั้งได้' : '')
+      : inspection.circuitOnlyMode ? 'ทดลองวงจรได้โดยไม่ต้องเขียนโค้ด' : 'ตรวจไวยากรณ์ผ่านแล้ว'
     const checklist = [
       {
         ok: usbOk,
@@ -4879,47 +4918,45 @@ function diagnoseCircuit(level) {
         ok: powerOk,
         title: 'สวิตช์ Power',
         detail: powerOk ? 'เปิดไฟเลี้ยง ON แล้ว' : 'สวิตช์ Power บนบอร์ดยัง OFF อยู่',
-        actionLabel: null,
+        actionLabel: powerOk ? null : 'เปิด Power',
+        action: () => { if (!powerOn) units[0]?.model.pressControl('power') },
       },
       {
         ok: wiringOk,
         title: 'สายไฟ & ขาอุปกรณ์',
-        detail: wiringOk ? 'ไม่พบสายชนหรือขาด' : `พบ ${issues.length} จุดที่ต้องตรวจ`,
-        actionLabel: wiringOk ? null : 'เปิดแท็บอุปกรณ์',
-        action: () => $('toggle-left-drawer')?.click(),
+        detail: wiringOk ? (boardPowered() ? 'ไม่พบปัญหาการต่อสาย' : 'รอไฟเลี้ยงเพื่อตรวจสัญญาณ')
+          : issues.some(i => i.severity === 'error') ? 'แก้สายที่ลัดวงจรก่อน Run' : 'มีคำเตือน แต่ยังทดลองได้',
+        actionLabel: null,
       },
       {
-        ok: true,
-        title: 'โค้ดโปรแกรม',
-        detail: sketchDirty() ? (running ? 'กำลังใช้โค้ดเดิม' : 'กรุณาบันทึกโค้ดก่อน Run') : circuitOnly
-          ? 'ไม่บังคับ — จะรันโหมดทดลองวงจรเปล่า (Power/เซนเซอร์/OLED)'
-          : 'มีโค้ดพร้อมรัน',
-        actionLabel: null,
+        ok: !dirty && !error,
+        title: runtimeError && !dirty ? 'ข้อผิดพลาดขณะรัน' : 'โค้ดโปรแกรม',
+        detail: codeDetail,
+        actionLabel: error?.line ? 'ไปบรรทัด ' + error.line : dirty || error ? 'ไปที่โค้ด' : null,
+        action: () => goToSketch(error?.line),
       },
     ]
 
-    const missingCount = checklist.filter(c => !c.ok).length
     badge.classList.remove('diag-ok', 'diag-warn', 'diag-error')
-    if (errors.length) {
-      badge.classList.add('diag-error')
-      badge.textContent = `✕ ลัดวงจร (${errors.length})`
-    } else if (missingCount > 0) {
-      badge.classList.add('diag-warn')
-      badge.textContent = `⚠ ขาด ${missingCount} อย่าง`
-    } else {
-      badge.classList.add('diag-ok')
-      badge.textContent = '✓ พร้อมรัน'
+    badge.classList.add('diag-' + state.tone)
+    badge.textContent = state.label
+    if (!running) {
+      $('run-state').textContent = error?.line ? 'หยุดแล้ว · บรรทัด ' + error.line
+        : state.blocked ? 'ยังไม่พร้อม' : runtimeError ? 'ลองรันอีกครั้งได้' : 'พร้อมทดลอง'
     }
-
     list.replaceChildren()
     const checkWrap = document.createElement('div')
     checkWrap.className = 'diag-checklist'
-    for (const item of checklist) {
+    for (const item of checklist.sort((a, b) => Number(a.ok) - Number(b.ok))) {
       const row = document.createElement('div')
       row.className = `diag-check-row ${item.ok ? 'is-pass' : 'is-fail'}`
       const text = document.createElement('div')
       text.className = 'diag-check-text'
-      text.innerHTML = `<strong>${item.ok ? '✓' : '!'} ${item.title}</strong><span>${item.detail}</span>`
+      const title = document.createElement('strong')
+      title.textContent = (item.ok ? '✓ ' : '! ') + item.title
+      const detail = document.createElement('span')
+      detail.textContent = item.detail
+      text.append(title, detail)
       row.append(text)
       if (item.actionLabel && item.action) {
         const qBtn = document.createElement('button')
@@ -4934,7 +4971,7 @@ function diagnoseCircuit(level) {
       }
       checkWrap.append(row)
     }
-    if (hasButtonWait) {
+    if (hasButtonWait && (!dirty || running) && !error) {
       const tip = document.createElement('div')
       tip.className = 'diag-check-row is-tip'
       tip.innerHTML = '<div class="diag-check-text"><strong>ℹ คำแนะนำปุ่ม SW1</strong><span>โค้ดมี IO15() / SW1() — หลังกด Run ให้กดปุ่มแดง SW1 บนบอร์ด</span></div>'
@@ -4946,20 +4983,37 @@ function diagnoseCircuit(level) {
       const btn = document.createElement('button')
       btn.type = 'button'
       btn.className = `diag-item ${issue.severity}`
-      btn.innerHTML = `<strong>${issue.title}</strong><span>${issue.detail}</span>`
+      const { unit, wireIndex } = issue
+      const wire = connections[wireIndex]
+      const title = document.createElement('strong')
+      title.textContent = issue.title
+      const detail = document.createElement('span')
+      detail.textContent = issue.detail
+      const action = document.createElement('strong')
+      if (unit) action.textContent = 'ไปที่อุปกรณ์ #' + unit.id + ' →'
+      else if (wire) action.textContent = 'ไปที่สาย ' + wirePinLabel(wire.a) + ' ↔ ' + wirePinLabel(wire.b)
+      else btn.disabled = true
+      btn.append(title, detail, action)
       btn.onclick = () => {
         $('diag-menu').open = false
-        if (issue.unit) selectUnit(issue.unit)
-        else if (issue.wireIndex >= 0) selectWireAt(issue.wireIndex)
+        home.close()
+        selectMode()
+        if (unit) {
+          cancelPin()
+          selectUnit(unit)
+          fitView([unit.element])
+          unit.visual.focus({ preventScroll: true })
+        } else if (wire) {
+          selectWireAt(wireIndex)
+          fitView([wire.a.unit.element, wire.b.unit.element])
+          $('move-wire-a').focus({ preventScroll: true })
+        }
+        $('circuit-tip').textContent = issue.detail
       }
       list.append(btn)
     }
   }
 
-  if (running && shortedWireIndices.size > 0) {
-    stop()
-    log('⚡ หยุดอัตโนมัติ: ตรวจพบการลัดวงจร (Short Circuit) กรุณาแก้ไขสายสีแดงก่อนรันใหม่')
-  }
 }
 
 function updateProbePorts() {
@@ -5215,16 +5269,14 @@ let pwmOutputs = {}
 let motorDirs = {}
 
 function reportSketchError(error) {
+  if (!inspection.error) runtimeError = error
   if (running) stop()
   playSfx('error')
   setOutputTab('console')
   const location = Number.isInteger(error.line) ? 'บรรทัด ' + error.line : ''
   const detail = location && !error.message.includes(location) ? location + ': ' + error.message : error.message
   $('console').textContent = detail
-  const message = 'หยุดแล้ว · ' + (location || 'โค้ดผิดพลาด')
-  $('run-state').textContent = message
-  $('run-state').dataset.sketchError = 'true'
-  updateSketchStatus(message)
+  updateSketchStatus()
   // An older sketch may fail while the user is typing a different draft.
   if (!sketchDirty()) markSketchError(error.line)
 }
@@ -5267,7 +5319,6 @@ function stop() {
   motorDirs = {}
   oledExplicitlyUsed = false
   $('run-state').classList.remove('running')
-  $('run-state').textContent = 'พร้อมทดลอง'
   $('run').classList.remove('is-running')
   $('run').textContent = '▷  Run'
   units[0]?.model.setSimState?.({ running: false })
@@ -5276,52 +5327,35 @@ function stop() {
   renderSignals()
 }
 
-function isCircuitOnlyCode(rawCode = '') {
-  const stripped = String(rawCode)
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/\/\/.*$/gm, '')
-    .replace(/\bvoid\s+(setup|loop)\s*\(\s*\)\s*\{\s*\}/g, '')
-    .trim()
-  return stripped.length === 0
-}
-
 function sketchDirty() {
   return savedSketch !== $('code').value
 }
 
-function updateSketchStatus(message = '') {
+function updateSketchStatus() {
   const dirty = sketchDirty()
+  const error = !dirty && (inspection.error ?? runtimeError)
+  const message = error?.message
   const status = $('sketch-status')
   status.dataset.state = message ? 'error' : dirty ? 'pending' : 'saved'
   status.textContent = message || (dirty
     ? (running ? 'ยังไม่บันทึก · กำลังใช้โค้ดเดิม' : 'ยังไม่บันทึก · บันทึกก่อน Run')
     : (running ? 'กำลังใช้โค้ดล่าสุด' : 'บันทึกแล้ว'))
   $('save-sketch').disabled = !dirty
-  const runState = $('run-state')
-  if (!message && runState.dataset.sketchError) {
-    delete runState.dataset.sketchError
-    if (!running) runState.textContent = 'พร้อมทดลอง'
-  }
-  if (!running && !dirty && runState.textContent === 'กรุณาบันทึกโค้ดก่อน Run') runState.textContent = 'พร้อมทดลอง'
+  refreshChecks()
+}
+
+function restoredSketchMessage() {
+  if (sketchDirty()) return 'คืนโค้ดที่ยังไม่บันทึกแล้ว · บันทึกก่อน Run'
+  return inspection.error?.message ?? 'คืนค่าวงจรและโค้ดแล้ว'
 }
 
 function restoreSketch(pending) {
   savedSketch = pending ? null : $('code').value
-  markSketchError()
+  inspection = inspectSketch(savedSketch ?? '', boards[openedBoard])
+  runtimeError = null
+  previousChecks = null
+  markSketchError(inspection.error?.line)
   updateSketchStatus()
-}
-
-function prepareSketch(source) {
-  const circuitOnlyMode = isCircuitOnlyCode(source)
-  try {
-    // An empty workspace is valid, but incomplete or duplicate entry points are not.
-    const hasSource = source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '').trim()
-    const program = hasSource ? compile(source, boards[openedBoard]) : null
-    return {program, circuitOnlyMode}
-  } catch (error) {
-    reportSketchError(error)
-    return null
-  }
 }
 
 function saveSketch() {
@@ -5330,44 +5364,32 @@ function saveSketch() {
   // Retire the old timer and outputs before evaluating the new revision.
   if (restart) stop()
   restoreSketch(false)
-  const prepared = prepareSketch(savedSketch)
-  if (!prepared) return
-  if (restart) start(prepared)
+  saveState()
+  if (inspection.error) return reportSketchError(inspection.error)
+  if (restart) start()
   else {
-    $('console').textContent = 'บันทึกโค้ดแล้ว กด Run เพื่อเริ่มจำลอง'
+    $('console').textContent = 'บันทึกโค้ดแล้ว'
     renderSignals()
   }
 }
 
-function start(prepared = null) {
-  if (!prepared && sketchDirty()) {
-    updateSketchStatus('กรุณาบันทึกโค้ดก่อน Run')
-    $('run-state').textContent = 'กรุณาบันทึกโค้ดก่อน Run'
-    return
-  }
-  markSketchError()
-  if (!powerOn) {
-    playSfx('error')
-    $('console').textContent = 'สวิตช์ไฟเลี้ยงปิดอยู่ — กรุณาเปิดสวิตช์ Power ก่อนกด Run'
-    updateOledPopup()
-    return
-  }
-  if (!usbConnected) {
-    playSfx('error')
-    $('console').textContent = 'ยังไม่ได้เสียบสาย USB Type-C — กดปุ่ม "USB Type-C" ด้านบนเพื่อเสียบสายเข้าบอร์ด NKP_ONE ก่อนกด Run'
-    return
-  }
+function start() {
   renderSignals()
-  if (shortedWireIndices.size > 0) {
-    playSfx('error')
-    $('console').textContent = '⚡ ไม่สามารถเริ่มจำลองได้: ตรวจพบการลัดวงจร (Short Circuit) กรุณาแก้ไขสายสีแดงก่อนกด Run'
+  if (readiness().blocked) {
     $('diag-menu').open = true
+    if (!sketchDirty() && inspection.error) return reportSketchError(inspection.error)
+    playSfx('error')
+    setOutputTab('console')
+    $('console').textContent = shortedWireIndices.size ? '⚡ แก้สายสีแดงที่ลัดวงจรก่อนกด Run'
+      : !usbConnected ? 'เสียบสาย USB Type-C ก่อนกด Run'
+      : !powerOn ? 'เปิดสวิตช์ Power ก่อนกด Run' : 'กรุณาบันทึกโค้ดก่อน Run'
     return
   }
+  $('diag-menu').open = false
+  runtimeError = null
+  markSketchError()
   const board = boards[openedBoard]
-  const next = prepared ?? prepareSketch(savedSketch)
-  if (!next) return
-  const {program, circuitOnlyMode} = next
+  const {program, circuitOnlyMode} = inspection
   modes = {}
   outputs = {}
   pwmOutputs = {}
@@ -5665,34 +5687,10 @@ function start(prepared = null) {
   advance()
 }
 
-$('pre-run-fix')?.addEventListener('click', () => $('pre-run-dialog')?.close?.())
-$('pre-run-anyway')?.addEventListener('click', () => {
-  $('pre-run-dialog')?.close?.()
-  start()
-})
-
 $('run').onclick = () => {
   if (running) {
     stop()
     log('หยุดการจำลองแล้ว')
-    return
-  }
-  const missing = []
-  if ($('usb-toggle')?.getAttribute('aria-pressed') !== 'true') {
-    missing.push('สาย USB Type-C ยังไม่ได้เสียบ')
-  }
-  if (!($('oled-inline-meta')?.textContent || '').includes('Power: ON')) {
-    missing.push('สวิตช์ Power บนบอร์ดยังปิด (OFF) อยู่')
-  }
-  const dlg = $('pre-run-dialog')
-  const mList = $('pre-run-missing-list')
-  if (missing.length && dlg && mList) {
-    mList.replaceChildren(...missing.map(m => {
-      const li = document.createElement('li')
-      li.textContent = m
-      return li
-    }))
-    dlg.showModal()
     return
   }
   start()
@@ -6135,7 +6133,7 @@ editorExpanded = window.matchMedia('(max-width:1280px)').matches
   ? false
   : (savedState?.editorExpanded ?? true)
 $('code').addEventListener('input', () => {
-  markSketchError()
+  markSketchError(sketchDirty() ? null : (inspection.error ?? runtimeError)?.line)
   updateSketchStatus()
   scheduleSave()
 })
