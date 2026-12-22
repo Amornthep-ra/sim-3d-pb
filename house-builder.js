@@ -462,7 +462,8 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     view?.reset()
     view?.top()
   }
-  async function show() {
+  async function show(initialTab = tab) {
+    tab = initialTab
     onOpen()
     root.dataset.mode=tab
     q('.hb-nav').hidden=true
@@ -528,7 +529,6 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
   return {
     open,close,sync,show,duplicate,
     getTab: () => tab,
-    refresh() { palette(); inspector(); render() },
     setupDemo({board,temp,light,relay,fan,lamp}) {
       const demo = examplePlan()
       for (const [unit,x,z] of [[board,4,10],[relay,5,10],[temp,8,4],[light,5,4],[fan,8,6],[lamp,5,8]]) {

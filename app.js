@@ -1,3 +1,4 @@
+import { hasBoardPower, jstPowered, contactEdges, createSignalNetwork } from './circuit-power.js'
 import { connectFan } from './house-fans.js'
 import { houseBuilder } from './house-builder.js'
 import { createEnvironment } from './environment.js'
@@ -3506,6 +3507,8 @@ function addUnit(type, restoredUnit = null) {
           oledBuffer = []
           unit.model.setOledLines?.([])
           $('console').textContent = 'สวิตช์ไฟเลี้ยงถูกปิด — หยุดการทำงานชั่วคราว'
+        } else {
+          renderSignals()
         }
         updateOledPopup()
         if (typeof powerHotspot !== 'undefined') {
@@ -4622,9 +4625,12 @@ function findJstSensorOnPin(pinName) {
   return null
 }
 
+function boardPowered() {
+  return hasBoardPower(powerOn, usbConnected)
+}
+
 function isJstUnitPowered(unit) {
-  if (!usbConnected) return false
-  return connections.some(c => c.kind === 'jst' && (c.a.unit === unit || c.b.unit === unit))
+  return jstPowered(unit, connections, boardPowered())
 }
 
 function getRelayBoardPin(unit) {
@@ -4639,7 +4645,7 @@ function getRelayBoardPin(unit) {
 }
 
 function isRelayEnergized(unit) {
-  if (!usbConnected || !unit || unit.type !== 'relay01') return false
+  if (!boardPowered() || !unit || unit.type !== 'relay01') return false
   const boardPin = getRelayBoardPin(unit)
   if (!boardPin) return false
   if (running && modes[boardPin.name] === 'OUTPUT') {
@@ -4649,86 +4655,7 @@ function isRelayEnergized(unit) {
 }
 
 function signalNetwork() {
-  const board = units[0]
-  const direct = connections.filter(c => c.kind === 'wire').map(c => [c.a, c.b])
-  for (const pin of board.sockets) {
-    if (pin !== board.pins[pin.name]) direct.push([pin, board.pins[pin.name]])
-  }
-  for (const unit of units) {
-    if (unit.type === 'relay01') {
-      const contact = isRelayEnergized(unit) ? unit.pins.NO : unit.pins.NC
-      if (unit.pins.C && contact) direct.push([unit.pins.C, contact])
-    }
-  }
-  const edges = [...direct]
-  for (const unit of units) {
-    if (unit.type === 'resistor' || (unit.type === 'switch' && unit.closed)) {
-      edges.push([unit.pins['1'], unit.pins['2']])
-    }
-  }
-  const drives = new Map()
-  if (usbConnected) {
-    for (const [name, pin] of Object.entries(board.pins)) {
-      if (['GND', 'AGND'].includes(name)) drives.set(pin, 0)
-      if (['5V', '3V3', 'VBUS'].includes(name)) drives.set(pin, 1)
-      if (modes[name] === 'OUTPUT') drives.set(pin, outputs[name] ?? 0)
-    }
-  }
-
-  function level(pin, omitResistors = false) {
-    if (!pin) return undefined
-    const seen = new Set([pin])
-    const queue = [pin]
-    for (const current of queue) {
-      for (const [a, b] of omitResistors ? direct : edges) {
-        const next = current === a ? b : current === b ? a : null
-        if (next && !seen.has(next)) {
-          seen.add(next)
-          queue.push(next)
-        }
-      }
-    }
-    const levels = new Set(queue.filter(p => drives.has(p)).map(p => drives.get(p)))
-    if (levels.size > 1) return undefined
-    if (levels.size === 1) return levels.values().next().value
-    return queue.some(p => p.unit === board && modes[p.name] === 'INPUT_PULLUP') ? 1 : undefined
-  }
-
-  // Evaluate IR Sensor DO output (active-LOW when object/flame >= trimpot threshold!)
-  for (const unit of units) {
-    if (unit.type === 'ir_object' && unit.irStatusBadge) {
-      const d = unit.sim.distance ?? 15
-      unit.irStatusBadge.textContent = d <= 10
-        ? 'ตรวจพบวัตถุ (0 / LOW)'
-        : 'ไม่พบวัตถุ (1 / HIGH)'
-    }
-    if (unit.type === 'ir_sensor') {
-      const powered = level(unit.pins.VCC) === 1 && level(unit.pins.GND) === 0
-      if (powered) {
-        const detected = (unit.sim.distance ?? 15) <= 10
-        drives.set(unit.pins.DO, detected ? 0 : 1)
-      }
-    }
-  }
-
-  const gates = units.filter(unit => unit.type === 'ic')
-  for (let pass = 0; pass < gates.length * 4; pass++) {
-    let changed = false
-    for (const { pins } of gates) {
-      const powered = level(pins.VCC) === 1 && level(pins.GND) === 0
-      for (let n = 1; n <= 4; n++) {
-        const a = level(pins[n + 'A']), b = level(pins[n + 'B']), out = pins[n + 'Y']
-        const value = powered && a !== undefined && b !== undefined ? Number(!(a && b)) : undefined
-        if (value !== drives.get(out)) {
-          changed = true
-          if (value === undefined) drives.delete(out)
-          else drives.set(out, value)
-        }
-      }
-    }
-    if (!changed) break
-  }
-  return level
+  return createSignalNetwork({units, connections, modes, outputs, powered: boardPowered(), isRelayEnergized})
 }
 
 function directlyConnected(first, second) {
@@ -4798,24 +4725,9 @@ function diagnoseCircuit(level) {
     unit.element.classList.remove('diag-warn-unit', 'diag-error-unit')
   }
 
-  if (board && usbConnected) {
+  if (board && boardPowered()) {
     // 1. Detect zero-resistance direct short circuits (5V/HIGH <-> GND/LOW or conflicting OUTPUTs)
-    const directEdges = []
-    connections.forEach((c, idx) => {
-      if (c.kind === 'wire') directEdges.push({ a: c.a, b: c.b, idx })
-    })
-    for (const pin of board.sockets) {
-      if (pin !== board.pins[pin.name]) directEdges.push({ a: pin, b: board.pins[pin.name], idx: -1 })
-    }
-    for (const unit of units) {
-      if (unit.type === 'switch' && unit.closed) {
-        directEdges.push({ a: unit.pins['1'], b: unit.pins['2'], idx: -1 })
-      } else if (unit.type === 'relay01') {
-        const contact = isRelayEnergized(unit) ? unit.pins.NO : unit.pins.NC
-        if (unit.pins.C && contact) directEdges.push({ a: unit.pins.C, b: contact, idx: -1 })
-      }
-    }
-
+    const directEdges = contactEdges(units, connections, isRelayEnergized)
     const drives = new Map()
     for (const [name, pin] of Object.entries(board.pins)) {
       if (['GND', 'AGND'].includes(name)) drives.set(pin, { v: 0, name })
@@ -4936,8 +4848,8 @@ function diagnoseCircuit(level) {
   const list = $('diag-list')
   if (badge && list) {
     const errors = issues.filter(i => i.severity === 'error')
-    const usbOk = $('usb-toggle')?.getAttribute('aria-pressed') === 'true'
-    const powerOk = ($('oled-inline-meta')?.textContent || '').includes('Power: ON')
+    const usbOk = usbConnected
+    const powerOk = powerOn
     const codeText = running ? savedSketch : $('code').value
     const circuitOnly = isCircuitOnlyCode(codeText)
     const hasButtonWait = /(IO15|SW1)\s*\(/i.test(codeText)
@@ -5062,6 +4974,12 @@ function renderSignals() {
   updateProbePorts()
   const auto = weather.auto
   for (const unit of units) {
+    if (unit.type === 'ir_object' && unit.irStatusBadge) {
+      const d = unit.sim.distance ?? 15
+      unit.irStatusBadge.textContent = d <= 10
+        ? 'ตรวจพบวัตถุ (0 / LOW)'
+        : 'ไม่พบวัตถุ (1 / HIGH)'
+    }
     if (unit.type === 'light_source') unit.envLightInput.input.disabled = auto
     if (unit.type === 'climate_chamber') {
       unit.envTempInput.input.disabled = auto
@@ -5069,7 +4987,7 @@ function renderSignals() {
     }
     if (unit.type === 'ir_object') unit.envDistanceInput.input.disabled = !!unit.sim.moving
   }
-  const level = usbConnected ? signalNetwork() : () => undefined
+  const level = signalNetwork()
   const nextPumpStreams = []
   const nextPumpVisuals = []
   let maxMotorSpeed = 0
@@ -5087,7 +5005,7 @@ function renderSignals() {
         log('⚠ หลอด LED ต้องต่อผ่านตัวต้านทาน 220Ω เพื่อป้องกันหลอดขาด')
       }
     } else if (unit.type === 'water_pump') {
-      const powered = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
+      const powered = level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
       const active = powered && unit.dockedTank?.sim.level !== 0
       const targetPot = resolvePumpTargetPot(unit)
       const fromTank = Boolean(unit.dockedTank)
@@ -5132,7 +5050,7 @@ function renderSignals() {
       unit.controlCard?.classList.toggle('pump-active', active)
       if (unit.statusEl) {
         unit.statusEl.textContent = !powered
-          ? 'ยังไม่เสียบสาย JST 2.0 (OFF · C↔NC)'
+          ? (boardPowered() ? 'ยังไม่เสียบสาย JST 2.0 (OFF · C↔NC)' : 'ไม่มีไฟเลี้ยง (OFF · C↔NC)')
           : active
             ? '⚡ ทำงาน (ON · C↔NO)'
             : 'พร้อมใช้งาน (OFF · C↔NC)'
@@ -5143,7 +5061,7 @@ function renderSignals() {
       unit._wasRelayActive = active
       unit.model.setSimState?.({ active, powered })
     } else if (unit.type === 'buzzer') {
-      const active = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
+      const active = level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
       const freq = unit.sim.freq ?? 1000
       unit.element.classList.toggle('pump-active', active)
       unit.controlCard?.classList.toggle('pump-active', active)
@@ -5158,7 +5076,7 @@ function renderSignals() {
       unit._wasBuzzerActive = active
       unit.model.setSimState?.({ active })
     } else if (unit.type === 'ultrasonic') {
-      const powered = usbConnected && level(unit.pins.VCC) === 1 && level(unit.pins.GND) === 0
+      const powered = level(unit.pins.VCC) === 1 && level(unit.pins.GND) === 0
       const dist = unit.sim.distance ?? 45
       unit.element.classList.toggle('powered', powered)
       unit.controlCard?.classList.toggle('powered', powered)
@@ -5167,8 +5085,8 @@ function renderSignals() {
       }
       unit.model.setSimState?.({ powered, distance: dist })
     } else if (unit.type === 'dc_motor') {
-      const fwd = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
-      const rev = usbConnected && level(unit.pins['+']) === 0 && level(unit.pins['-']) === 1
+      const fwd = level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
+      const rev = level(unit.pins['+']) === 0 && level(unit.pins['-']) === 1
       const active = fwd || rev
       let dir = rev ? -1 : 1
       let speed = active ? 1 : 0
@@ -5194,7 +5112,7 @@ function renderSignals() {
       if (active) maxMotorSpeed = Math.max(maxMotorSpeed, speed)
       unit.model.setSimState?.({ active, dir, speed })
     } else if (unit.type === 'mini_fan') {
-      const active = usbConnected && level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
+      const active = level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
       let speed = active ? 1 : 0
       if (active) {
         const board = units[0]
@@ -6125,8 +6043,8 @@ const home = houseBuilder({
   relayState(relay) {
     const pin = getRelayBoardPin(relay)
     const automatic = pin && running && modes[pin.name] === 'OUTPUT'
-    return {manual:usbConnected && !automatic, active:isRelayEnergized(relay),
-      message: !usbConnected ? 'เสียบ USB-C ก่อนทดสอบ' : automatic ? 'โค้ดกำลังควบคุม '+pin.port : ''}
+    return {manual:boardPowered() && !automatic, active:isRelayEnergized(relay),
+      message: !usbConnected ? 'เสียบ USB-C ก่อนทดสอบ' : !powerOn ? 'เปิดสวิตช์ Power ก่อนทดสอบ' : automatic ? 'โค้ดกำลังควบคุม '+pin.port : ''}
   },
   wireFan(existing, key, roomName) {
     pushHistory()
@@ -6155,7 +6073,7 @@ const home = houseBuilder({
     }
     if (unit.type === 'ldr01') syncLightPair(source, value)
   },
-  boardPower: () => powerOn && usbConnected,
+  boardPower: boardPowered,
   create(type) {
     const unit = addUnit(type)
     renderSignals()
@@ -6277,29 +6195,21 @@ if (savedState) restoreWorkspace(savedState)
 function switchWorkspace(nextMode) {
   if (devMode === nextMode) return
   if (restoringState || !$('manual').hidden || document.querySelector('dialog[open]')) return
-  const wasInSmartHome = home.open()
-  const smartTab = wasInSmartHome ? home.getTab?.() : null
-  clearTimeout(saveTimer)
-  // Smart Home owns a separate scene and layout. Changing teacher mode only
-  // changes feature access there; resetting the Lab would close the house and
-  // incorrectly route the user back to the board view.
-  if (wasInSmartHome) {
-    devMode = nextMode
-    updateModeTools()
-    weather.setDevMode(devMode)
-    home.refresh?.()
-    requestAnimationFrame(() => {
-      if (home.open() && home.getTab?.() === smartTab) home.sync()
-    })
-    return
-  }
+  if (!$('house-manual').hidden) closeManual()
+  const smartTab = home.open() ? home.getTab() : null
+
+  // Finish any paint stroke and persist it under the outgoing role's key.
+  home.close()
   if (openedBoard >= 0) {
     saveState(false)
     stop()
     cancelPin()
   }
+  clearTimeout(saveTimer)
   resetWorkspace(nextMode)
   restoreWorkspace(readSavedState())
+  // Only carry the tab across roles, never the scene, sketch or undo stack.
+  if (smartTab && openedBoard >= 0) home.show(smartTab)
   requestAnimationFrame(() => {
     labScene?.resume?.()
     drawWires()
@@ -6310,6 +6220,8 @@ function switchWorkspace(nextMode) {
 function resetWorkspace(nextMode) {
   home.close()
   home.restore([])
+  homeRoute = null
+  clearTimeout(sw1LatchTimer)
   devMode = nextMode
   updateModeTools()
   // Never expose an answer through Undo, the output panes or a pending action.
