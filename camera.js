@@ -274,7 +274,7 @@ export function initCamera(onChange, startMove, initialState = null, onCameraCha
     onViewChange()
   }, {capture:true, passive:false})
 
-  const inUiChrome = target => tools.contains(target) || Boolean(target?.closest?.('.lab-dock, .context-bar'))
+  const inUiChrome = target => tools.contains(target) || Boolean(target?.closest?.('.lab-dock, .context-bar, .missions-panel, .nkp-knob-popup'))
   surface.addEventListener('contextmenu', event => {
     if (handActive() && !inUiChrome(event.target)) event.preventDefault()
   })
@@ -283,7 +283,8 @@ export function initCamera(onChange, startMove, initialState = null, onCameraCha
     if (event.target.closest('.rotate-gizmo') && event.button === 0) return
     if (!handActive()) {
       if (event.button !== 0 || drag) return
-      if (event.target.closest('.pin, .unit, .model-control, #wires path')) return
+      if (world.classList.contains('wiring-active')) return
+      if (event.target.closest('.pin, .unit, .model-control, button, #wires path, #wires circle, .wire-waypoint, .wire-mid-handle, [data-index]')) return
       surface.setPointerCapture(event.pointerId)
       drag = {id:event.pointerId, x:event.clientX, y:event.clientY, pan:true}
       surface.classList.add('panning')

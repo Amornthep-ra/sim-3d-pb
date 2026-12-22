@@ -34,7 +34,10 @@
 .world-wrap:not(.hand-mode) :is(.unit, .unit-caption, .model-control) {
   cursor: pointer;
 }
-.hand-mode #world .pin, .hand-mode #wires path[data-index] {
+.hand-mode #world .pin,
+.hand-mode #wires path[data-index],
+.hand-mode #wires .wire-waypoint,
+.hand-mode #wires .wire-mid-handle {
   pointer-events: none;
 }
 .camera-tools {
