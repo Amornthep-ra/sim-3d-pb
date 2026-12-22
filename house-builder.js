@@ -7,7 +7,7 @@ import * as THREE from 'three'
 import { makeProp } from './house-props.js'
 import { renderSceneSnapshot } from './parts-three.js'
 
-export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relayState,adjustSensor,boardPower,plugSensor,onOpen,onClose}) {
+export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relayState,adjustSensor,sensorIsAutomatic,boardPower,plugSensor,onOpen,onClose}) {
   const root = document.getElementById('house-builder')
   const toggle = document.getElementById('house-toggle')
   const q = selector => root.querySelector(selector)
@@ -66,6 +66,22 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       (!['relay01','mini_fan','dc_motor','water_pump','buzzer'].includes(u.type) && u.element.classList.contains('powered'))
     return {on:!!on, speed, angle:u.servoAngle ?? 0}
   }
+  function refreshReading(group, unit) {
+    const auto = sensorIsAutomatic(unit)
+    const status = group.querySelector('small')
+    const text = auto ? 'อัตโนมัติ' : 'ปรับเอง'
+    if (status.textContent !== text) status.textContent = text
+    status.classList.toggle('auto', auto)
+    for (const input of group.querySelectorAll('input')) {
+      const field = input.dataset.field
+      const value = unit.sim[field]
+      const output = input.previousElementSibling
+      const reading = value + (field === 'temp' ? '°C' : '%')
+      if (output.textContent !== reading) output.textContent = reading
+      if (input.valueAsNumber !== value) input.valueAsNumber = value
+      input.disabled = auto
+    }
+  }
   function render(force=true) {
     if (!view || !open()) return
     const states = new Map()
@@ -77,17 +93,9 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     const key = JSON.stringify([...states])
     if (force || key !== lastStatus) view.render(plan,selected,states)
     lastStatus = key
-    for (const control of q('.hb-tools').querySelectorAll('[data-reading]')) {
-      const unit = find(Number(control.dataset.reading))
-      if (!unit) continue
-      const sensor = unit.type === 'dht11' || unit.type === 'ldr01'
-      const value = unit.type === 'dht11' ? unit.sim.temp : unit.sim.light
-      const active = states.get(unit.id)?.on
-      const text = sensor ? value + (unit.type === 'dht11' ? ' °C' : '%') : active ? 'เปิด' : 'ปิด'
-      const output = control.querySelector('output')
-      if (output.textContent !== text) output.textContent = text
-      if (sensor) control.querySelector('input').value = value
-      else control.classList.toggle('active', !!active)
+    for (const group of q('.hb-tools').querySelectorAll('[data-reading]')) {
+      const unit = find(Number(group.dataset.reading))
+      if (unit) refreshReading(group, unit)
     }
     const test = q('#hb-fan-test')
     const relay = test && find(Number(test.dataset.relay))
@@ -188,6 +196,8 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     render()
   }
   function choose(key,toggle=false) {
+    // A floor button also sets the material for subsequent room and fill strokes.
+    if (Object.hasOwn(floors,key)) material = key
     if (toggle && key === tool && key !== 'select') key='select'
     tool = key
     root.dataset.tool = key
@@ -195,15 +205,17 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
     updateTurnButton()
     view?.setTool(key)
     for (const node of root.querySelectorAll('[data-tool]')) node.setAttribute('aria-pressed',String(node.dataset.tool===key))
+    const materialLabel = q('.hb-floor-choice')
+    if (materialLabel) materialLabel.textContent = 'สร้างห้อง / เติมพื้น · ' + floors[material]
     const prompt = {
-      room:'ลากจากมุมหนึ่งไปอีกมุมเพื่อสร้างห้องพร้อมพื้น',
-      fill:'เลือกวัสดุพื้น แล้วคลิกด้านในห้องที่ปิดครบทุกด้าน',
+      room:'ลากจากมุมหนึ่งไปอีกมุมเพื่อสร้างห้อง · ' + floors[material],
+      fill:'คลิกภายในห้องที่ปิดครบทุกด้านเพื่อเปลี่ยนพื้น · ' + floors[material],
       door:'คลิกกำแพงเพื่อติดตั้งประตู', window:'คลิกกำแพงเพื่อติดตั้งหน้าต่าง',
       select:tab==='circuit'?'เลือกอุปกรณ์ในบ้านหรือพอร์ตบนบอร์ดเพื่อดูสาย':'เริ่มด้วยเครื่องมือสร้างห้อง · เลื่อนล้อเพื่อซูม', pan:'ลากเพื่อเลื่อนแผนที่',
       copy:'คลิกช่องว่างเพื่อวางสำเนา', move:'เลือกช่องว่างปลายทาง', erase:'โหมดลบ: คลิกหรือลากเพื่อลบวัตถุและพื้น',
       paint:'เลือกสีแล้วลากบนกำแพงที่สร้างไว้', wall:'ลากเพื่อสร้างกำแพง · กด R เพื่อเปลี่ยนแนว',
     }
-    say(prompt[key] ?? (Object.hasOwn(items,key) ? 'คลิกเพื่อวางหลายชิ้น · กดปุ่มเดิมซ้ำหรือ Esc เพื่อยกเลิก' : Object.hasOwn(floors,key) ? 'ลากเป็นสี่เหลี่ยมเพื่อปู'+floors[key] : key.startsWith('unit-') || key.startsWith('new-') ?
+    say(prompt[key] ?? (Object.hasOwn(items,key) ? 'คลิกเพื่อวางหลายชิ้น · กดปุ่มเดิมซ้ำหรือ Esc เพื่อยกเลิก' : Object.hasOwn(floors,key) ? floors[key]+' · ลากเพื่อปูเอง หรือกดสร้างห้อง / เติมพื้น' : key.startsWith('unit-') || key.startsWith('new-') ?
       'แตะช่องที่จะติดตั้ง • ต่อสายจริงที่หน้าวงจร' : 'เลือกช่องหรือลากเพื่อวาง · กด R เพื่อหมุน'))
   }
   function changeMode(next,keepSelection=false) {
@@ -296,23 +308,34 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
         empty.textContent='ยังไม่มีอุปกรณ์ในบ้านที่ปรับค่าได้'
         area.append(empty,btn('ไปแท็บต่อวงจร',()=>changeMode('circuit')))
       }
-      function range(unit,label,min,max,value,field,suffix) {
-        const row=document.createElement('label')
-        row.className='hb-home-setting'
-        const output=document.createElement('output')
-        const input=document.createElement('input')
-        Object.assign(input,{type:'range',min,max,value})
-        const paint=()=>{ output.textContent=input.value+suffix }
-        input.oninput=()=>{ paint(); adjustSensor(unit,input.valueAsNumber,field) }
-        paint(); row.append(label,output,input); area.append(row)
-      }
       for (const unit of adjustable) {
-        section(name(unit))
-        if (unit.type==='ldr01') range(unit,'แสง',0,100,unit.sim.light,'light','%')
-        else {
-          range(unit,'อุณหภูมิ',0,50,unit.sim.temp,'temp','°C')
-          range(unit,'ความชื้น',0,100,unit.sim.humid,'humid','%')
+        const group=document.createElement('div')
+        group.className='hb-readings'
+        group.dataset.reading=unit.id
+        const heading=document.createElement('h4')
+        heading.append(name(unit),document.createElement('small'))
+        group.append(heading)
+        function range(label,field,max) {
+          const row=document.createElement('label')
+          row.className='hb-home-setting'
+          const input=document.createElement('input')
+          Object.assign(input,{type:'range',min:0,max})
+          input.dataset.field=field
+          input.setAttribute('aria-label',name(unit)+' '+label)
+          input.oninput=()=>{
+            adjustSensor(unit,input.valueAsNumber,field)
+            refreshReading(group, unit)
+          }
+          row.append(label,document.createElement('output'),input)
+          group.append(row)
         }
+        if (unit.type==='ldr01') range('แสง','light',100)
+        else {
+          range('อุณหภูมิ','temp',50)
+          range('ความชื้น','humid',100)
+        }
+        refreshReading(group, unit)
+        area.append(group)
       }
       const other=placed.filter(u=>!adjustable.includes(u))
       if (other.length) {
@@ -323,7 +346,10 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       return
     }
     if (tab === 'build') {
-      section('โครงสร้าง')
+      const choice = document.createElement('h4')
+      choice.className = 'hb-floor-choice'
+      choice.setAttribute('aria-live','polite')
+      area.append(choice)
       option('room','สร้างห้อง')
       for (const k of ['wall','door','window']) option(k,items[k])
       option('fill','เติมพื้น')
@@ -541,10 +567,9 @@ export function houseBuilder({getUnits,getWires,create,save,goWire,wireFan,relay
       if (e.key==='Escape') { choose('select'); inspect(-1) }
       if (['Delete','Backspace'].includes(e.key) && selected>=0) {
         e.preventDefault()
-        const c=plan[selected]
-        if(c.item) removeItem(c)
-        else c.floor=null
-        commit()
+        const draft = drawShape(plan,'erase',selected,selected)
+        if (draft.apply()) commit()
+        say(draft.message)
       }
     },
     snapshot:()=>packPlan(plan,getUnits()),

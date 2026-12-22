@@ -138,3 +138,24 @@ label.hb-reading output,.hb-reading.active output {color:#5ae4c2}
 }
 #house-builder #hb-ports .ready {background:#0e3047;color:#7dd3fc;border-color:#38bdf8}
 #hb-ports .ready small {color:inherit}
+
+.hb-readings {grid-column:1/-1;display:grid;gap:6px}
+.hb-readings h4 {display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.hb-readings small {font-size:11px;color:#b3c9df}
+.hb-readings small.auto {color:#70e5c8}
+.hb-readings input:disabled {opacity:.65;cursor:not-allowed}
+
+/* Keep four related guide cards in pairs when there is room. */
+#house-manual .manual-grid-2 {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+}
+#house-manual [data-house-panel="start"] .manual-grid-2 {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  margin-bottom: 12px;
+}
+#house-manual .manual-info-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
