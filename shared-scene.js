@@ -351,9 +351,9 @@ export function createLabScene(world) {
   }
   function hitBoardControl(event) {
     const ray = controlRay(event)
-    for (const { model } of models.values()) {
+    for (const [unit, { model }] of models.entries()) {
       const hit = model.hitControl?.(ray)
-      if (hit) return { model, hit, ray }
+      if (hit) return { unit, model, hit, ray }
     }
     return null
   }
@@ -363,18 +363,19 @@ export function createLabScene(world) {
     }
     const found = hitBoardControl(event)
     canvas.style.cursor = found ? 'pointer' : ''
+    const isV2 = found?.unit?.boardId === 'nkp_v2'
     canvas.title = found?.hit.name === 'knob'
       ? `Potentiometer: ${found.model.getHardwareState?.()?.knobValue ?? 0}`
       : found?.hit.name === 'sw1'
-        ? 'SW1 / GPIO15'
+        ? (isV2 ? 'SW OK / GPIO13' : 'SW1 / GPIO15')
         : found?.hit.name === 'oled'
           ? 'เปิดหน้าจอ OLED'
           : found?.hit.name === 'power'
-            ? 'สวิตช์ Power'
+            ? 'สวิตช์ Power ON/OFF'
             : found?.hit.name === 'en'
-              ? 'Reset / EN'
+              ? 'EN / Reset'
               : found?.hit.name === 'boot'
-                ? 'BOOT'
+                ? 'BOOT / GPIO0'
                 : ''
   })
   canvas.addEventListener('pointerdown', event => {
@@ -388,7 +389,9 @@ export function createLabScene(world) {
     invalidate()
   })
   window.addEventListener('pointerup', () => {
-    if (activeBoardControl?.hit.name === 'sw1') activeBoardControl.model.releaseControl('sw1')
+    if (activeBoardControl && ['sw1', 'en', 'boot'].includes(activeBoardControl.hit.name)) {
+      activeBoardControl.model.releaseControl(activeBoardControl.hit.name)
+    }
     activeBoardControl = null
     invalidate()
   })
@@ -601,7 +604,7 @@ export function createLabScene(world) {
   function createUnit(unit, element, overlay) {
     element.classList.add('webgl-model')
     element.append(overlay)
-    const model = buildLabModel(unit.type)
+    const model = buildLabModel(unit.type, unit.boardId)
     const { group } = model
     scene.add(group)
     const board = unit.type === 'board'

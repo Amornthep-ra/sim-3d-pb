@@ -6,7 +6,9 @@ export const devices = {
   mini_fan:['fan','พัดลม'], relay01:['device','Relay RM01'], buzzer:['device','Buzzer'],
   ldr01:['device','LDR01'], dht11:['device','DHT11'], sensor:['device','DHT22'],
   ir_sensor:['device','IR Sensor'], ultrasonic:['device','HC-SR04'], switch:['device','สวิตช์'],
-  soil01:['device','Soil01'], water_pump:['device','ปั๊มน้ำ'], dc_motor:['device','มอเตอร์']
+  soil01:['device','Soil01'], water_pump:['device','ปั๊มน้ำ'], dc_motor:['device','มอเตอร์'],
+  line_sensor:['line_sensor','แถบจับเส้น 5-CH'], color_sensor:['color_sensor','เซนเซอร์สี RGB'],
+  imu_sensor:['imu_sensor','ไจโร IMU'],
 }
 const validColor = c => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c)
 export const emptyPlan = () => Array.from({length:size*size},() => ({

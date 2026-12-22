@@ -227,3 +227,120 @@ export function drawNkp(canvas,flat=false) {
     c.restore()
   }
 }
+
+export function drawNkpV2(canvas, flat = false) {
+  canvas.width = flat ? 750 : 620
+  canvas.height = flat ? 540 : 460
+  const c = canvas.getContext('2d')
+  c.save()
+  if (flat) c.scale(3, 3)
+  else {
+    c.translate(310, 230)
+    c.rotate(-.17)
+    c.scale(1.92, 1.67)
+    c.translate(-width / 2, -height / 2)
+  }
+
+  // Royal blue carrier PCB matching NKP_V2.jpg
+  const coat = c.createLinearGradient(0, 0, width, height)
+  coat.addColorStop(0, '#2265c8')
+  coat.addColorStop(.55, '#1550a8')
+  coat.addColorStop(1, '#0d3679')
+  rect(c, 0, 0, width, height, coat)
+  for (let i = 0; i < 28; i++) {
+    const y = 14 + (i * 7) % 150
+    const x = 38 + (i * 29) % 165
+    trace(c, [[x, y], [x + 12, y], [x + 19, y + 6], [Math.min(x + 48, 224), y + 6]], '#6aa6ff55')
+    circle(c, x, y, .8, '#d4c382')
+  }
+  for (const [x, y] of [[8, 8], [242, 8], [8, 172], [242, 172]]) mount(c, x, y)
+
+  // Left dual columns of white JST 2.0 sockets
+  const drawJst = (x, y) => {
+    rect(c, x - 6.2, y - 7.5, 12.4, 15, '#e8e8e2')
+    rect(c, x - 4.8, y - 6.1, 9.6, 12.2, '#cfd3ce')
+    for (const dy of [-3.6, 0, 3.6]) rect(c, x - 1.4, y + dy - .8, 2.8, 1.6, '#434b4d')
+  }
+  for (const y of [31, 50, 69, 88, 107, 126, 145]) drawJst(14, y)
+  for (const y of [31, 50, 69, 88, 107, 126, 145]) drawJst(35, y)
+  // Bottom-left tactile SW OK button (IO13)
+  rect(c, 18, 157, 14, 14, '#c7cbd1')
+  circle(c, 25, 164, 4.4, '#1b2026')
+  circle(c, 25, 164, 3.1, '#2f3740')
+
+  // Center-left black ESP32 DevKit module with USB-C at bottom
+  rect(c, 55, 22, 66, 134, '#1b2025')
+  for (let i = 0; i < 15; i++) {
+    for (const px of [58, 118]) {
+      circle(c, px, 27 + i * 7.8, 1.6, '#d3b66f')
+      circle(c, px, 27 + i * 7.8, .75, '#3b4144')
+    }
+  }
+  const shield = c.createLinearGradient(65, 34, 111, 82)
+  shield.addColorStop(0, '#eef1ee')
+  shield.addColorStop(.45, '#b6bebc')
+  shield.addColorStop(1, '#8f9897')
+  rect(c, 65, 34, 46, 48, shield)
+  text(c, 'ESP32', 74, 52, 6.5, '#3c4647')
+  text(c, 'WROOM', 73, 62, 5.2, '#4c5758')
+  rect(c, 81, 96, 14, 16, '#101418')
+  rect(c, 64, 134, 8, 8, '#adb5b8')
+  circle(c, 68, 138, 2.3, '#23272c')
+  rect(c, 104, 134, 8, 8, '#adb5b8')
+  circle(c, 108, 138, 2.3, '#23272c')
+  rect(c, 77, 137, 22, 22, '#cfd6db')
+  rect(c, 80, 151, 16, 6, '#394248')
+
+  // Top-right 5-channel Servo header above OLED
+  for (let i = 0; i < 5; i++) {
+    const sx = 149 + i * 9.5
+    rect(c, sx - 2.6, 5, 5.2, 4.5, '#d6a42b')
+    rect(c, sx - 2.6, 9.5, 5.2, 4.5, '#c23f3c')
+    rect(c, sx - 2.6, 14, 5.2, 4.5, '#1f252c')
+  }
+
+  // Blue 0.96" OLED display module
+  rect(c, 134, 24, 70, 68, '#175498')
+  for (const [hx, hy] of [[138, 28], [200, 28], [138, 88], [200, 88]]) circle(c, hx, hy, 2.6, '#d8d5c2')
+  rect(c, 136, 36, 66, 43, '#0f1b38')
+  rect(c, 139, 39, 60, 37, '#1d2d66')
+  rect(c, 155, 80, 28, 10, '#a37238')
+
+  // Right-edge 8-pin green motor terminal block (M4..M1) + 8 direction LEDs
+  for (let i = 0; i < 8; i++) {
+    const ly = 24 + i * 14.5
+    circle(c, 217, ly + 4, 3.2, '#c8d6e4')
+    circle(c, 217, ly + 4, 2.1, '#eef5fc')
+    rect(c, 226, ly - 3, 21, 14.5, '#3b9b53')
+    rect(c, 228, ly - 1.5, 17, 11.5, '#2b7d40')
+    circle(c, 236.5, ly + 4.2, 3.7, '#d8ded6')
+    trace(c, [[234, ly + 4.2], [239, ly + 4.2]], '#47524c')
+  }
+
+  // Silver electrolytic capacitors
+  for (const [cx, cy, r] of [[190, 108, 9], [181, 131, 9.5], [132, 154, 7]]) {
+    circle(c, cx, cy, r, '#c7cfd6')
+    circle(c, cx, cy, r * .78, '#dfe5eb')
+    trace(c, [[cx - r * .5, cy], [cx + r * .5, cy]], '#7b8792')
+  }
+
+  // Bottom-right silver slide power switch + 2-pin green POWER IN terminal
+  rect(c, 161, 152, 34, 18, '#d2d8dd')
+  rect(c, 174, 158, 9, 17, '#21262c')
+  for (let i = 0; i < 2; i++) {
+    const px = 207 + i * 16
+    rect(c, px, 152, 16, 20, '#3b9b53')
+    circle(c, px + 8, 162, 4.2, '#d8ded6')
+    trace(c, [[px + 5, 162], [px + 11, 162]], '#47524c')
+  }
+
+  text(c, 'NKP_V2', 135, 149, 7.5, '#eef5ff')
+  text(c, 'SW', 33, 173, 4.2, '#dbeafe')
+  text(c, 'M1-M4', 206, 142, 4.2, '#dbeafe')
+  c.restore()
+}
+
+export function drawBoardPreview(canvas, board, flat = false) {
+  if (board?.id === 'nkp_v2') return drawNkpV2(canvas, flat)
+  return drawNkp(canvas, flat)
+}

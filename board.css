@@ -77,7 +77,10 @@
   z-index: 30;
 }
 
-/* Give the single supported board a legible preview on narrow screens too. */
+/* Give the supported board cards a balanced, legible preview grid. */
+#cards {
+  grid-template-columns: repeat(auto-fit, minmax(260px, 360px));
+}
 #cards:has(> :only-child) {
   grid-template-columns: minmax(0, 360px);
 }
@@ -934,21 +937,49 @@
   outline: 2px solid #67e8f9;
   outline-offset: 2px;
 }
+.nkp-sw1-hotspot:hover {
+  outline: 2px solid rgba(56, 189, 248, .85);
+  background: rgba(56, 189, 248, .16);
+}
 .nkp-sw1-hotspot.pressed {
   transform: scale(.82);
-  background: rgba(239, 68, 68, .12);
+  background: rgba(239, 68, 68, .18);
   box-shadow: 0 0 12px rgba(239, 68, 68, .72);
 }
+.nkp-tactile-hotspot {
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 6px;
+}
+.nkp-tactile-hotspot:hover {
+  outline: 2px solid rgba(56, 189, 248, .85);
+  background: rgba(56, 189, 248, .18);
+}
+.nkp-tactile-hotspot.pressed {
+  transform: scale(.82);
+  background: rgba(56, 189, 248, .32);
+  box-shadow: 0 0 10px rgba(56, 189, 248, .7);
+}
 .nkp-power-hotspot {
-  width: 18px;
-  height: 30px;
-  margin: -15px 0 0 -9px;
+  width: 22px;
+  height: 34px;
+  margin: -17px 0 0 -11px;
   border: 0;
-  border-radius: 5px;
+  border-radius: 6px;
   background: transparent;
   box-shadow: none;
   color: transparent;
   font-size: 0;
+}
+.nkp-power-hotspot.horizontal {
+  width: 44px;
+  height: 26px;
+  margin: -13px 0 0 -22px;
+}
+.nkp-power-hotspot:hover {
+  outline: 2px solid rgba(96, 165, 250, .85);
+  background: rgba(96, 165, 250, .14);
 }
 .nkp-oled-hotspot {
   border-radius: 5px;

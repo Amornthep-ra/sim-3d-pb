@@ -1,11 +1,10 @@
-import { nkpBoard, portAliases } from '../nkp-board.js'
+import { getBoardAliases, nkpBoard } from '../nkp-board.js'
 import { resolvePinName } from './compiler.js'
 
 // Cooperative execution: the browser owns scheduling and can stop between slices.
 const MAX_STEPS = 400
 const MAX_EXPRESSION_NODES = 4096
 const MAX_DEPTH = 128
-const servoPins = new Set([portAliases.SERVO1, portAliases.SERVO2, portAliases.SERVO3, portAliases.SERVO4])
 
 function numeric(value) {
   const n = Number(value)
@@ -16,9 +15,9 @@ function numeric(value) {
 function convert(type, value) {
   if (type === 'String') return String(value ?? '')
   if (type === 'bool' || type === 'boolean') return Number(Boolean(value))
-  // The motor channels on NKP_ONE have symbolic addresses rather than GPIO numbers.
+  // The motor channels on PrinceBot boards have symbolic addresses rather than GPIO numbers.
   if (type === 'int' || type === 'long' || type === 'short' || type === 'byte' || type === 'char') {
-    if (value === 'M1' || value === 'M2') return value
+    if (value === 'M1' || value === 'M2' || value === 'M3' || value === 'M4') return value
     if (type === 'char' && typeof value === 'string') return value
     return Math.trunc(numeric(value))
   }
@@ -26,6 +25,9 @@ function convert(type, value) {
 }
 
 export function createInterpreter(program, hardware, board = nkpBoard) {
+  const aliases = getBoardAliases(board)
+  const servoPins = new Set(board.servoPins ?? ['GPIO23', 'GPIO19', 'GPIO18', 'GPIO5'])
+  const motorChannels = board.motorChannels ?? ['M1', 'M2']
   const globals = { locals: new Map(), parent: null }
   let scope = globals
   const modes = new Map()
@@ -133,7 +135,9 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
     }
     if (expr.kind === 'hwRead') {
       const pin = yield* pinName(expr.pin, depth, expr.fn)
-      if (expr.fn === 'analogRead' && pin === 'GPIO36') return hardware.read('knobRead', '36')
+      if (expr.fn === 'analogRead' && pin === 'GPIO36' && board.hasKnob !== false) {
+        return hardware.read('knobRead', '36')
+      }
       return hardware.read(expr.fn, pin)
     }
     if (expr.kind === 'nkpKnob') {
@@ -146,11 +150,21 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
     }
     if (expr.kind === 'nkpAnalog') {
       const ch = Math.trunc(numeric(yield* evaluate(expr.arg, depth + 1)))
-      if (!Number.isInteger(ch) || ch < 0 || ch > 8) {
-        throw Error('analog() รองรับช่อง A0–A8 (ระบุเลข 0 ถึง 8)')
+      const pin = aliases['A' + ch]
+      if (!Number.isInteger(ch) || !pin) {
+        throw Error(board.id === 'nkp_v2'
+          ? 'analog() บน NKP_V2 รองรับช่อง A1–A7 และ A12–A14'
+          : 'analog() รองรับช่อง A0–A8 (ระบุเลข 0 ถึง 8)')
       }
-      const pin = portAliases['A' + ch]
       return hardware.read('analogRead', pin)
+    }
+    if (expr.kind === 'nkpColor') {
+      const ch = Math.trunc(numeric(yield* evaluate(expr.arg, depth + 1)))
+      return hardware.read('readColor', String(ch))
+    }
+    if (expr.kind === 'nkpAngle') {
+      const axis = Math.trunc(numeric(yield* evaluate(expr.arg, depth + 1)))
+      return hardware.read('readAngle', String(axis))
     }
     if (expr.kind === 'ultrasonicRead') {
       const trig = yield* pinName(expr.trigPin, depth, 'ultrasonicRead')
@@ -343,7 +357,9 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
       }
       case 'servoAttach': {
         const pin = yield* pinName(stmt.pin)
-        if (!servoPins.has(pin)) throw Error('Servo รองรับพอร์ต SERVO 1–4 (GPIO23, GPIO19, GPIO18, GPIO5) เท่านั้น')
+        if (!servoPins.has(pin)) {
+          throw Error(`Servo รองรับพอร์ต SERVO 1–${servoPins.size} (${[...servoPins].join(', ')}) เท่านั้น`)
+        }
         hardware.servoAttach(stmt.name, pin)
         break
       }
@@ -353,7 +369,7 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         break
       case 'nkpServo': {
         const ch = Math.round(numeric(yield* evaluate(stmt.channelExpr)))
-        if (ch < 1 || ch > 4) throw Error('servo() รองรับช่อง 1 ถึง 4 เท่านั้น')
+        if (ch < 1 || ch > servoPins.size) throw Error(`servo() รองรับช่อง 1 ถึง ${servoPins.size} เท่านั้น`)
         const angle = Math.round(Math.max(0, Math.min(180, numeric(yield* evaluate(stmt.angleExpr)))))
         hardware.nkpServo?.(ch, angle)
         hardware.render?.()
@@ -361,8 +377,10 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
       }
       case 'nkpMotor': {
         const ch = Math.round(numeric(yield* evaluate(stmt.channelExpr)))
-        if (ch < 1 || ch > 2) throw Error('motor() รองรับช่อง 1 (M1) หรือ 2 (M2) เท่านั้น')
-        const pin = ch === 1 ? 'M1' : 'M2'
+        if (ch < 1 || ch > motorChannels.length) {
+          throw Error(`motor() รองรับช่อง 1 ถึง ${motorChannels.length} (${motorChannels.join(', ')}) เท่านั้น`)
+        }
+        const pin = motorChannels[ch - 1]
         const spd = Math.max(-100, Math.min(100, numeric(yield* evaluate(stmt.speedExpr))))
         modes.set(pin, 'OUTPUT')
         if (hardware.nkpMotor) hardware.nkpMotor(ch, spd)
@@ -375,7 +393,7 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
       }
       case 'nkpMotorStop': {
         const ch = stmt.channelExpr ? Math.round(numeric(yield* evaluate(stmt.channelExpr))) : 0
-        const targets = ch === 1 ? ['M1'] : ch === 2 ? ['M2'] : ['M1', 'M2']
+        const targets = ch >= 1 && ch <= motorChannels.length ? [motorChannels[ch - 1]] : motorChannels
         for (const pin of targets) modes.set(pin, 'OUTPUT')
         if (hardware.nkpMotorStop) hardware.nkpMotorStop(ch)
         else {

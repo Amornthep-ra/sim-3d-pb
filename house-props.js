@@ -186,6 +186,71 @@ export function makeProp(type, color) {
     box(0,.451,0,.388,.068,.15,dark,.018)
     box(0,.747,0,.923,.54,.068,dark,.022)
     glow(box(0,.747,.039,.87,.479,.018,'#152234'),'#4dcafa')
+  } else if(type==='line_sensor') {
+    // Floor-mounted smart path / robot 5-channel line tracking bar
+    box(0,.025,0,.86,.03,.32,'#e2e8f0',.008)
+    box(0,.042,0,.18,.006,.32,'#111827')
+    box(0,.105,0,.74,.09,.24,'#142540',.02)
+    const leds = []
+    for (let i = 0; i < 5; i++) {
+      const lx = -.24 + i * .12
+      box(lx,.075,.07,.065,.04,.06,'#0f172a',.008)
+      const led = cyl(lx,.165,0,.028,.025,'#1e3a2f')
+      led.material = led.material.clone()
+      leds.push(led)
+    }
+    root.userData.update = state => {
+      const norm = THREE.MathUtils.clamp((state.linePos ?? 50) / 100, 0, 1) * 4
+      leds.forEach((led, i) => {
+        const hit = Boolean(state.on) && Math.abs(norm - i) < 0.85
+        led.material.emissive.set(hit ? '#22c55e' : 0)
+        led.material.emissiveIntensity = hit ? 2.4 : 0
+      })
+    }
+  } else if(type==='color_sensor') {
+    // Smart RGB color detector node with live colored optical ring
+    box(0,.095,0,.46,.17,.46,'#2d1c5a',.035)
+    cyl(0,.19,0,.14,.045,'#111827')
+    const lens = cyl(0,.22,0,.095,.03,'#7dd3fc')
+    lens.material = lens.material.clone()
+    const halo = mesh(new THREE.TorusGeometry(.16,.024,10,24),'#ef4444',0,.215,0)
+    halo.rotation.x = Math.PI / 2
+    halo.material = halo.material.clone()
+    root.userData.update = state => {
+      const c = new THREE.Color(
+        THREE.MathUtils.clamp((state.r ?? 220) / 255, 0, 1),
+        THREE.MathUtils.clamp((state.g ?? 60) / 255, 0, 1),
+        THREE.MathUtils.clamp((state.b ?? 60) / 255, 0, 1),
+      )
+      halo.material.color.copy(c)
+      halo.material.emissive.copy(c)
+      halo.material.emissiveIntensity = state.on ? 2.2 : 0.35
+      lens.material.emissive.set(state.on ? '#e0f2fe' : 0)
+      lens.material.emissiveIntensity = state.on ? 1.4 : 0
+    }
+  } else if(type==='imu_sensor') {
+    // Smart 6-axis Gyro / tilt sensor with live tilting gimbal indicator
+    box(0,.085,0,.48,.15,.48,'#1550a8',.035)
+    box(0,.17,0,.16,.04,.16,'#111827',.01)
+    const led = cyl(.15,.175,.12,.032,.025,'#1e3a2f')
+    led.material = led.material.clone()
+    const gimbal = new THREE.Group()
+    gimbal.position.set(0,.34,0)
+    root.add(gimbal)
+    const ring = mesh(new THREE.TorusGeometry(.15,.02,10,24),'#38bdf8',0,0,0,gimbal)
+    ring.rotation.x = Math.PI / 2
+    const pointer = mesh(new THREE.ConeGeometry(.045,.15,12),'#f97316',0,0,.15,gimbal)
+    pointer.rotation.x = Math.PI / 2
+    root.userData.update = state => {
+      gimbal.rotation.set(
+        THREE.MathUtils.degToRad(state.pitch ?? 0),
+        THREE.MathUtils.degToRad(-(state.yaw ?? 0)),
+        THREE.MathUtils.degToRad(state.roll ?? 0),
+        'YXZ',
+      )
+      led.material.emissive.set(state.on ? '#22c55e' : 0)
+      led.material.emissiveIntensity = state.on ? 2.2 : 0
+    }
   } else {
     const board=type==='board'
     box(0,.107,0,board ? .79:.455,.215,board ? .56:.444,accent,.032)

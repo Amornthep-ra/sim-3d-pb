@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { buildNkpV2Board } from './nkp-v2-three.js'
 
 const BOARD_WIDTH = 250
 const BOARD_HEIGHT = 180
@@ -218,15 +219,20 @@ function addEsp32Module(group) {
   roundedBox(group, 84, 114, 14, 14, 0.5, 9.75, standard('#11171b', 0.8), 0.6)
   horizontalCylinder(group, 86, 119, 14, 8.5, 30, '#101518')
   label(group, '220uF', 79, 115, 14, 3.5, { z: 22.45, color: '#c4c9c4', size: 90 })
+  const espButtons = {}
   for (const x of [73, 105]) {
-    roundedBox(group, x, 138, 7, 8, 2, 7.1, standard('#97a5a0', 0.34, 0.48), 0.6)
-    const control = cylinder(group, x + 3.5, 142, 2.2, 0.65, 9.2, '#20262a', { roughness: 0.82 })
-    control.userData.control = x === 73 ? 'en' : 'boot'
+    const controlName = x === 73 ? 'en' : 'boot'
+    const housing = roundedBox(group, x, 138, 7, 8, 2, 7.1, standard('#97a5a0', 0.34, 0.48), 0.6)
+    housing.userData.control = controlName
+    const cap = cylinder(group, x + 3.5, 142, 2.2, 0.65, 9.2, '#20262a', { roughness: 0.82 })
+    cap.userData.control = controlName
+    espButtons[controlName] = cap
   }
 
   roundedBox(group, 82, 151, 20, 21, 6, 7.1, standard('#aab7b9', 0.3, 0.64), 1.5)
   roundedBox(group, 85, 155, 14, 10, 2.3, 12.6, standard('#252c30', 0.5, 0.3), 0.9)
   roundedBox(group, 86.5, 157, 11, 6, 0.6, 14.8, standard('#080d11', 0.88), 0.5)
+  return espButtons
 }
 
 function addDisplay(group) {
@@ -343,9 +349,11 @@ function addServoHeaders(group) {
 }
 
 function addButton(group) {
-  cylinder(group, 229, 97, 15, 7, 2.3, '#111517', { roughness: 0.76 })
-  cylinder(group, 229, 97, 11.5, 13, 8.5, '#d62c31', { roughness: 0.28 })
+  const base = cylinder(group, 229, 97, 15, 7, 2.3, '#111517', { roughness: 0.76 })
+  const stem = cylinder(group, 229, 97, 11.5, 13, 8.5, '#d62c31', { roughness: 0.28 })
   const button = cylinder(group, 229, 97, 9.8, 0.5, 21.3, '#ed4a43', { roughness: 0.22 })
+  base.userData.control = 'sw1'
+  stem.userData.control = 'sw1'
   button.userData.control = 'sw1'
   return button
 }
@@ -375,9 +383,11 @@ function addCapacitors(group) {
 }
 
 function addPowerSwitch(group) {
-  roundedBox(group, 230, 129, 13, 26, 6, 3.5, standard('#858c88', 0.35, 0.4), 1)
-  roundedBox(group, 233, 133, 7, 17, 2, 8.8, standard('#171d20', 0.46), 0.8)
+  const housing = roundedBox(group, 230, 129, 13, 26, 6, 3.5, standard('#858c88', 0.35, 0.4), 1)
+  const slot = roundedBox(group, 233, 133, 7, 17, 2, 8.8, standard('#171d20', 0.46), 0.8)
   const lever = roundedBox(group, 234, 135, 5, 10, 1.4, 10.2, standard('#30383a', 0.37), 0.6)
+  housing.userData.control = 'power'
+  slot.userData.control = 'power'
   lever.userData.control = 'power'
   return lever
 }
@@ -431,7 +441,7 @@ export function buildBoard(group) {
   addMountingHoles(group)
   addSockets(group)
   const knob = addPotentiometer(group)
-  addEsp32Module(group)
+  const espButtons = addEsp32Module(group)
   const oled = addDisplay(group)
   const drawOled = oled.drawOled
   addMotorDriver(group)
@@ -469,10 +479,14 @@ export function buildBoard(group) {
   let powerOn = true
   let isRunning = false
   let sw1Pressed = false
+  let enPressed = false
+  let bootPressed = false
   let knobValue = 2048
   let oledLines = []
   let callbacks = {}
   const sw1BaseZ = sw1Button.position.z
+  const enBaseZ = espButtons.en.position.z
+  const bootBaseZ = espButtons.boot.position.z
   const knobBasePosition = knob.position.clone()
 
   function updateLedBlink(now = performance.now()) {
@@ -529,6 +543,21 @@ export function buildBoard(group) {
     callbacks.onSw1Change?.(sw1Pressed)
   }
 
+  function setEnPressed(pressed) {
+    enPressed = Boolean(pressed)
+    espButtons.en.scale.z = enPressed ? 0.45 : 1
+    espButtons.en.position.z = enPressed ? enBaseZ - 0.5 : enBaseZ
+    if (enPressed) callbacks.onReset?.()
+  }
+
+  function setBootPressed(pressed) {
+    bootPressed = Boolean(pressed)
+    espButtons.boot.scale.z = bootPressed ? 0.45 : 1
+    espButtons.boot.position.z = bootPressed ? bootBaseZ - 0.5 : bootBaseZ
+    callbacks.onBootChange?.(bootPressed)
+    if (bootPressed) callbacks.onBoot?.()
+  }
+
   function pressControl(control, ray) {
     if (control === 'sw1') {
       setSw1Pressed(true)
@@ -539,9 +568,9 @@ export function buildBoard(group) {
     } else if (control === 'oled') {
       callbacks.onOledClick?.()
     } else if (control === 'en') {
-      callbacks.onReset?.()
+      setEnPressed(true)
     } else if (control === 'boot') {
-      callbacks.onBoot?.()
+      setBootPressed(true)
     } else if (control === 'knob') {
       callbacks.onOpenKnob?.()
     }
@@ -563,7 +592,7 @@ export function buildBoard(group) {
     usbCable,
     point,
     getPowerState() { return powerOn && usbConnected },
-    getHardwareState() { return { powerOn, usbConnected, sw1Pressed, knobValue } },
+    getHardwareState() { return { powerOn, usbConnected, sw1Pressed, enPressed, bootPressed, knobValue } },
     setBoardCallbacks(next) {
       callbacks = next ?? {}
     },
@@ -571,8 +600,12 @@ export function buildBoard(group) {
     pressControl,
     releaseControl(control) {
       if (control === 'sw1') setSw1Pressed(false)
+      else if (control === 'en') setEnPressed(false)
+      else if (control === 'boot') setBootPressed(false)
     },
     setSw1Pressed,
+    setEnPressed,
+    setBootPressed,
     setKnobValue,
     setPowerOn(value) {
       powerOn = Boolean(value)
@@ -600,7 +633,11 @@ export function buildBoard(group) {
   }
 }
 
-export function createNkp3d(element, overlay) {
+export function buildBoardById(group, boardId = 'nkp_one') {
+  return boardId === 'nkp_v2' ? buildNkpV2Board(group) : buildBoard(group)
+}
+
+export function createNkp3d(element, overlay, boardId = 'nkp_one') {
   element.classList.add('webgl-model')
   overlay.classList.add('model-object')
 
@@ -640,7 +677,7 @@ export function createNkp3d(element, overlay) {
 
   const board = new THREE.Group()
   scene.add(board)
-  const screen = buildBoard(board)
+  const screen = buildBoardById(board, boardId)
   const { usbCable } = screen
   // Include the attached USB-C plug & cord in fitRadius so rotating 360° never clips the board or USB plug
   usbCable.visible = true
@@ -720,7 +757,7 @@ export function createNkp3d(element, overlay) {
     renderer.domElement.title = control?.name === 'knob'
       ? `Potentiometer: ${screen.getHardwareState().knobValue}`
       : control?.name === 'sw1'
-        ? 'SW1 / GPIO15'
+        ? (boardId === 'nkp_v2' ? 'SW OK / GPIO13' : 'SW1 / GPIO15')
         : control?.name === 'oled'
           ? 'เปิดหน้าจอ OLED'
           : control?.name === 'power'
@@ -740,9 +777,13 @@ export function createNkp3d(element, overlay) {
     event.stopPropagation()
     activeControl = control
     screen.pressControl(control.name, ray)
+    render()
   })
   window.addEventListener('pointerup', event => {
-    if (activeControl?.name === 'sw1') screen.releaseControl('sw1')
+    if (activeControl?.name === 'sw1' || activeControl?.name === 'en' || activeControl?.name === 'boot') {
+      screen.releaseControl(activeControl.name)
+      render()
+    }
     activeControl = null
   })
 

@@ -1,11 +1,10 @@
-import { nkpBoard, portAliases } from '../nkp-board.js'
+import { getBoardAliases, nkpBoard } from '../nkp-board.js'
 
 const dataTypes = new Set(['int', 'float', 'long', 'double', 'bool', 'boolean', 'byte', 'char', 'short', 'String'])
 const typeModifiers = new Set(['unsigned', 'signed', 'static'])
 const modes = new Set(['OUTPUT', 'INPUT', 'INPUT_PULLUP'])
-const servoPins = new Set(['GPIO23', 'GPIO19', 'GPIO18', 'GPIO5'])
 const levels = new Map([['HIGH', 1], ['LOW', 0], ['true', 1], ['false', 0]])
-const allowedIncludes = new Set(['Servo', 'NKP_ONE', 'DHT', 'DallasTemperature', 'OneWire', 'Arduino'])
+const allowedIncludes = new Set(['Servo', 'NKP_ONE', 'NKP_V2', 'DHT', 'DallasTemperature', 'OneWire', 'Arduino'])
 const serialReadMethods = new Map([
   ['available', 0],
   ['read', 0],
@@ -39,11 +38,13 @@ const precedence = new Map([
 ])
 
 export function resolvePinName(raw, board = nkpBoard, fn) {
-  const name = Object.hasOwn(portAliases, raw) ? portAliases[raw]
+  const aliases = getBoardAliases(board)
+  const name = Object.hasOwn(aliases, raw) ? aliases[raw]
     : /^\d+$/.test(raw) ? board.prefix + Number(raw) : String(raw)
   if (name === 'GND' || name === '5V') throw Error(name + ' เป็นขาไฟเลี้ยง ใช้เป็น GPIO ไม่ได้')
+  const buttonPin = board.buttonPin ?? 'GPIO15'
   if (!Object.hasOwn(board.pins, name) &&
-      !(fn === 'digitalRead' && name === 'GPIO15') &&
+      !(fn === 'digitalRead' && (name === buttonPin || name === 'GPIO0')) &&
       !(fn === 'analogRead' && name === 'GPIO36')) {
     throw Error('ไม่พบพิน ' + raw)
   }
@@ -125,10 +126,13 @@ export function compile(code, board = nkpBoard) {
     }
     fail(line, 'ยังไม่ได้ประกาศตัวแปร ' + name)
   }
+  const aliases = getBoardAliases(board)
+  const boardServoPins = new Set(board.servoPins ?? ['GPIO23', 'GPIO19', 'GPIO18', 'GPIO5'])
+  const boardMotorPins = new Set(board.motorChannels ?? ['M1', 'M2'])
   function pinValue(name) {
-    const pin = Object.hasOwn(portAliases, name) ? portAliases[name] : name
+    const pin = Object.hasOwn(aliases, name) ? aliases[name] : name
     if (/^GPIO\d+$/.test(pin)) return Number(pin.slice(4))
-    if (pin === 'M1' || pin === 'M2') return pin
+    if (boardMotorPins.has(pin)) return pin
   }
   function freshName() {
     const { line } = peek()
@@ -149,7 +153,9 @@ export function compile(code, board = nkpBoard) {
     if (expr.kind !== 'lit') return expr
     let pin
     try { pin = resolvePinName(expr.value, board, fn) } catch (err) { fail(line, err.message) }
-    if (fn === 'attach' && !servoPins.has(pin)) fail(line, 'Servo รองรับพอร์ต SERVO 1–4 เท่านั้น')
+    if (fn === 'attach' && !boardServoPins.has(pin)) {
+      fail(line, `Servo รองรับพอร์ต SERVO 1–${boardServoPins.size} เท่านั้น`)
+    }
     return pin
   }
   function argumentsList() {
@@ -226,6 +232,18 @@ export function compile(code, board = nkpBoard) {
         arity(name, args, 1, line)
         return { kind: 'nkpAnalog', arg: args[0], line }
       }
+      if (name === 'readline') {
+        arity(name, args, 0, line)
+        return { kind: 'hwRead', fn: 'readLine', pin: '', line }
+      }
+      if (name === 'Read_Color_TCS') {
+        arity(name, args, 1, line)
+        return { kind: 'nkpColor', arg: args[0], line }
+      }
+      if (name === 'Read_angle') {
+        arity(name, args, 1, line)
+        return { kind: 'nkpAngle', arg: args[0], line }
+      }
       if (name === 'ultrasonicRead') {
         arityRange(name, args, 1, 2, line)
         const trigPin = pinFor(args[0], name, line)
@@ -235,7 +253,7 @@ export function compile(code, board = nkpBoard) {
       if (['digitalRead', 'analogRead', 'dhtReadTemp', 'dhtReadHumid', 'ds18b20Read'].includes(name)) {
         arity(name, args, 1, line)
         const pin = pinFor(args[0], name, line)
-        const fn = name === 'analogRead' && pin === 'GPIO36' ? 'knobRead' : name
+        const fn = board.hasKnob !== false && name === 'analogRead' && pin === 'GPIO36' ? 'knobRead' : name
         return { kind: 'hwRead', fn, pin, line }
       }
       if (builtinArities.has(name)) {
@@ -472,9 +490,13 @@ export function compile(code, board = nkpBoard) {
     if (fn === 'oled' || fn === 'OLED') {
       return { kind: 'oledPrint', expr: args[0] ?? { kind: 'lit', value: '', line }, line }
     }
-    if (fn === 'NKP_ONE') {
+    if (fn === 'NKP_ONE' || fn === 'NKP_V2') {
       arity(fn, args, 0, line)
       return { kind: 'nkpInit', line }
+    }
+    if (fn === 'set_IMU' || fn === 'IMU_begin') {
+      arityRange(fn, args, 0, 1, line)
+      return { kind: 'noop', line }
     }
     if (fn === 'IO15' || fn === 'wait' || fn === 'OK') {
       arity(fn, args, 0, line)
