@@ -57,3 +57,38 @@ test('objects block conflicting walls and rooms atomically; floor painting prese
   assert.equal(plan[21].unitId,7)
   assert.equal(plan[21].item,'fan')
 })
+
+test('erase counts only changed cells and skips linked devices in a mixed 5 × 5 area',()=>{
+  const plan = emptyPlan()
+  for (const i of [0,1,2,3,4]) plan[i].item = 'wall'
+  for (const i of [20,21,22]) Object.assign(plan[i], {item:'chair',floor:'wood'})
+  Object.assign(plan[84],{item:'fan',unitId:7,floor:'tile'})
+  const before = structuredClone(plan)
+  const stroke = draw(plan,'erase',84,0)
+  assert.equal(stroke.message,'ลบ 8 ช่อง · ข้ามอุปกรณ์ในวงจร 1 ชิ้น')
+  assert.deepEqual(plan,before)
+  assert.ok(stroke.apply())
+  assert.deepEqual(plan[84],before[84])
+  assert.equal(plan.filter(c=>c.item).length,1)
+  assert.equal(draw(plan,'erase',0,84).message,'ลบ 3 ช่อง · ข้ามอุปกรณ์ในวงจร 1 ชิ้น')
+})
+
+test('erase rejects protected-only and blank strokes and does not count empty cells',()=>{
+  const plan = emptyPlan()
+  Object.assign(plan[0],{item:'board',unitId:0,floor:'wood'})
+  const before = structuredClone(plan)
+  for (const end of [0,42]) {
+    const stroke = draw(plan,'erase',0,end)
+    assert.match(stroke.message,/ลบ 0 ช่อง · ข้ามอุปกรณ์ในวงจร 1 ชิ้น/)
+    assert.equal(stroke.apply(),false)
+  }
+  assert.deepEqual(plan,before)
+  const blank = draw(plan,'erase',1,43)
+  assert.equal(blank.apply(),false)
+  assert.doesNotMatch(blank.message,/ข้าม/)
+  plan[21].floor = 'wood'
+  const floor = draw(plan,'erase',1,43)
+  assert.equal(floor.message,'ลบ 1 ช่อง')
+  assert.ok(floor.apply())
+  assert.equal(plan[21].floor,null)
+})
