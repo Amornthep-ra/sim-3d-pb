@@ -12,6 +12,12 @@ export const sensorPorts = [
 ]
 const servoGpios = [23, 19, 18, 5]
 
+// TODO: Replace these temporary names with the actual PCB pin assignments when verified.
+export const extPorts = [
+  { name: 'EXT1', x: 61, y: 11, z: 7.4 },
+  { name: 'EXT2', x: 77, y: 11, z: 7.4 },
+]
+
 // NKP_V2 sensor ports (direct ESP32 GPIO JST 2.0 channels from NKP_V2.h)
 export const nkpV2SensorPorts = [
   { port: 'A1', gpio: 36, x: 14, y: 31 },
@@ -29,6 +35,7 @@ const nkpV2ServoGpios = [2, 4, 5, 18, 19]
 
 export const portAliases = {
   ...Object.fromEntries(sensorPorts.map(({ port, gpio }) => [port, 'GPIO' + gpio])),
+  ...Object.fromEntries(extPorts.map(({ name }) => [name, name])),
   SERVO1: 'GPIO23',
   SERVO2: 'GPIO19',
   SERVO3: 'GPIO18',
@@ -76,6 +83,7 @@ export const nkpBoard = {
   about: 'บอร์ดควบคุมหุ่นยนต์ PrinceBot พร้อมจอ OLED ช่องต่อเซนเซอร์ JST 2.0 (A0–A8), เซอร์โว, พอร์ตมอเตอร์/ปั๊ม และ USB Type-C',
   source: 'https://www.princebotshop.com/product/บอร์ด-nkp_one-gyro-sensor/11000585830000032',
   pins: {
+    ...Object.fromEntries(extPorts.map(({ name }) => [name, 'ช่องขยาย JST 2.0 · ยังไม่ยืนยันขา GPIO'])),
     ...Object.fromEntries(sensorPorts.map(({ port, gpio }) => [
       'GPIO' + gpio,
       (gpio >= 34 ? 'อินพุตเท่านั้น (ADC)' : 'ดิจิทัล I/O + ADC') + ' · ช่อง JST 2.0 ' + port,
@@ -145,6 +153,7 @@ export function getBoardAliases(board = nkpBoard) {
 
 export function nkpSockets() {
   return [
+    ...extPorts.map(port => ({ ...port, isJst: true })),
     ...sensorPorts.map(({ port, gpio, x, y }) => ({
       name: 'GPIO' + gpio,
       port,
