@@ -425,7 +425,8 @@ export function initUiClickSounds() {
   if (typeof document === 'undefined') return
   document.addEventListener('click', event => {
     const target = event.target?.closest?.('button, summary, [role="button"]')
-    if (!target || target.disabled) return
+    // Handlers run first and may disable the button (last page, last undo). It was still a real click.
+    if (!target) return
     if (target.dataset.sfx === 'none' || target.dataset.sfx === 'custom') return
     playSfx('click')
   }, { passive: true })

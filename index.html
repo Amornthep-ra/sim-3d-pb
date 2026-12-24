@@ -263,7 +263,7 @@
               <tr data-wire="jst jumper"><td>DHT11 (อุณหภูมิ/ความชื้น)</td><td>GPIO (เช่น 4)</td><td><span class="wire-badge is-jst">JST 2.0</span> <span class="wire-badge is-jumper">จัมเปอร์</span></td><td>ตั้งค่า <code>dhtSetup(pin, DHT11)</code></td></tr>
               <tr data-wire="jst jumper"><td>DS18B20 (อุณหภูมิน้ำ)</td><td>GPIO (เช่น 15)</td><td><span class="wire-badge is-jst">JST 2.0</span> <span class="wire-badge is-jumper">จัมเปอร์</span></td><td>ใช้วัดอุณหภูมิน้ำในถังจำลอง</td></tr>
               <tr data-wire="jumper"><td>IR Sensor (ตรวจจับวัตถุ)</td><td>GPIO / A0–A8</td><td><span class="wire-badge is-jumper">จัมเปอร์</span></td><td>ปรับระยะและ Trimpot ในแผงอุปกรณ์</td></tr>
-              <tr data-wire="jumper"><td>ปั๊มน้ำ 3–6V</td><td>M1 / M2 และ GND</td><td><span class="wire-badge is-jumper">จัมเปอร์</span></td><td>ขั้ว + เข้า M1/M2, ขั้ว - เข้า GND</td></tr>
+              <tr data-wire="jumper"><td>ปั๊มน้ำ 3–6V</td><td>M1 / M2 และ GND</td><td><span class="wire-badge is-jumper">จัมเปอร์</span></td><td>ขั้ว + เข้า M1/M2, ขั้ว - เข้า GND สั่งงานด้วย <code>motor(ch, speed)</code></td></tr>
               <tr data-wire="jumper"><td>LED / Relay Module</td><td>GPIO (เช่น 2, 26)</td><td><span class="wire-badge is-jumper">จัมเปอร์</span></td><td>สั่งงานด้วย <code>digitalWrite(pin, HIGH/LOW)</code></td></tr>
               <tr data-wire="servo"><td>Servo Motor</td><td>SERVO 1–4</td><td><span class="wire-badge is-servo">Servo</span></td><td>3 เส้น (เหลือง/แดง/ดำ) สั่งงานด้วย <code>servo(ch, angle)</code></td></tr>
             </tbody>
@@ -317,7 +317,7 @@
           </details>
           <details class="manual-faq-item">
             <summary>ปั๊มน้ำหรือ LED ไม่ติด?</summary>
-            <p>ตรวจสอบการต่อสายจัมเปอร์: ปั๊มน้ำต้องต่อขั้วบวกเข้าช่อง <b>M1/M2</b> และขั้วลบเข้า <b>GND</b> ส่วน LED/Relay ให้เช็กหมายเลขขาในโค้ดให้ตรงกับพินที่ต่อสายจริง</p>
+            <p>ตรวจสอบการต่อสายจัมเปอร์: ปั๊มน้ำต้องต่อขั้วบวกเข้าช่อง <b>M1/M2</b> และขั้วลบเข้า <b>GND</b> แล้วต้องมีโค้ด <code>motor(1, 100);</code> สั่งด้วย M1/M2 จึงจะจ่ายไฟ ส่วน LED/Relay ให้เช็กหมายเลขขาในโค้ดให้ตรงกับพินที่ต่อสายจริง</p>
           </details>
         </div>
       </section>
@@ -609,7 +609,7 @@
               <button id="labels-toggle" class="outline dock-btn" type="button" aria-pressed="true" title="แสดงหรือซ่อนป้ายชื่ออุปกรณ์บนพื้นที่ 3D">ป้ายชื่อ</button>
               <button id="undo-btn" class="outline dock-icon" type="button" disabled title="ย้อนกลับ (Ctrl+Z)" aria-label="ย้อนกลับ">↶</button>
               <button id="redo-btn" class="outline dock-icon" type="button" disabled title="ทำซ้ำ (Ctrl+Y)" aria-label="ทำซ้ำ">↷</button>
-              <button id="remove" class="outline dock-icon dock-danger" type="button" disabled title="ลบที่เลือก (Delete) หรือลากอุปกรณ์มาทิ้ง" aria-label="ลบที่เลือก">
+              <button id="remove" data-sfx="custom" class="outline dock-icon dock-danger" type="button" disabled title="ลบที่เลือก (Delete) หรือลากอุปกรณ์มาทิ้ง" aria-label="ลบที่เลือก">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M3 6h18M9 6V3h6v3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14M10 10v7m4-7v7"/>
                 </svg>
@@ -807,7 +807,7 @@
   <div class="help-groups">
     <section class="help-group">
       <h3>1. ต่อวงจร</h3>
-      <p>กด <b>+ เพิ่มอุปกรณ์</b> แล้วใช้ <b>JST</b> ต่อเซนเซอร์เข้า A0–A8, <b>Servo</b> เข้าช่อง 1–4 หรือ <b>จัมเปอร์</b> ต่อทีละขา (เช่น ปั๊มน้ำ + เข้า M1, - เข้า GND)</p>
+      <p>กด <b>+ เพิ่มอุปกรณ์</b> แล้วใช้ <b>JST</b> ต่อเซนเซอร์เข้า A0–A8, <b>Servo</b> เข้าช่อง 1–4 หรือ <b>จัมเปอร์</b> ต่อทีละขา (เช่น ปั๊มน้ำ + เข้า M1, - เข้า GND แล้วสั่งด้วยโค้ด <code>motor(1, 100);</code>)</p>
     </section>
     <section class="help-group">
       <h3>2. ควบคุมมุมมอง &amp; ซูม/รีเซ็ต</h3>

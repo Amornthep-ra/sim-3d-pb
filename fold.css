@@ -41,6 +41,14 @@
   transition: transform 250ms cubic-bezier(.22,1,.36,1), opacity 200ms ease, visibility 0s;
 }
 
+/* Keep the lesson beside the open editor and its toggle, not hidden underneath. */
+@media (min-width: 701px) {
+  .lab-columns:not(.editor-folded) .missions-panel {
+    right: calc(var(--editor-width, 400px) + 52px);
+    width: min(320px, calc(100% - var(--editor-width, 400px) - 64px));
+  }
+}
+
 .lab-columns.resizing-editor,
 .lab-columns.resizing-editor * {
   user-select: none;

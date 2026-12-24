@@ -238,7 +238,7 @@ const MANUAL_POINT_DETAILS = {
   3: { title: 'หน้าจอ OLED 128×64 (I2C)', what: 'จอแสดงผลข้อความและค่าตัวแปรบนตัวบอร์ด', how: 'ใช้คำสั่ง oled.println(...) / oled.display() และดูภาพใหญ่ได้ที่แท็บ จอ OLED สด' },
   4: { title: 'ลูกบิด KNOB 36', what: 'ตัวต้านทานปรับค่าได้ (Analog ขา 36)', how: 'หมุนเพื่อเปลี่ยนค่า 0–4095 แล้วอ่านด้วย analogRead(36) หรือ Knob_status' },
   5: { title: 'พอร์ต JST A0–A8 (3 ช่อง)', what: 'ช่องต่อเซนเซอร์แบบ 3 เส้น (แดง/ขาว/ดำ)', how: 'กดปุ่ม JST บนแถบเครื่องมือล่างแล้วคลิกพอร์ต A0–A8 เพื่อเสียบสายเซนเซอร์' },
-  6: { title: 'เทอร์มินัล M1 | M2 | GND | 5V', what: 'ขั้วต่อไฟเลี้ยงและขับมอเตอร์/ปั๊มน้ำ', how: 'ต่อสายจัมเปอร์ขั้ว + เข้า M1/M2 และขั้ว - เข้า GND' },
+  6: { title: 'เทอร์มินัล M1 | M2 | GND | 5V', what: 'ขั้วต่อไฟเลี้ยงและขับมอเตอร์/ปั๊มน้ำ', how: 'ต่อสายจัมเปอร์ขั้ว + เข้า M1/M2 และขั้ว - เข้า GND แล้วสั่งด้วยโค้ด motor(1, 100) · ช่อง 5V จ่ายไฟตลอด ไม่ต้องเขียนโค้ด' },
   7: { title: 'พอร์ต USB-C & Power LED', what: 'ช่องเชื่อมต่อโปรแกรมและไฟแสดงสถานะไฟเลี้ยง', how: 'เช็กปุ่ม USB Type-C ด้านบนให้เป็น เสียบอยู่ และไฟสีแดงติดสว่าง' },
   8: { title: 'แถบเครื่องมือ Lab ด้านล่าง', what: 'ปุ่มต่อสาย, รีเซ็ตบอร์ด, ซูม, มุมมอง 3D และป้ายชื่อ', how: 'ใช้จัดการพื้นที่ 3D และต่อสายให้ครบก่อนกด ▷ Run' },
 }
@@ -4459,7 +4459,7 @@ function cancelPin() {
   $('wire-toggle').setAttribute('aria-pressed', 'false')
   $('circuit-tip').textContent = handActive()
     ? 'โหมดมือ: ลากบนตัวโมเดลเพื่อหมุน 3D 360° · Shift+ลากหรือลากชื่อเพื่อย้าย · ลากพื้นเพื่อเลื่อน · ล้อเมาส์เพื่อซูม'
-    : 'ลากบอร์ดหรือใช้ปุ่ม 3D เหนืออุปกรณ์เพื่อหมุน 360° · ลากอุปกรณ์เพื่อย้าย · คลิกพินเพื่อต่อสาย · Delete เพื่อลบ'
+    : 'เลือกบอร์ดหรืออุปกรณ์แล้วกด ↺ ↻ เพื่อหมุน · ลากอุปกรณ์เพื่อย้าย · คลิกพินเพื่อต่อสาย · Delete เพื่อลบ'
   drawWires()
 }
 
@@ -5318,7 +5318,7 @@ function renderSignals() {
   let anyPumpPouring = false
   for (const unit of units) {
     if (unit.type === 'led') {
-      unit.visual.classList.toggle('lit', running && level(unit.pins.A) === 1 && level(unit.pins.K) === 0 &&
+      unit.visual.classList.toggle('lit', level(unit.pins.A) === 1 && level(unit.pins.K) === 0 &&
         (level(unit.pins.A, true) !== 1 || level(unit.pins.K, true) !== 0))
       unit.model.setSimState({lit: unit.visual.classList.contains('lit')})
       if (running && !ledSafetyWarningShown &&
@@ -6255,8 +6255,8 @@ function createModel(item, unit) {
     animateRotation()
   }
 
+  // Buttons and shortcuts are deliberate, so only drag rotation is limited to hand mode.
   const rotateBy = deltaRoll => {
-    if (!handActive()) return
     targetRoll += deltaRoll
     animateRotation()
   }
@@ -6269,7 +6269,6 @@ function createModel(item, unit) {
   }
 
   const flipSide = () => {
-    if (!handActive()) return
     targetYaw += 180
     animateRotation()
   }
