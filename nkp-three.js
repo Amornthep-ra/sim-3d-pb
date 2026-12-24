@@ -123,6 +123,8 @@ function addCarrierDetails(group) {
 
   label(group, 'NKP ONE V2.7', 14, 169, 60, 7, { z: 2.18, color: '#f5f8e9', size: 145 })
   label(group, 'PRINCE BOT', 51, 20, 52, 4, { z: 2.18, size: 120 })
+  label(group, 'EXT1', 55, 18, 12, 2, { z: 2.2, size: 100 })
+  label(group, 'EXT2', 71, 18, 12, 2, { z: 2.2, size: 100 })
   label(group, 'KNOB 36', 0, 25, 20, 4, { z: 2.18, size: 96 })
 
   const sensorLabels = [
