@@ -315,9 +315,78 @@ $('oled-clear')?.addEventListener('click', () => {
 })
 function openKnobDialog() {
   updateOledPopup()
-  if ($('knob-dialog') && !$('knob-dialog').open) $('knob-dialog').showModal()
+  const dialog = $('knob-dialog')
+  if (!dialog) return
+  if (!dialog.open) dialog.show()
+  dialog.style.zIndex = '30'
 }
-$('knob-close')?.addEventListener('click', () => $('knob-dialog')?.close?.())
+function toggleKnobDialog() {
+  const dialog = $('knob-dialog')
+  if (!dialog) return
+  if (dialog.open) {
+    dialog.close()
+    return
+  }
+  openKnobDialog()
+}
+$('knob-close')?.addEventListener('pointerdown', event => event.stopPropagation())
+$('knob-close')?.addEventListener('click', event => {
+  event.stopPropagation()
+  $('knob-dialog')?.close?.()
+})
+
+function setupKnobDialogDrag() {
+  const dialog = $('knob-dialog')
+  const head = dialog?.querySelector('.knob-dialog-head')
+  const stage = dialog?.closest('.viewport-stage')
+  if (!dialog || !head || !stage) return
+
+  const safeInset = 16
+  let drag = null
+  const clamp = (value, min, max) => Math.min(Math.max(value, min), Math.max(min, max))
+
+  const moveDialog = event => {
+    if (!drag || event.pointerId !== drag.pointerId) return
+    event.preventDefault()
+    event.stopPropagation()
+    const bounds = stage.getBoundingClientRect()
+    const width = dialog.offsetWidth
+    const height = dialog.offsetHeight
+    const left = clamp(event.clientX - bounds.left - drag.offsetX, safeInset, bounds.width - width - safeInset)
+    const top = clamp(event.clientY - bounds.top - drag.offsetY, safeInset, bounds.height - height - safeInset)
+    dialog.style.left = `${left}px`
+    dialog.style.top = `${top}px`
+    dialog.style.right = 'auto'
+    dialog.style.bottom = 'auto'
+  }
+
+  const stopDrag = event => {
+    if (!drag || event.pointerId !== drag.pointerId) return
+    event.preventDefault()
+    event.stopPropagation()
+    head.releasePointerCapture?.(event.pointerId)
+    head.classList.remove('is-dragging')
+    drag = null
+  }
+
+  head.addEventListener('pointerdown', event => {
+    if (event.button !== 0 || event.target.closest('#knob-close')) return
+    const dialogBounds = dialog.getBoundingClientRect()
+    event.preventDefault()
+    event.stopPropagation()
+    drag = {
+      pointerId: event.pointerId,
+      offsetX: event.clientX - dialogBounds.left,
+      offsetY: event.clientY - dialogBounds.top
+    }
+    head.setPointerCapture?.(event.pointerId)
+    head.classList.add('is-dragging')
+  })
+  head.addEventListener('pointermove', moveDialog)
+  head.addEventListener('pointerup', stopDrag)
+  head.addEventListener('pointercancel', stopDrag)
+}
+setupKnobDialogDrag()
 $('oled-knob-status')?.addEventListener('click', openKnobDialog)
 $('knob-slider')?.addEventListener('input', event => {
   const val = Number(event.target.value)
@@ -3776,7 +3845,7 @@ function addUnit(type, restoredUnit = null) {
       })
       knobHotspot.addEventListener('click', event => {
         event.stopPropagation()
-        openKnobDialog()
+        toggleKnobDialog()
       })
     }
 

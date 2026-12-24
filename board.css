@@ -342,6 +342,10 @@
   z-index: 1;
   background: #0d1729;
 }
+.viewport-stage > .knob-dialog {
+  /* Keep the live control over the drawer side, not the NKP_ONE board. */
+  z-index: 30;
+}
 
 .lab-scene-recovery {
   position: absolute;
@@ -526,6 +530,14 @@
 @media (max-width: 700px) {
   .viewport-stage {
     flex-direction: column;
+  }
+  .viewport-stage > .knob-dialog {
+    left: 16px;
+    right: auto;
+    top: auto;
+    bottom: 72px;
+    width: min(220px, calc(100% - 32px));
+    max-width: calc(100% - 32px);
   }
   .controls-panel,
   .controls-inner {
