@@ -2,6 +2,7 @@ import { getBoardAliases, nkpBoard } from '../nkp-board.js'
 
 const dataTypes = new Set(['int', 'float', 'long', 'double', 'bool', 'boolean', 'byte', 'char', 'short', 'String'])
 const typeModifiers = new Set(['unsigned', 'signed', 'static'])
+const unsignedTypes = new Set(['int', 'long', 'short', 'char'])
 const modes = new Set(['OUTPUT', 'INPUT', 'INPUT_PULLUP'])
 const levels = new Map([['HIGH', 1], ['LOW', 0], ['true', 1], ['false', 0]])
 const allowedIncludes = new Set(['Servo', 'NKP_ONE', 'NKP_V2', 'DHT', 'DallasTemperature', 'OneWire', 'Arduino'])
@@ -79,11 +80,16 @@ function tokenize(code) {
       const inner = raw.slice(1, -1)
       let value
       try { value = JSON.parse('"' + inner.replace(/"/g, '\\"') + '"') } catch { fail(line, 'อักขระไม่ถูกต้อง') }
-      tokens.push({ kind: 'string', value, line })
+      // Like C++, 'A' is the number 65. Non-ASCII does not fit a char, so keep it as text.
+      const code = value.charCodeAt(0)
+      tokens.push(code < 128 ? { kind: 'number', value: code, type: 'char', line } : { kind: 'string', value, line })
     } else if (/^\d/.test(raw)) {
       const value = Number(raw)
       if (!Number.isFinite(value)) fail(line, 'ตัวเลขเกินช่วงที่รองรับ')
-      tokens.push({ kind: 'number', value, line })
+      const type = raw.includes('.') ? 'double'
+        : value <= 0x7fffffff ? 'int'
+        : /^0x/i.test(raw) && value <= 0xffffffff ? 'unsigned long' : 'long long'
+      tokens.push({ kind: 'number', value, type, line })
     } else if (raw.startsWith('#')) {
       if (tokens.at(-1)?.line === line) fail(line, 'ให้ขึ้นบรรทัดใหม่ก่อน #')
       tokens.push({ kind: 'directive', value: raw.replace(/[ \t]/g, ''), line })
@@ -187,18 +193,25 @@ export function compile(code, board = nkpBoard) {
     // Distinguish cast like `int(x)` / `String(x)` from declaration `int x`
     return peek(i + 1).kind === 'id'
   }
+  function readTypeName() {
+    const modifiers = []
+    while (peek().kind === 'id' && typeModifiers.has(peek().value)) modifiers.push(id())
+    const name = id()
+    if (modifiers.includes('unsigned') && unsignedTypes.has(name)) return 'unsigned ' + name
+    if (modifiers.includes('signed') && name === 'char') return 'signed char'
+    return name
+  }
   function readDataType(line) {
-    while (peek().kind === 'id' && typeModifiers.has(peek().value)) index++
-    const dataType = id()
-    if (!dataTypes.has(dataType)) fail(line, 'ชนิดตัวแปรที่ยังไม่รองรับ ' + dataType)
+    const dataType = readTypeName()
+    if (!dataTypes.has(dataType.split(' ').at(-1))) fail(line, 'ชนิดตัวแปรที่ยังไม่รองรับ ' + dataType)
     return dataType
   }
 
   function primary() {
-    const { kind, value, line } = peek()
+    const { kind, value, type, line } = peek()
     if (kind === 'number' || kind === 'string') {
       index++
-      return { kind: 'lit', value, line }
+      return { kind: 'lit', value, type, line }
     }
     if (take('(')) {
       const node = expression()
@@ -278,7 +291,7 @@ export function compile(code, board = nkpBoard) {
       expect(']')
       return { kind: 'index', name, index: idx, line }
     }
-    if (defines.has(name)) return { kind: 'lit', value: defines.get(name), line }
+    if (defines.has(name)) return { kind: 'lit', ...defines.get(name), line }
     if (levels.has(name)) return { kind: 'lit', value: levels.get(name), line }
     const pin = pinValue(name)
     if (pin !== undefined) return { kind: 'lit', value: pin, line }
@@ -668,9 +681,9 @@ export function compile(code, board = nkpBoard) {
       const name = freshName()
       if (peek().line !== line || peek().kind === 'end') fail(line, 'ต้องระบุค่า #define ' + name)
       const literal = primary()
-      if (literal.kind === 'lit') defines.set(name, literal.value)
+      if (literal.kind === 'lit') defines.set(name, { value: literal.value, type: literal.type })
       else if (literal.kind === 'unary' && literal.op === '-' && literal.arg.kind === 'lit' &&
-               typeof literal.arg.value === 'number') defines.set(name, -literal.arg.value)
+               typeof literal.arg.value === 'number') defines.set(name, { value: -literal.arg.value, type: literal.arg.type })
       else fail(line, '#define รองรับค่าคงที่แบบง่ายเท่านั้น')
     }
     if (tokens[index - 1].line !== line || (peek().line === line && peek().kind !== 'end')) {
@@ -688,8 +701,7 @@ export function compile(code, board = nkpBoard) {
   }
 
   function parseFunction(line) {
-    while (peek().kind === 'id' && typeModifiers.has(peek().value)) index++
-    const returnType = id()
+    const returnType = readTypeName()
     const name = id()
     if (name === 'setup' || name === 'loop') {
       if (returnType !== 'void') fail(line, 'ฟังก์ชัน ' + name + ' ต้องเป็นชนิด void')

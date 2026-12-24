@@ -12,16 +12,54 @@ function numeric(value) {
   return n
 }
 
-function convert(type, value) {
-  if (type === 'String') return String(value ?? '')
+// Integer ranges on the ESP32: int and long are both 32-bit, plain char is unsigned.
+const INTEGERS = {
+  int: n => n | 0,
+  long: n => n | 0,
+  short: n => n << 16 >> 16,
+  byte: n => n & 0xff,
+  char: n => n & 0xff,
+  'signed char': n => n << 24 >> 24,
+  'unsigned char': n => n & 0xff,
+  'unsigned short': n => n & 0xffff,
+  'unsigned int': n => n >>> 0,
+  'unsigned long': n => n >>> 0,
+  'long long': Math.trunc,
+}
+
+// What Serial, OLED and String show for a value of this C++ type.
+function text(value, type) {
+  if (typeof value !== 'number') return String(value ?? '')
+  if (type === 'char') return String.fromCharCode(value)
+  return type === 'float' || type === 'double' ? value.toFixed(2) : String(value)
+}
+
+function convert(type, value, from) {
+  if (type === 'String') return text(value, from)
   if (type === 'bool' || type === 'boolean') return Number(Boolean(value))
-  // The motor channels on PrinceBot boards have symbolic addresses rather than GPIO numbers.
-  if (type === 'int' || type === 'long' || type === 'short' || type === 'byte' || type === 'char') {
+  if (Object.hasOwn(INTEGERS, type)) {
+    // The motor channels on PrinceBot boards have symbolic addresses rather than GPIO numbers.
     if (value === 'M1' || value === 'M2' || value === 'M3' || value === 'M4') return value
     if (type === 'char' && typeof value === 'string') return value
-    return Math.trunc(numeric(value))
+    return INTEGERS[type](numeric(value))
   }
-  return numeric(value)
+  return type === 'float' ? Math.fround(numeric(value)) : numeric(value)
+}
+
+// C++ usual arithmetic conversions: anything smaller than int is promoted to int.
+function commonType(...types) {
+  for (const type of ['double', 'float', 'long long']) if (types.includes(type)) return type
+  return types.includes('unsigned long') || types.includes('unsigned int') ? 'unsigned long' : 'int'
+}
+
+const BUILTIN_TYPES = {
+  millis: 'unsigned long', micros: 'unsigned long', map: 'long', random: 'long',
+  sqrt: 'double', pow: 'double', String: 'String', int: 'int', float: 'float',
+}
+const READ_TYPES = {
+  dhtReadTemp: 'float', dhtReadHumid: 'float', ds18b20Read: 'float',
+  parseFloat: 'float', toFloat: 'float',
+  readString: 'String', readStringUntil: 'String', trim: 'String', toUpperCase: 'String', toLowerCase: 'String',
 }
 
 export function createInterpreter(program, hardware, board = nkpBoard) {
@@ -66,21 +104,26 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         return Math.max(lo, Math.min(hi, x))
       }
       case 'map': {
-        const [x, inMin, inMax, outMin, outMax] = vals.map(numeric)
-        if (inMax === inMin) return outMin
-        return Math.round(((x - inMin) * (outMax - outMin)) / (inMax - inMin) + outMin)
+        // Same 32-bit integer steps as map() in the ESP32 Arduino core.
+        const [x, inMin, inMax, outMin, outMax] = vals.map(value => convert('long', value))
+        const run = (inMax - inMin) | 0
+        if (run === 0) return outMin
+        return Math.trunc(Math.imul(x - inMin, outMax - outMin) / run) + outMin
       }
       case 'sqrt': return Math.sqrt(Math.max(0, numeric(vals[0])))
       case 'pow': return Math.pow(numeric(vals[0]), numeric(vals[1]))
-      case 'round': return Math.round(numeric(vals[0]))
+      case 'round': { // std::round: halves go away from zero.
+        const x = numeric(vals[0])
+        return Math.sign(x) * Math.round(Math.abs(x))
+      }
       case 'random': {
         if (vals.length === 1) return Math.floor(Math.random() * Math.max(1, numeric(vals[0])))
         const lo = numeric(vals[0])
         const hi = numeric(vals[1])
         return Math.floor(lo + Math.random() * Math.max(1, hi - lo))
       }
-      case 'String': return String(vals[0] ?? '')
-      case 'int': return Math.trunc(numeric(vals[0]))
+      case 'String': return text(vals[0], args[0].type)
+      case 'int': return numeric(vals[0])
       case 'float': return numeric(vals[0])
     }
     throw Error('ฟังก์ชันที่ยังไม่รองรับ ' + fn)
@@ -102,7 +145,7 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
     const locals = new Map()
     fn.params.forEach((param, i) => {
       locals.set(param.name, {
-        value: convert(param.dataType, values[i] ?? (param.dataType === 'String' ? '' : 0)),
+        value: convert(param.dataType, values[i] ?? (param.dataType === 'String' ? '' : 0), node.args[i]?.type),
         type: param.dataType,
         constant: param.constant,
       })
@@ -110,7 +153,29 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
     const result = yield* block(fn.body, { locals, parent: globals })
     calls--
     if (fn.returnType === 'void') return 0
-    return convert(fn.returnType, result?.value ?? (fn.returnType === 'String' ? '' : 0))
+    return convert(fn.returnType, result?.value ?? (fn.returnType === 'String' ? '' : 0), result?.type)
+  }
+
+  // Runs after the operands were evaluated, so their types are already known.
+  function typeOf(expr) {
+    switch (expr.kind) {
+      case 'lit': return typeof expr.value === 'string' ? 'String' : 'int'
+      case 'var':
+      case 'index': return lookup(expr.name).type
+      case 'callExpr': return program.functions.get(expr.name).returnType
+      case 'hwRead': return READ_TYPES[expr.fn] ?? 'int'
+      case 'serialRead':
+      case 'strMethod': return READ_TYPES[expr.method] ?? 'int'
+      case 'unary': return expr.op === '!' ? 'int' : commonType(expr.arg.type)
+      case 'builtin':
+        if (expr.fn === 'round') return expr.args[0].type === 'float' ? 'float' : 'double'
+        return BUILTIN_TYPES[expr.fn] ?? commonType(...expr.args.map(arg => arg.type))
+      case 'bin':
+        if (!['+', '-', '*', '/', '%'].includes(expr.op)) return 'int'
+        if (expr.op === '+' && (expr.left.type === 'String' || expr.right.type === 'String')) return 'String'
+        return commonType(expr.left.type, expr.right.type)
+    }
+    return 'int'
   }
 
   function* evaluate(expr, depth = 0) {
@@ -118,7 +183,10 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
     line = expr.line ?? line
     if (depth > MAX_DEPTH) throw Error('นิพจน์ซับซ้อนเกินไป')
     if (++expressionNodes > MAX_EXPRESSION_NODES) yield 16
-    const value = yield* expression(expr, depth)
+    let value = yield* expression(expr, depth)
+    // C++ types are static, so the first evaluation settles the type of this node.
+    expr.type ??= typeOf(expr)
+    if (typeof value === 'number') value = convert(expr.type, value)
     // On failure leave the innermost source location for advance().
     line = callerLine
     return value
@@ -173,7 +241,7 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
       return hardware.read('ultrasonicRead', trig)
     }
     if (expr.kind === 'serialRead') {
-      const args = yield* argumentsOf(expr.args, depth)
+      const args = (yield* argumentsOf(expr.args, depth)).map(value => text(convert('char', value), 'char'))
       if (hardware.serialRead) return hardware.serialRead(expr.method, args)
       if (expr.method === 'read') return -1
       if (expr.method === 'readString' || expr.method === 'readStringUntil') return ''
@@ -198,23 +266,31 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
       return expr.op === '!' ? Number(!value) : -numeric(value)
     }
     if (expr.kind === 'bin') {
-      const a = yield* evaluate(expr.left, depth + 1)
+      let a = yield* evaluate(expr.left, depth + 1)
       // An unneeded RHS must never perform a hardware read.
       if (expr.op === '&&' && !a) return 0
       if (expr.op === '||' && a) return 1
-      const b = yield* evaluate(expr.right, depth + 1)
+      let b = yield* evaluate(expr.right, depth + 1)
+      const type = commonType(expr.left.type, expr.right.type)
+      if (typeof a === 'string' || typeof b === 'string') {
+        if (expr.op === '+' || expr.left.type === 'char') a = text(a, expr.left.type)
+        if (expr.op === '+' || expr.right.type === 'char') b = text(b, expr.right.type)
+      } else if (expr.op !== '&&' && expr.op !== '||') {
+        a = convert(type, a)
+        b = convert(type, b)
+      }
       switch (expr.op) {
         case '&&':
         case '||': return Number(Boolean(b))
         case '+':
           if (typeof a === 'string' || typeof b === 'string') {
-            const joined = String(a) + String(b)
+            const joined = a + b
             if (joined.length > 20000) throw Error('ข้อความยาวเกินไป')
             return joined
           }
           return numeric(a + b)
         case '-': return numeric(a - b)
-        case '*': return numeric(a * b)
+        case '*': return type === 'int' || type === 'unsigned long' ? Math.imul(a, b) : numeric(a * b)
         case '/':
           if (numeric(b) === 0) throw Error('ไม่สามารถหารด้วยศูนย์')
           return numeric(a / b)
@@ -277,14 +353,14 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         break
       case 'declare': {
         if (scope.locals.has(stmt.name)) throw Error('ประกาศตัวแปรซ้ำ ' + stmt.name)
-        const value = convert(stmt.dataType, yield* evaluate(stmt.expr))
+        const value = convert(stmt.dataType, yield* evaluate(stmt.expr), stmt.expr.type)
         scope.locals.set(stmt.name, { value, type: stmt.dataType, constant: stmt.constant })
         break
       }
       case 'arrayDecl': {
         if (scope.locals.has(stmt.name)) throw Error('ประกาศตัวแปรซ้ำ ' + stmt.name)
         const vals = []
-        for (const element of stmt.elements) vals.push(convert(stmt.dataType, yield* evaluate(element)))
+        for (const element of stmt.elements) vals.push(convert(stmt.dataType, yield* evaluate(element), element.type))
         const len = stmt.sizeExpr ? Math.max(vals.length, Math.trunc(numeric(yield* evaluate(stmt.sizeExpr)))) : vals.length
         if (len < 0 || len > 1024) throw Error('ขนาดอาร์เรย์ต้องอยู่ระหว่าง 0 ถึง 1024')
         const fillVal = stmt.dataType === 'String' ? '' : 0
@@ -295,7 +371,7 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
       case 'assign': {
         const entry = lookup(stmt.name)
         if (entry.constant) throw Error('เปลี่ยนค่าคงที่ไม่ได้ ' + stmt.name)
-        entry.value = convert(entry.type, yield* evaluate(stmt.expr))
+        entry.value = convert(entry.type, yield* evaluate(stmt.expr), stmt.expr.type)
         break
       }
       case 'arrayAssign': {
@@ -303,7 +379,7 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         if (entry.constant) throw Error('เปลี่ยนค่าคงที่ไม่ได้ ' + stmt.name)
         const idx = Math.trunc(numeric(yield* evaluate(stmt.index)))
         if (Array.isArray(entry.value) && idx >= 0 && idx < entry.value.length) {
-          entry.value[idx] = convert(entry.type, yield* evaluate(stmt.expr))
+          entry.value[idx] = convert(entry.type, yield* evaluate(stmt.expr), stmt.expr.type)
         }
         break
       }
@@ -322,7 +398,7 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         yield* call(stmt, 0)
         break
       case 'return':
-        return { kind: 'return', value: stmt.expr ? yield* evaluate(stmt.expr) : undefined }
+        return { kind: 'return', value: stmt.expr ? yield* evaluate(stmt.expr) : undefined, type: stmt.expr?.type }
       case 'mode': {
         const pin = yield* pinName(stmt.pin)
         if (stmt.value === 'OUTPUT' && (board.pins[pin]?.startsWith('อินพุตเท่านั้น'))) {
@@ -346,7 +422,7 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
           throw Error(pin + ' เป็นอินพุตเท่านั้น')
         }
         modes.set(pin, 'OUTPUT')
-        const duty = Math.max(0, Math.min(255, Math.round(numeric(yield* evaluate(stmt.expr)))))
+        const duty = Math.max(0, Math.min(255, convert('int', yield* evaluate(stmt.expr))))
         if (hardware.pwmWrite) hardware.pwmWrite(pin, duty)
         else {
           hardware.mode(pin, 'OUTPUT')
@@ -364,13 +440,13 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         break
       }
       case 'servoWrite':
-        hardware.servoWrite(stmt.name, Math.round(Math.max(0, Math.min(180, numeric(yield* evaluate(stmt.expr))))))
+        hardware.servoWrite(stmt.name, Math.max(0, Math.min(180, convert('int', yield* evaluate(stmt.expr)))))
         hardware.render?.()
         break
       case 'nkpServo': {
         const ch = Math.round(numeric(yield* evaluate(stmt.channelExpr)))
         if (ch < 1 || ch > servoPins.size) throw Error(`servo() รองรับช่อง 1 ถึง ${servoPins.size} เท่านั้น`)
-        const angle = Math.round(Math.max(0, Math.min(180, numeric(yield* evaluate(stmt.angleExpr)))))
+        const angle = Math.max(0, Math.min(180, convert('int', yield* evaluate(stmt.angleExpr))))
         hardware.nkpServo?.(ch, angle)
         hardware.render?.()
         break
@@ -412,12 +488,12 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         break
       }
       case 'print': {
-        const chunk = String(yield* evaluate(stmt.expr))
+        const chunk = text(yield* evaluate(stmt.expr), stmt.expr.type)
         if (stmt.newline === false && hardware.printRaw) hardware.printRaw(chunk)
         else hardware.print(chunk)
         break
       }
-      case 'oledPrint': hardware.oledPrint(String(yield* evaluate(stmt.expr))); break
+      case 'oledPrint': hardware.oledPrint(text(yield* evaluate(stmt.expr), stmt.expr.type)); break
       case 'oledClear': hardware.oledClear(); break
       case 'nkpInit': hardware.nkpInit(); break
       case 'readWait': hardware.read('sw1', ''); break

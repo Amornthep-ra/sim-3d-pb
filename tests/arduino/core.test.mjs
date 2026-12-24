@@ -82,8 +82,8 @@ test('Smart Farm switches A2 at the A0 moisture threshold and reports pump statu
 
 test('climate and water examples display A0 readings on Serial and OLED', () => {
   for (const [id, readings, serial, oled] of [
-    ['climate', { dhtReadTemp: 29, dhtReadHumid: 71 }, 'Air C: 29, Humidity: 71%', ['Air: 29 C', 'Humidity: 71%']],
-    ['water', { ds18b20Read: 26.5 }, 'Water C: 26.5', ['Water: 26.5 C']],
+    ['climate', { dhtReadTemp: 29, dhtReadHumid: 71 }, 'Air C: 29.00, Humidity: 71.00%', ['Air: 29.00 C', 'Humidity: 71.00%']],
+    ['water', { ds18b20Read: 26.5 }, 'Water C: 26.50', ['Water: 26.50 C']],
   ]) {
     const sim = simulate(SKETCH_PRESETS.find(p => p.id === id).code, (fn, pin) => {
       assert.equal(pin, 'GPIO39')
