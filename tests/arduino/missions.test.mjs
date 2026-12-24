@@ -31,3 +31,9 @@ test('Mission 5 (water level ultrasonic) completes when mounted on storage_tank,
   assert.equal(res.completedCount, 3)
   assert.equal(res.allDone, true)
 })
+
+test('hints that offer M1 also explain it needs motor() code', () => {
+  for (const { id, hint } of MISSIONS.filter(m => m.hint.includes('M1'))) {
+    assert.match(hint, /motor\(1, 100\)/, id)
+  }
+})

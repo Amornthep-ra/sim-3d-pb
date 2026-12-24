@@ -109,7 +109,7 @@ export function describePin(pin, { board, componentLabel } = {}) {
   const tipMap = {
     jst: 'คลิกเพื่อเสียบสาย JST 2.0 เข้าพอร์ต A0–A8 บนบอร์ด NKP_ONE',
     servo: 'คลิกเพื่อเสียบสาย Servo 3-pin เข้าช่อง SERVO 1–4 บนบอร์ด NKP_ONE',
-    power: 'ต่อเข้าช่อง 5V, M1, M2 หรือขาเอาต์พุตที่ต้องการจ่ายไฟ',
+    power: 'ต่อเข้าช่อง 5V (จ่ายไฟตลอด) หรือ M1, M2 และขาเอาต์พุต (จ่ายไฟเมื่อโค้ดสั่ง)',
     gnd: 'ต่อเข้าช่อง GND บนบอร์ด NKP_ONE',
     signal: 'ต่อเข้าขา GPIO หรือพอร์ตควบคุมบนบอร์ด',
   }
