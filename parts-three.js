@@ -623,38 +623,94 @@ function addSot23(group, x, y, baseZ, rotZ = 0) {
   return pkg
 }
 
+// Lights an SMD LED in `color`, or turns it off. The lens darkens under its own light,
+// otherwise the lit colour washes out to white.
+function lightSmdLed(led, color, intensity = 1.1) {
+  const { lensMat } = led.userData
+  lensMat.userData.unlit ??= lensMat.color.clone()
+  if (color) lensMat.color.set(color).multiplyScalar(0.3)
+  else lensMat.color.copy(lensMat.userData.unlit)
+  lensMat.emissive.set(color || '#000000')
+  lensMat.emissiveIntensity = color ? intensity : 0
+}
 
-function addSoic8(group, x, y, baseZ, rotZ = 0, marking = 'LM393') {
+// Gull-wing chip with its pins along the top and bottom edges.
+function addSoic(group, x, y, baseZ, rotZ = 0, { pins = 8, marking = '', code = '' } = {}) {
   const ic = new THREE.Group()
   ic.position.set(x, y, baseZ)
   ic.rotation.z = rotZ
+  const perSide = pins / 2
+  const width = perSide * 1.27 + 0.1
 
-  const legMat = bareMetal('#d2d8de')
-  addBox(ic, 5.2, 4.1, 1.45, 0, 0, 0.82, stdMat('#1c2026', 0.48, 0.12), 0.12)
-  addCyl(ic, 0.35, 0.35, 0.1, -1.8, -1.2, 1.56, stdMat('#2b313a', 0.7), 'z', 12)
-
-  for (let i = 0; i < 4; i++) {
-    const px = -1.9 + i * 1.27
-    for (const sy of [-1, 1]) {
-      addBox(ic, 0.46, 1.05, 0.26, px, sy * 2.4, 0.18, legMat, 0.04)
-      addBox(ic, 0.46, 0.35, 0.65, px, sy * 2.02, 0.46, legMat, 0.04)
+  const batch = createBatch(ic)
+  batch.box('plastic', '#1d2024', 0, 0, width, 4, 0.12, 1.4, { r: 0.12 })
+  batch.cylinder('matte', '#0f1114', 0.55 - width / 2, -1.35, 0.3, 1.5, 0.03, { seg: 14 })
+  const leg = [[1.9, 0.75], [1.9, 0.95], [2.3, 0.95], [2.5, 0.22], [3, 0.22], [3, 0], [2.36, 0], [2.18, 0.75]]
+  for (let i = 0; i < perSide; i++) {
+    const lx = (i - (perSide - 1) / 2) * 1.27
+    for (const turn of [0, Math.PI]) {
+      batch.add('metal', '#d2d8de', extrudeAcross(leg, 0.44), lx, 0, 0, turn)
+      batch.box('metal', '#c6cdd2', lx, turn ? -2.75 : 2.75, 0.62, 1.1, 0, 0.09)
     }
   }
+  batch.flush()
 
-  const tex = makeCanvasTexture(256, 160, (ctx, w, h) => {
-    ctx.clearRect(0, 0, w, h)
-    ctx.fillStyle = '#aeb7c2'
-    ctx.font = 'bold 44px monospace'
-    ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText(marking, w / 2, h / 2 - 12)
-    ctx.font = '28px monospace'
-    ctx.fillText('24M9E', w / 2, h / 2 + 34)
-  })
-  addPlane(ic, 4.4, 2.8, 0, 0, 1.57, new THREE.MeshBasicMaterial({ map: tex, transparent: true }))
-
+  if (marking) {
+    const map = makeCanvasTexture(256, 160, (ctx, w, h) => {
+      ctx.clearRect(0, 0, w, h)
+      ctx.fillStyle = '#aeb7c2'
+      ctx.font = 'bold 44px monospace'
+      ctx.textAlign = 'center'
+      ctx.fillText(marking, w / 2, h / 2)
+      ctx.font = '28px monospace'
+      ctx.fillText(code, w / 2, h / 2 + 42)
+    })
+    addPlane(ic, 4.4, 2.75, 0, 0, 1.55, new THREE.MeshBasicMaterial({ map, transparent: true }))
+  }
   group.add(ic)
   return ic
+}
+
+function circleOutline(x, y, radius, segments = 28) {
+  return Array.from({ length: segments }, (_, i) => {
+    const angle = i / segments * Math.PI * 2
+    return [x + radius * Math.cos(angle), y + radius * Math.sin(angle)]
+  })
+}
+
+// Green screw terminal with its wire openings towards +x. `poles` are the screw y positions.
+function addScrewTerminal(group, x, y, baseZ, poles, length) {
+  const term = new THREE.Group()
+  term.position.set(x, y, baseZ)
+  const batch = createBatch(term)
+  const green = '#2fa84c'
+  const shade = '#1c7434'
+
+  // Foot with a step on the wire side, then a slab with one well for each screw.
+  const profile = [[-4.7, 0], [4.7, 0], [4.7, 5.9], [4.1, 6.4], [-4.7, 6.4]]
+  batch.add('plastic', green, extrudeAcross(profile, length).rotateZ(-Math.PI / 2))
+  batch.add('plastic', green, new THREE.ExtrudeGeometry(outlineShape([
+    [-4.5, -length / 2], [4, -length / 2], [4, length / 2], [-4.5, length / 2],
+  ], poles.map(py => roundHole(-0.2, py, 2.55))), {
+    depth: 2.95, bevelEnabled: true, bevelThickness: 0.2, bevelSize: 0.2, bevelOffset: -0.2, bevelSegments: 2, curveSegments: 20,
+  }), 0, 0, 6.4)
+  batch.box('plastic', green, -1.6, length / 2 + 0.3, 2.2, 0.7, 2.4, 5.4)
+
+  for (const py of poles) {
+    batch.cylinder('matte', shade, -0.2, py, 2.5, 6.42, 0.05)
+    batch.lathe('metal', '#c3ced6', -0.2, py, 6.45, [[2.2, 0], [2.2, 1.3], [1.9, 1.75], [0, 1.95]], 26)
+    for (const turn of [0.5, 0.5 + Math.PI / 2]) {
+      batch.box('matte', '#4b555d', -0.2, py, 2.7, 0.5, 7.9, 0.56, { rz: turn })
+    }
+    batch.box('matte', '#101712', 4.7, py, 0.12, 3.5, 1.3, 3.7)
+    batch.box('metal', '#aeb8bf', 4.74, py, 0.12, 2.5, 1.5, 0.7)
+  }
+  for (let i = 1; i < poles.length; i++) {
+    batch.box('matte', shade, 4.7, (poles[i - 1] + poles[i]) / 2, 0.1, 0.22, 0, 5.8)
+  }
+  batch.flush()
+  group.add(term)
+  return term
 }
 
 // ---------- 1. LDR01 Light Sensor Module (Interactive Light Glow) ----------
@@ -1189,145 +1245,67 @@ function buildDs18b20() {
   const W = 34
   const H = 24
   const T = 1.6
-  const holes = [[-2.0, 7.2], [-2.0, -7.2]]
 
-  addChamferedPcb(group, W, H, T, 2.2, '#14171c', holes, 1.75)
+  addChamferedPcb(group, W, H, T, 2.2, '#14171c', [[-2.0, 7.2], [-2.0, -7.2]], 1.75)
 
-  const frontTex = makeCanvasTexture(725, 512, (ctx, cw, ch) => {
-    ctx.clearRect(0, 0, cw, ch)
-    const sx = cw / W
-    const sy = ch / H
-    const px = x => (x + W / 2) * sx
-    const py = y => (H / 2 - y) * sy
-
-    ctx.fillStyle = '#f2f5f7'
-    ctx.font = 'bold 46px Arial, sans-serif'
-    ctx.textAlign = 'left'
-    ctx.fillText('WT02', px(-14.2), py(8.0))
-    ctx.font = 'bold 30px Arial, sans-serif'
-    ctx.fillText('water temp', px(-15.5), py(5.2))
-    ctx.fillText('module', px(-15.5), py(2.8))
-
-    ctx.font = 'bold 22px Arial, sans-serif'
-    ctx.fillText('Digital Only', px(-15.8), py(-7.8))
-    ctx.font = 'bold 32px Arial, sans-serif'
-    ctx.fillText('DS18B20', px(-13.8), py(-10.5))
-
-    ctx.save()
-    ctx.translate(px(-7.4), py(0.5))
-    ctx.rotate(Math.PI / 2)
-    ctx.font = 'bold 22px monospace'
-    ctx.textAlign = 'center'
-    ctx.fillText('VCC', -66, 0)
-    ctx.fillText('GND', 68, 0)
-    ctx.restore()
-
-    ctx.font = 'bold 20px monospace'
-    ctx.textAlign = 'center'
-    ctx.fillText('R1', px(-4.8), py(-4.2))
-    ctx.fillText('D1', px(-2.0), py(-4.2))
-    ctx.fillText('R2', px(0.8), py(-4.2))
-
-    ctx.save()
-    ctx.translate(px(15.2), py(0))
-    ctx.rotate(-Math.PI / 2)
-    ctx.font = 'bold 28px Arial, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText('GND', -140, 0)
-    ctx.fillText('VCC', 0, 0)
-    ctx.fillText('Signal', 138, 0)
-    ctx.restore()
+  addSilkscreen(group, W, H, T, pen => {
+    pen.text('WT02', -10.6, 9.4, 1.9)
+    pen.text('water temp', -15.7, 7, 1.2, { align: 'left' })
+    pen.text('module', -15.7, 5, 1.2, { align: 'left' })
+    pen.text('VCC', -6.7, 2.3, 0.85, { turn: -90 })
+    pen.text('GND', -6.7, -3.2, 0.85, { turn: -90 })
+    pen.frame(-4.8, -0.5, 2.2, 5, 0.16)
+    pen.frame(0.8, -0.5, 2.2, 5, 0.16)
+    pen.text('R1', -4.8, -4, 0.8)
+    pen.text('D1', -2, -4, 0.8)
+    pen.text('R2', 0.8, -4, 0.8)
+    pen.text('Digital Only', -15.9, -6.4, 0.95, { align: 'left' })
+    pen.text('DS18B20', -10.4, -10.2, 1.4)
+    pen.text('Signal', 15.5, 6.6, 1.25, { turn: 90 })
+    pen.text('VCC', 15.5, 0, 1.25, { turn: 90 })
+    pen.text('GND', 15.5, -6.3, 1.25, { turn: 90 })
   })
-  addPlane(group, W, H, 0, 0, T / 2 + 0.04, new THREE.MeshBasicMaterial({ map: frontTex, transparent: true }))
-
-  const backTex = makeCanvasTexture(725, 512, (ctx, cw, ch) => {
-    ctx.clearRect(0, 0, cw, ch)
-    ctx.strokeStyle = 'rgba(72,82,95,0.65)'
-    ctx.lineWidth = 10
-    ctx.beginPath()
-    ctx.moveTo(cw * 0.3, ch * 0.42)
-    ctx.lineTo(cw * 0.72, ch * 0.25)
-    ctx.moveTo(cw * 0.3, ch * 0.5)
-    ctx.lineTo(cw * 0.72, ch * 0.5)
-    ctx.moveTo(cw * 0.3, ch * 0.58)
-    ctx.lineTo(cw * 0.72, ch * 0.75)
-    ctx.stroke()
-
-    ctx.fillStyle = '#dde5ee'
-    ctx.font = 'bold 38px Arial, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText('WT02 · DS18B20', cw * 0.48, ch * 0.48)
-    ctx.font = 'bold 24px monospace'
-    ctx.fillText('PRINCE BOT', cw * 0.48, ch * 0.57)
-  })
-  addPlane(group, W, H, 0, 0, -T / 2 - 0.04, new THREE.MeshBasicMaterial({ map: backTex, transparent: true }), Math.PI)
+  addSilkscreen(group, W, H, T, pen => {
+    pen.text('WT02', 0.6, 2, 1.9)
+    pen.text('DS18B20', 0.6, -0.8, 1.2)
+    pen.text('PRINCE BOT', 0.6, -3, 0.85)
+    pen.text('VCC', -11.2, 1.5, 0.8)
+    pen.text('S', -11.2, -0.5, 0.8)
+    pen.text('GND', -11.2, -2.5, 0.8)
+    pen.text('Signal', 12.8, 6, 0.9)
+    pen.text('VCC', 12.8, 0, 0.9)
+    pen.text('GND', 12.8, -6, 0.9)
+  }, { side: -1 })
 
   addJst20Connector(group, -13.2, -0.5, T / 2, Math.PI / 2)
   addSmdResistor(group, -4.8, -0.5, T / 2, Math.PI / 2, '102', 1.15)
   const pwrLed = addSmdLed(group, -2.0, -0.5, T / 2, Math.PI / 2, '#f2f5dc', 1.15)
-  addSmdResistor(group, 0.8, -0.5, T / 2, Math.PI / 2, '472', 1.15)
+  addSmdResistor(group, 0.8, -0.5, T / 2, Math.PI / 2, '103', 1.15)
+  addScrewTerminal(group, 8.6, 0, T / 2, [6, 0, -6], 19.2)
 
-  const term = new THREE.Group()
-  term.position.set(8.6, 0, T / 2)
-  const greenMat = stdMat('#2ea84e', 0.4, 0.04)
-  const darkGreen = stdMat('#1f7535', 0.55, 0.04)
-  const screwMat = bareMetal('#ced5dc')
-  const slotMat = stdMat('#3c444c', 0.7, 0.4)
-
-  addBox(term, 9.4, 19.8, 9.6, 0, 0, 4.8, greenMat, 0.35)
-  addBox(term, 1.4, 19.8, 8.2, -4.7, 0, 4.1, darkGreen, 0.2)
-  addBox(term, 2.2, 1.2, 4.0, 1.0, 10.2, 4.8, greenMat, 0.15)
-
-  for (const sy of [6.0, 0, -6.0]) {
-    addCyl(term, 2.65, 2.65, 0.7, 0, sy, 9.5, darkGreen, 'z', 22)
-    addCyl(term, 2.2, 2.2, 0.85, 0, sy, 9.45, screwMat, 'z', 20)
-    addBox(term, 2.8, 0.55, 0.35, 0, sy, 9.9, slotMat, 0.04)
-    addBox(term, 0.55, 2.8, 0.35, 0, sy, 9.9, slotMat, 0.04)
-    addBox(term, 0.6, 3.4, 3.4, 4.65, sy, 3.4, stdMat('#1a221d', 0.85), 0.05)
+  // Probe lead: three wires into the heat-shrink, then the sealed steel tube
+  const batch = createBatch(group)
+  const axis = T / 2 + 2.6
+  for (const [tint, side] of [['#f5c518', 1], ['#dc2626', 0], ['#1b1f25', -1]]) {
+    batch.add('plastic', tint, new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+      new THREE.Vector3(12.6, side * 6, T / 2 + 3.2),
+      new THREE.Vector3(14.6, side * 5.8, T / 2 + 3.2),
+      new THREE.Vector3(19.4, side * 3.4, axis + 0.3),
+      new THREE.Vector3(24.4, side * 0.8, axis),
+    ]), 24, 0.72, 10, false))
   }
-  group.add(term)
-
-  // 3 colored wires converging into waterproof heat-shrink sleeve + real stainless DS18B20 probe!
-  const wireDefs = [
-    {
-      color: '#f5c518',
-      pts: [
-        new THREE.Vector3(13.0, 6.0, T / 2 + 3.4),
-        new THREE.Vector3(19.0, 4.0, T / 2 + 3.0),
-        new THREE.Vector3(24.0, 0.6, T / 2 + 2.6),
-      ],
-    },
-    {
-      color: '#dc2626',
-      pts: [
-        new THREE.Vector3(13.0, 0.0, T / 2 + 3.4),
-        new THREE.Vector3(19.0, 0.0, T / 2 + 3.0),
-        new THREE.Vector3(24.0, 0.0, T / 2 + 2.6),
-      ],
-    },
-    {
-      color: '#1b1f25',
-      pts: [
-        new THREE.Vector3(13.0, -6.0, T / 2 + 3.4),
-        new THREE.Vector3(19.0, -4.0, T / 2 + 3.0),
-        new THREE.Vector3(24.0, -0.6, T / 2 + 2.6),
-      ],
-    },
-  ]
-  for (const w of wireDefs) {
-    const curve = new THREE.CatmullRomCurve3(w.pts)
-    const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, 0.72, 10, false), stdMat(w.color, 0.36, 0.04))
-    mesh.castShadow = true
-    group.add(mesh)
+  const along = (profile, seg) => latheGeometry(profile, seg).rotateY(Math.PI / 2)
+  batch.add('matte', '#1b1e23', along([[0, 0], [1.75, 0], [1.95, 0.5], [1.95, 5.2], [2.5, 6.2], [2.5, 8.2], [2.35, 8.4]], 24), 22.6, 0, axis)
+  const tube = [[2.35, 0], [2.35, 1.6], [2.18, 1.9], [2.18, 2.2], [2.35, 2.5], [2.35, 15.7]]
+  for (let i = 1; i <= 7; i++) {
+    const angle = i / 7 * Math.PI / 2
+    tube.push([2.35 * Math.cos(angle), 15.7 + 2.3 * Math.sin(angle)])
   }
-
-  // Black waterproof heat-shrink & stainless-steel DS18B20 probe cylinder
-  addCyl(group, 1.9, 1.6, 6.5, 26.8, 0, T / 2 + 2.6, stdMat('#16191f', 0.55), 'x', 20)
-  addCyl(group, 2.35, 2.35, 16.5, 38.0, 0, T / 2 + 2.6, bareMetal('#d4dce3'), 'x', 28)
-  // Rounded stainless tip
-  const tip = new THREE.Mesh(new THREE.SphereGeometry(2.35, 20, 12), bareMetal('#d4dce3'))
-  tip.position.set(46.2, 0, T / 2 + 2.6)
-  group.add(tip)
+  tube.at(-1)[0] = 0
+  batch.add('metal', '#d4dce3', along(tube, 32), 30.5, 0, axis)
+  for (const sy of [-2.5, -0.5, 1.5]) addBackJoint(batch, -8.45, sy, T)
+  for (const sy of [6, 0, -6]) addBackJoint(batch, 8.6, sy, T, 1.1)
+  batch.flush()
 
   // Live thermal glow collar on the stainless probe tip reflecting water temp °C
   const thermalMat = stdMat('#38bdf8', 0.25, 0.2, {
@@ -1336,22 +1314,19 @@ function buildDs18b20() {
     transparent: true,
     opacity: 0.85,
   })
-  const thermalRing = addCyl(group, 2.52, 2.52, 2.6, 43.2, 0, T / 2 + 2.6, thermalMat, 'x', 24)
+  addCyl(group, 2.52, 2.52, 2.6, 43.2, 0, axis, thermalMat, 'x', 24)
 
-  for (const sy of [-2.5, -0.5, 1.5]) addSolderBlob(group, -8.4, sy, -T / 2, 0.72, -1)
-  for (const sy of [6.0, 0, -6.0]) addSolderBlob(group, 8.6, sy, -T / 2, 1.05, -1)
   addPinAnchor(group, 'JST 2.0', -15.8, -0.5, T / 2 + 2.55, {
     exitDir: [-1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 2.0,
   })
 
+  group.userData.frame = { origin: new THREE.Vector3(15.735, 0, 4.69625), size: new THREE.Vector3(65.63, 24.16, 12.3575) }
   group.userData.updateSim = ({ waterTemp = 26, powered = false }) => {
     const t = THREE.MathUtils.clamp((waterTemp - 5) / 85, 0, 1)
     const color = new THREE.Color().setHSL(0.58 - t * 0.56, 0.9, 0.55)
     thermalMat.color.copy(color)
     thermalMat.emissive.copy(color)
-    thermalRing.visible = true
-    pwrLed.userData.lensMat.emissive.set(powered ? '#22c55e' : '#000000')
-    pwrLed.userData.lensMat.emissiveIntensity = powered ? 2.2 : 0
+    lightSmdLed(pwrLed, powered && '#22c55e')
   }
 
   return group
@@ -1364,131 +1339,113 @@ function buildIrSensor() {
   const W = 32
   const H = 14.5
   const T = 1.6
-  const holes = [[9.4, 0]]
+  const pinY = [3.81, 1.27, -1.27, -3.81]
+  const pinNames = ['VCC', 'GND', 'DO', 'AO']
+  const potHoles = [[-1.8, 3], [2.2, 3], [0.2, 0.6]]
 
-  addChamferedPcb(group, W, H, T, 0.25, '#0b4e8c', holes, 1.55)
+  addChamferedPcb(group, W, H, T, 0.25, '#073763', [[9.4, 0]], 1.55)
 
-  const frontTex = makeCanvasTexture(768, 348, (ctx, cw, ch) => {
-    ctx.clearRect(0, 0, cw, ch)
-    const sx = cw / W
-    const sy = ch / H
-    const px = x => (x + W / 2) * sx
-    const py = y => (H / 2 - y) * sy
-
-    ctx.strokeStyle = '#f2f6fa'
-    ctx.fillStyle = '#f2f6fa'
-    ctx.lineWidth = 4
-
-    ctx.strokeRect(px(-14.6), py(2.8), 2.5 * sx, 2.5 * sy)
-    ctx.strokeRect(px(-14.6), py(-0.3), 2.5 * sx, 2.5 * sy)
-    ctx.font = 'bold 34px monospace'
-    ctx.textAlign = 'center'
-    ctx.fillText('+', px(-13.4), py(3.5))
-    ctx.fillText('-', px(-13.4), py(-5.2))
-
-    ctx.strokeRect(px(-3.6), py(6.9), 7.6 * sx, 7.6 * sy)
-
-    ctx.strokeRect(px(6.8), py(4.8), 4.6 * sx, 2.2 * sy)
-    ctx.strokeRect(px(6.8), py(-2.6), 4.6 * sx, 2.2 * sy)
-    ctx.font = 'bold 26px Arial, sans-serif'
-    ctx.fillText('PWR-LED', px(9.2), py(5.4))
-    ctx.fillText('DO-LED', px(9.2), py(-6.6))
-
-    ctx.save()
-    ctx.translate(px(12.2), py(0))
-    ctx.rotate(Math.PI / 2)
-    ctx.font = 'bold 24px monospace'
-    ctx.textAlign = 'center'
-    ctx.fillText('VCC GND DO AO', 0, 0)
-    ctx.restore()
+  addSilkscreen(group, W, H, T, pen => {
+    pen.frame(-13.4, 1.4, 2.5, 2.6)
+    pen.frame(-13.4, -1.4, 2.5, 2.6)
+    pen.text('+', -13.4, 3.5, 1.5)
+    pen.text('-', -13.4, -3.5, 1.5)
+    for (let i = 0; i < 4; i++) pen.frame(-7.8, 4.3 - i * 2.85, 4.6, 1.9, 0.14)
+    pen.frame(0.2, 3, 7.5, 7.5)
+    pen.frame(5.2, 3.2, 1.9, 4.4, 0.14)
+    pen.frame(5.2, -3.4, 1.9, 4.4, 0.14)
+    pen.frame(9.1, 3.7, 4.6, 2.1, 0.14)
+    pen.frame(9.1, -3.7, 4.6, 2.1, 0.14)
+    pen.text('PWR-LED', 9, 6, 0.95)
+    pen.text('DO-LED', 9, -6, 0.95)
+    pinNames.forEach((name, i) => pen.text(name, 12.3, pinY[i], 0.7, { turn: -90 }))
   })
-  addPlane(group, W, H, 0, 0, T / 2 + 0.04, new THREE.MeshBasicMaterial({ map: frontTex, transparent: true }))
+  const trace = '#10508c'
+  addSilkscreen(group, W, H, T, pen => {
+    pen.line([[14.5, 3.81], [10.4, 3.81], [8.6, 5.6], [-10.6, 5.6], [-13.4, 1.4]], 0.34, trace)
+    pen.line([[14.5, -3.81], [10.6, -3.81], [9, -5.5], [-3, -5.5], [-5, -3.6], [-11.2, -3.6], [-13.4, -1.4]], 0.34, trace)
+    pen.line([[14.5, -1.27], [11.4, -2.4], [9.6, -4], [4.4, -4]], 0.34, trace)
+    pen.line([[2.2, 3], [5.4, 3], [6.8, 1.7]], 0.34, trace)
+    pen.disc(4.4, -4, 0.42, trace)
+    pen.disc(6.8, 1.7, 0.42, trace)
+    pen.text('MH-Sensor-Series', -1.6, -1.4, 1.25)
+    pinNames.forEach((name, i) => pen.text(name, 12.3, pinY[i], 0.7, { turn: 90 }))
+  }, { side: -1 })
 
-  const backTex = makeCanvasTexture(768, 348, (ctx, cw, ch) => {
-    ctx.clearRect(0, 0, cw, ch)
-    const sx = cw / W
-    const sy = ch / H
-    const px = x => (x + W / 2) * sx
-    const py = y => (H / 2 - y) * sy
+  const batch = createBatch(group)
+  const top = T / 2
 
-    ctx.strokeStyle = '#1b6cb8'
-    ctx.lineWidth = 9
-    ctx.lineCap = 'round'
-    ctx.lineJoin = 'round'
+  // Bent leads of the infrared receiver, soldered from the front
+  for (const ly of [1.4, -1.4]) {
+    batch.box('metal', '#d4dade', -15.4, ly, 4.4, 0.5, top + 1.95, 0.5)
+    batch.box('metal', '#d4dade', -13.4, ly, 0.5, 0.5, top, 2.4)
+    batch.lathe('metal', '#d6dce2', -13.4, ly, top, [[1, 0], [0.92, 0.14], [0.5, 0.5], [0, 0.7]], 14)
+    addBackJoint(batch, -13.4, ly, T, 0.85)
+  }
+  for (const vy of [5.4, -5.4]) {
+    batch.cylinder('metal', '#c9cfd4', -13.4, vy, 1.05, top, 0.06)
+    batch.cylinder('metal', '#c9cfd4', -13.4, vy, 1.05, -top - 0.06, 0.06)
+  }
 
-    ctx.beginPath()
-    ctx.moveTo(px(-14.2), py(3.8))
-    ctx.lineTo(px(-11.0), py(3.8))
-    ctx.lineTo(px(-8.0), py(5.8))
-    ctx.lineTo(px(5.0), py(5.8))
-    ctx.lineTo(px(11.5), py(2.0))
-    ctx.stroke()
+  // Right-angle header: one plastic segment for each pin
+  pinY.forEach(py => {
+    batch.box('plastic', '#1b1f25', 14.7, py, 2.5, 2.5, top, 2.6, { r: 0.35 })
+    batch.box('metal', '#d4dade', 20.2, py, 9, 0.64, top + 0.98, 0.64)
+    addBackJoint(batch, 14.5, py, T, 0.9)
+  })
+  for (const [px, py] of potHoles) addBackJoint(batch, px, py, T, 0.8)
 
-    ctx.beginPath()
-    ctx.moveTo(px(-14.2), py(1.3))
-    ctx.lineTo(px(-12.2), py(1.3))
-    ctx.lineTo(px(-12.2), py(-3.4))
-    ctx.lineTo(px(-3.2), py(-3.4))
-    ctx.lineTo(px(-0.2), py(-0.2))
-    ctx.lineTo(px(4.2), py(-4.2))
-    ctx.stroke()
+  // Trimmer: blue cube with a moulded dial
+  batch.box('plastic', '#1b5fb8', 0.2, 3, 7, 7, top, 4.5, { r: 0.25, seg: 2 })
+  batch.flush()
 
-    ctx.beginPath()
-    ctx.moveTo(px(-14.2), py(-1.3))
-    ctx.lineTo(px(-10.8), py(-1.3))
-    ctx.lineTo(px(-7.4), py(-5.2))
-    ctx.lineTo(px(1.5), py(-5.2))
-    ctx.stroke()
+  for (let i = 0; i < 4; i++) addSmdResistor(group, -7.8, 4.3 - i * 2.85, top, 0, '102', 0.95)
+  addSoic(group, 0.2, -4, top, 0, { marking: 'LM393', code: '24M9E' })
+  addSmdResistor(group, 5.2, 3.2, top, Math.PI / 2, '102', 0.9)
+  addSmdResistor(group, 5.2, -3.4, top, Math.PI / 2, '102', 0.9)
+  const pwrLed = addSmdLed(group, 9.1, 3.7, top, 0, '#e8dfb4', 0.95)
+  const doLed = addSmdLed(group, 9.1, -3.7, top, 0, '#b9dfc0', 0.95)
 
-    ctx.beginPath()
-    ctx.moveTo(px(-14.2), py(-3.8))
-    ctx.lineTo(px(-8.5), py(-3.8))
-    ctx.lineTo(px(-5.5), py(-1.0))
-    ctx.lineTo(px(11.5), py(-1.4))
-    ctx.stroke()
-
-    ctx.fillStyle = '#f2f6fa'
-    ctx.font = 'bold 34px Arial, sans-serif'
+  const dial = makeCanvasTexture(256, 256, (ctx, cw) => {
+    ctx.fillStyle = '#1b5fb8'
+    ctx.fillRect(0, 0, cw, cw)
+    ctx.strokeStyle = '#0c3c7c'
+    ctx.fillStyle = '#0c3c7c'
+    ctx.lineWidth = 6
+    ctx.font = 'bold 32px monospace'
     ctx.textAlign = 'center'
-    ctx.textBaseline = 'middle'
-    ctx.fillText('MH-Sensor-Series', px(0.5), py(0.8))
-
-    ctx.save()
-    ctx.translate(px(-11.6), py(0))
-    ctx.rotate(Math.PI / 2)
-    ctx.font = 'bold 23px monospace'
-    ctx.fillText('VCC GND DO AO', 0, 0)
-    ctx.restore()
-
-    ctx.globalCompositeOperation = 'destination-out'
-    ctx.beginPath()
-    ctx.arc(px(-9.4), py(0), 1.65 * sx, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.globalCompositeOperation = 'source-over'
+    ctx.fillText('3362', cw / 2, 34)
+    for (let i = 0; i <= 20; i++) {
+      const angle = (0.75 + i / 20 * 1.5) * Math.PI
+      ctx.beginPath()
+      ctx.moveTo(cw / 2 + 88 * Math.cos(angle), 138 + 88 * Math.sin(angle))
+      ctx.lineTo(cw / 2 + 106 * Math.cos(angle), 138 + 106 * Math.sin(angle))
+      ctx.stroke()
+    }
   })
-  addPlane(group, W, H, 0, 0, -T / 2 - 0.04, new THREE.MeshBasicMaterial({ map: backTex, transparent: true }), Math.PI)
+  addPlane(group, 6.5, 6.5, 0.2, 3, top + 4.53, stdMat('#ffffff', 0.45, 0, { map: dial }))
+  const rotor = new THREE.Group()
+  rotor.position.set(0.2, 2.75, top + 4.5)
+  const dialBatch = createBatch(rotor)
+  dialBatch.lathe('metal', '#d3d9de', 0, 0, 0, [[1.95, 0], [1.95, 0.24], [1.75, 0.36], [0, 0.36]], 28)
+  dialBatch.box('matte', '#2b3238', 0, 0, 2.9, 0.6, 0.3, 0.1)
+  dialBatch.box('matte', '#2b3238', 0, 0, 0.6, 2.9, 0.3, 0.1)
+  dialBatch.flush()
+  group.add(rotor)
 
-  // Black glossy IR photodiode LED
-  const irLed = new THREE.Group()
-  irLed.position.set(-16.0, 0, T / 2 + 2.2)
-  const blackLens = physMat('#0d1014', {
-    roughness: 0.06,
-    metalness: 0.08,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-  })
-  const leadMat = bareMetal('#d4dade')
-
-  addCyl(irLed, 2.85, 2.85, 1.0, -1.8, 0, 0, blackLens, 'x', 28)
-  addCyl(irLed, 2.5, 2.5, 5.4, -4.8, 0, 0, blackLens, 'x', 28)
-  const domeMesh = new THREE.Mesh(
-    new THREE.SphereGeometry(2.5, 24, 16, 0, Math.PI * 2, 0, Math.PI * 0.5),
-    blackLens,
-  )
-  domeMesh.rotation.z = Math.PI / 2
-  domeMesh.position.set(-7.5, 0, 0)
-  domeMesh.castShadow = true
-  irLed.add(domeMesh)
+  // Black epoxy receiver, pointing away from the board
+  const lens = [[2.85, 0], [2.85, 1.05], [2.5, 1.15], [2.5, 6.2]]
+  for (let i = 1; i <= 9; i++) {
+    const angle = i / 9 * Math.PI / 2
+    lens.push([2.5 * Math.cos(angle), 6.2 + 2.5 * Math.sin(angle)])
+  }
+  lens.at(-1)[0] = 0
+  const receiver = new THREE.Mesh(latheGeometry([[0, 0], ...lens], 32).rotateY(-Math.PI / 2), physMat('#101318', {
+    roughness: 0.14, clearcoat: 1, clearcoatRoughness: 0.05,
+  }))
+  receiver.position.set(-17.3, 0, top + 2.2)
+  receiver.castShadow = true
+  group.add(receiver)
 
   // Detection wave rings in front of IR dome when object/flame detected!
   const waveMat = new THREE.MeshBasicMaterial({
@@ -1500,94 +1457,22 @@ function buildIrSensor() {
   })
   const irWave = new THREE.Mesh(new THREE.RingGeometry(2.2, 3.0, 24), waveMat)
   irWave.rotation.y = Math.PI / 2
-  irWave.position.set(-11.2, 0, 0)
+  irWave.position.set(-27.2, 0, top + 2.2)
   irWave.visible = false
-  irLed.add(irWave)
+  group.add(irWave)
 
-  for (const ly of [1.4, -1.4]) {
-    addBox(irLed, 3.6, 0.5, 0.5, 0.8, ly, 0, leadMat, 0.04)
-    addBox(irLed, 0.5, 0.5, 2.4, 2.55, ly, -1.1, leadMat, 0.04)
-    addSolderBlob(group, -13.4, ly, T / 2, 0.72, 1)
-  }
-  group.add(irLed)
-
-  for (const vy of [5.4, -5.4]) {
-    addCyl(group, 1.05, 1.05, 0.14, -13.4, vy, T / 2 + 0.05, leadMat, 'z', 14)
-    addSolderBlob(group, -13.4, vy, -T / 2, 0.85, -1)
-  }
-
-  for (let i = 0; i < 4; i++) {
-    addSmdResistor(group, -7.8, 4.3 - i * 2.85, T / 2, 0, '102', 0.95)
-  }
-
-  // Blue 3362 Trimpot with rotatable rotor dial!
-  const pot = new THREE.Group()
-  pot.position.set(0.2, 3.0, T / 2)
-  addBox(pot, 7.0, 7.0, 4.6, 0, 0, 2.3, stdMat('#197ad4', 0.36, 0.04), 0.25)
-
-  const potTex = makeCanvasTexture(256, 256, (ctx, cw, ch) => {
-    ctx.fillStyle = '#197ad4'
-    ctx.fillRect(0, 0, cw, ch)
-    ctx.fillStyle = '#0e4c8a'
-    ctx.font = 'bold 34px monospace'
-    ctx.textAlign = 'center'
-    ctx.fillText('3362', cw / 2, 42)
-    ctx.strokeStyle = '#6db6f5'
-    ctx.lineWidth = 6
-    ctx.beginPath()
-    ctx.arc(cw / 2, ch * 0.57, 68, 0, Math.PI * 2)
-    ctx.stroke()
-    ctx.fillStyle = '#dbe5ef'
-    ctx.beginPath()
-    ctx.arc(cw / 2, ch * 0.57, 50, 0, Math.PI * 2)
-    ctx.fill()
-  })
-  addPlane(pot, 6.6, 6.6, 0, 0, 4.64, new THREE.MeshStandardMaterial({ map: potTex, roughness: 0.35 }))
-
-  const rotor = new THREE.Group()
-  rotor.position.set(0, -0.45, 4.68)
-  addBox(rotor, 2.4, 0.58, 0.2, 0, 0, 0, stdMat('#272e36', 0.7), 0.04)
-  addBox(rotor, 0.58, 2.4, 0.2, 0, 0, 0, stdMat('#272e36', 0.7), 0.04)
-  pot.add(rotor)
-  group.add(pot)
-
-  addSoic8(group, 0.2, -3.9, T / 2, 0, 'LM393')
-  addSmdResistor(group, 5.2, 3.2, T / 2, Math.PI / 2, '102', 0.9)
-  addSmdResistor(group, 5.2, -3.4, T / 2, Math.PI / 2, '102', 0.9)
-
-  const pwrLed = addSmdLed(group, 9.1, 3.7, T / 2, 0, '#f7e07e', 0.95)
-  const doLed = addSmdLed(group, 9.1, -3.7, T / 2, 0, '#9bf5a8', 0.95)
-
-  const hdr = new THREE.Group()
-  hdr.position.set(14.7, 0, T / 2)
-  addBox(hdr, 2.6, 10.4, 2.6, 0, 0, 1.3, stdMat('#1b1f25', 0.5, 0.05), 0.14)
-  for (let i = 0; i < 4; i++) {
-    const py = 3.81 - i * 2.54
-    addBox(hdr, 9.2, 0.64, 0.64, 5.6, py, 1.3, leadMat, 0.04)
-    addBox(hdr, 0.64, 0.64, 1.6, -0.2, py, 0.6, leadMat, 0.04)
-    addSolderBlob(group, 14.5, py, -T / 2, 0.85, -1)
-  }
-  group.add(hdr)
-
-  addSolderBlob(group, -1.8, 3.0, -T / 2, 0.78, -1)
-  addSolderBlob(group, 2.2, 3.0, -T / 2, 0.78, -1)
-  addSolderBlob(group, 0.2, 0.6, -T / 2, 0.78, -1)
-  addSolderBlob(group, -13.4, 1.4, -T / 2, 0.82, -1)
-  addSolderBlob(group, -13.4, -1.4, -T / 2, 0.82, -1)
-  const irPinNames = ['VCC', 'GND', 'DO', 'AO']
-  irPinNames.forEach((pinName, i) => {
-    addPinAnchor(group, pinName, 24.4, 3.81 - i * 2.54, T / 2 + 1.3, {
+  pinNames.forEach((name, i) => {
+    addPinAnchor(group, name, 24.4, pinY[i], top + 1.3, {
       exitDir: [1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 0,
     })
   })
 
+  group.userData.frame = { origin: new THREE.Vector3(-1.15, 0, 2.32375), size: new THREE.Vector3(52.1, 14.66, 7.3525) }
   group.userData.updateSim = ({ irLevel = 25, threshold = 50, powered = false }) => {
     const detected = irLevel >= threshold
     rotor.rotation.z = ((threshold - 50) / 50) * 2.1
-    pwrLed.userData.lensMat.emissive.set(powered ? '#ef4444' : '#000000')
-    pwrLed.userData.lensMat.emissiveIntensity = powered ? 2.4 : 0
-    doLed.userData.lensMat.emissive.set(powered && detected ? '#22c55e' : '#000000')
-    doLed.userData.lensMat.emissiveIntensity = powered && detected ? 2.6 : 0
+    lightSmdLed(pwrLed, powered && '#ef4444')
+    lightSmdLed(doLed, powered && detected && '#22c55e')
     irWave.visible = detected
     waveMat.opacity = 0.22 + (irLevel / 100) * 0.45
   }
@@ -1975,80 +1860,36 @@ function buildRelay01() {
   const W = 46
   const H = 27
   const T = 1.6
-  const holes = [[-19.2, -9.8], [19.2, -9.8], [-19.2, 9.8], [19.2, 9.8]]
 
-  addChamferedPcb(group, W, H, T, 2.2, '#14171c', holes, 1.65)
+  addChamferedPcb(group, W, H, T, 2.2, '#14171c', [[-19.2, -9.8], [19.2, -9.8], [-19.2, 9.8], [19.2, 9.8]], 1.65)
 
-  const frontTex = makeCanvasTexture(1024, 600, (ctx, cw, ch) => {
-    ctx.clearRect(0, 0, cw, ch)
-    const sx = cw / W
-    const sy = ch / H
-    const px = x => (x + W / 2) * sx
-    const py = y => (H / 2 - y) * sy
-
-    ctx.fillStyle = '#f2f5f7'
-    ctx.textAlign = 'center'
-    ctx.font = 'bold 34px Arial, sans-serif'
-    ctx.fillText('GND', px(-18.2), py(-4.2))
-    ctx.font = 'bold 26px Arial, sans-serif'
-    ctx.fillText('K1', px(-11.4), py(7.4))
-
-    ctx.font = 'bold 24px monospace'
-    ctx.fillText('R2', px(-12.2), py(-7.0))
-    ctx.fillText('R3', px(-9.0), py(-7.0))
-    ctx.fillText('Q1', px(-2.2), py(-7.8))
-
-    ctx.textAlign = 'left'
-    ctx.font = 'bold 30px Arial, sans-serif'
-    ctx.fillText('Relay Module', px(-0.2), py(-8.2))
-    ctx.font = 'bold 44px Arial, sans-serif'
-    ctx.fillText('RM01', px(2.4), py(-11.4))
-
-    // Small PrinceBot mascot emblem between relay & green screw block
-    ctx.strokeStyle = '#f2f5f7'
-    ctx.lineWidth = 4
-    ctx.strokeRect(px(6.4) - 18, py(8.6) - 14, 36, 26)
-    ctx.beginPath()
-    ctx.arc(px(6.4) - 7, py(8.6), 4, 0, Math.PI * 2)
-    ctx.arc(px(6.4) + 7, py(8.6), 4, 0, Math.PI * 2)
-    ctx.stroke()
-
-    // Vertical NO / C / NC silkscreen on the right edge matching the green terminal block
-    ctx.save()
-    ctx.translate(px(20.6), py(0.5))
-    ctx.rotate(-Math.PI / 2)
-    ctx.font = 'bold 38px Arial, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText('NO', -132, 0)
-    ctx.fillText('C', 0, 0)
-    ctx.fillText('NC', 132, 0)
-    ctx.restore()
+  addSilkscreen(group, W, H, T, pen => {
+    pen.text('GND', -17.6, -3.6, 1.4)
+    pen.text('K1', -13.4, 8.6, 1.2)
+    pen.text('R2', -12.2, -6.8, 0.95)
+    pen.text('R3', -9, -6.8, 0.95)
+    pen.text('Q1', -5.4, -7, 0.95)
+    pen.text('Relay Module', 3.2, -7.3, 1.08)
+    pen.text('RM01', 5.3, -10.5, 1.8)
+    pen.text('NO', 20.6, -5.3, 1.6, { turn: 90 })
+    pen.text('C', 20.6, 0.5, 1.6, { turn: 90 })
+    pen.text('NC', 20.6, 6.3, 1.6, { turn: 90 })
   })
-  addPlane(group, W, H, 0, 0, T / 2 + 0.04, new THREE.MeshBasicMaterial({ map: frontTex, transparent: true }))
-
-  const backTex = makeCanvasTexture(1024, 600, (ctx, cw, ch) => {
-    ctx.clearRect(0, 0, cw, ch)
-    ctx.strokeStyle = 'rgba(78,90,104,0.68)'
-    ctx.lineWidth = 10
-    ctx.beginPath()
-    ctx.moveTo(cw * 0.16, ch * 0.42)
-    ctx.lineTo(cw * 0.46, ch * 0.42)
-    ctx.moveTo(cw * 0.56, ch * 0.28)
-    ctx.lineTo(cw * 0.80, ch * 0.28)
-    ctx.moveTo(cw * 0.56, ch * 0.50)
-    ctx.lineTo(cw * 0.80, ch * 0.50)
-    ctx.moveTo(cw * 0.56, ch * 0.72)
-    ctx.lineTo(cw * 0.80, ch * 0.72)
-    ctx.stroke()
-
-    ctx.fillStyle = '#dde5ee'
-    ctx.font = 'bold 42px Arial, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText('Relay Module RM01', cw * 0.5, ch * 0.46)
-    ctx.font = 'bold 26px monospace'
-    ctx.fillText('PRINCE BOT · JST 2.0', cw * 0.5, ch * 0.56)
-  })
-  addPlane(group, W, H, 0, 0, -T / 2 - 0.04, new THREE.MeshBasicMaterial({ map: backTex, transparent: true }), Math.PI)
+  const copper = '#2b323b'
+  addSilkscreen(group, W, H, T, pen => {
+    // Wide copper between the relay contacts and the screw terminal
+    pen.line([[5.6, 8.4], [9, 6.3], [13, 6.3]], 2.6, copper)
+    pen.line([[5.6, -3.2], [9, -5.3], [13, -5.3]], 2.6, copper)
+    pen.line([[-9.6, 2.6], [-6, 0.5], [13, 0.5]], 2.6, copper)
+    pen.text('Relay Module RM01', 0, -8.2, 1.5)
+    pen.text('PRINCE BOT', 0, -10.8, 1)
+    pen.text('VCC', -16.2, 4.4, 0.8)
+    pen.text('S', -16.2, 2.4, 0.8)
+    pen.text('GND', -16.2, 0.4, 0.8)
+    pen.text('NC', 16.4, 6.3, 1.1)
+    pen.text('C', 16.4, 0.5, 1.1)
+    pen.text('NO', 16.4, -5.3, 1.1)
+  }, { side: -1 })
 
   // Left white 3-pin JST 2.0 right-angle socket facing -X
   addJst20Connector(group, -18.2, 2.4, T / 2, Math.PI / 2)
@@ -2059,58 +1900,50 @@ function buildRelay01() {
     pinPitch: 2.0,
   })
 
-  // Center black HKE HRS4H-S-DC3V relay cube with crisp top laser marking
-  const relayMat = stdMat('#16191e', 0.36, 0.08)
-  addBox(group, 19.2, 15.6, 15.2, -1.6, 2.6, T / 2 + 7.6, relayMat, 0.45)
+  // Black HKE relay: cover on its base plate, laser marking on top
+  const batch = createBatch(group)
+  batch.box('matte', '#0e1013', -1.6, 2.6, 18.6, 15, T / 2, 1.5)
+  batch.box('plastic', '#1b1e23', -1.6, 2.6, 19.2, 15.6, T / 2 + 1.3, 13.9, { r: 0.45, seg: 2 })
+  for (const sy of [-2.5, -0.5, 1.5]) addBackJoint(batch, -13.45, sy + 2.9, T)
+  for (const [px, py] of [[-9.6, 2.6], [-7.6, 8.4], [-7.6, -3.2], [5.6, 8.4], [5.6, -3.2]]) addBackJoint(batch, px, py, T, 1.15)
+  for (const py of [-5.3, 0.5, 6.3]) addBackJoint(batch, 13, py, T, 1.15)
+  batch.flush()
   const relayTopTex = makeCanvasTexture(512, 416, (ctx, cw, ch) => {
-    ctx.fillStyle = '#181c22'
-    ctx.fillRect(0, 0, cw, ch)
-    ctx.fillStyle = '#c8d1dc'
-    ctx.strokeStyle = '#c8d1dc'
+    ctx.clearRect(0, 0, cw, ch)
+    ctx.fillStyle = '#9aa3ac'
+    ctx.strokeStyle = '#9aa3ac'
     ctx.lineWidth = 4
-    ctx.font = 'italic bold 44px Arial, sans-serif'
     ctx.textAlign = 'left'
-    ctx.fillText('HKE', 34, 62)
-    ctx.font = 'bold 34px monospace'
-    ctx.fillText('HRS4H-S-DC3V', 34, 114)
-    ctx.font = 'bold 24px monospace'
-    ctx.fillText('NO: 10A 250V~   10A 120VAC', 34, 184)
-    ctx.fillText('NC:  5A 250V~   10A  24VDC', 34, 224)
-    ctx.strokeRect(34, 274, 96, 42)
-    ctx.font = 'bold 24px monospace'
-    ctx.fillText('R.C.', 52, 304)
-    ctx.fillText('23K3K1', 152, 304)
+    ctx.font = 'italic 900 58px Arial, sans-serif'
+    ctx.fillText('HKE', 34, 70)
+    ctx.font = 'bold 38px Arial, sans-serif'
+    ctx.fillText('HRS4H-S-DC3V', 34, 122)
+    ctx.font = 'bold 26px Arial, sans-serif'
+    ctx.fillText('NO:10A 250V~', 34, 226)
+    ctx.fillText('10A 120VAC', 280, 226)
+    ctx.fillText('NC: 5A 250V~', 34, 264)
+    ctx.fillText('10A  24VDC', 280, 264)
+    ctx.beginPath()
+    ctx.moveTo(38, 184)
+    ctx.lineTo(60, 146)
+    ctx.lineTo(82, 184)
+    ctx.lineTo(38, 184)
+    ctx.moveTo(262, 200)
+    ctx.lineTo(262, 272)
+    ctx.stroke()
+    ctx.strokeRect(34, 300, 92, 40)
+    ctx.fillText('R.C.', 54, 330)
+    ctx.fillText('23K3K1', 152, 330)
   })
-  addPlane(group, 18.4, 14.8, -1.6, 2.6, T / 2 + 15.24, new THREE.MeshBasicMaterial({ map: relayTopTex }))
+  addPlane(group, 18.4, 14.8, -1.6, 2.6, T / 2 + 15.24, new THREE.MeshBasicMaterial({ map: relayTopTex, transparent: true }))
 
-  // Bottom-left SMD resistors R2, R3, SOT-23 transistor Q1, and live status LED
+  // Driver parts along the lower edge, with the live status LED
   addSmdResistor(group, -12.2, -10.0, T / 2, Math.PI / 2, '102', 1.15)
   addSmdResistor(group, -9.0, -10.0, T / 2, Math.PI / 2, '102', 1.15)
-  // SOT-23 transistor Q1
-  addBox(group, 2.8, 1.5, 1.0, -5.0, -10.0, T / 2 + 0.5, stdMat('#1b1f26', 0.4, 0.1), 0.1)
-  for (const [tx, ty] of [[-5.8, -10.9], [-4.2, -10.9], [-5.0, -9.1]]) {
-    addBox(group, 0.55, 0.65, 0.35, tx, ty, T / 2 + 0.18, bareMetal('#d4dade'), 0.04)
-  }
-  const statusLed = addSmdLed(group, -1.2, -10.2, T / 2, 0, '#9cf5c4', 1.05)
+  addSot23(group, -5.4, -10, T / 2)
+  const statusLed = addSmdLed(group, -1.2, -10.2, T / 2, 0, '#5b6b7d', 1.05)
 
-  // Right green 3-way screw terminal block (NO / C / NC)
-  const term = new THREE.Group()
-  term.position.set(13.8, 0.5, T / 2)
-  const greenMat = stdMat('#25a149', 0.38, 0.05)
-  const darkGreen = stdMat('#1a7033', 0.55, 0.05)
-  const screwMat = bareMetal('#ced5dc')
-  const slotMat = stdMat('#3c444c', 0.7, 0.4)
-
-  addBox(term, 9.2, 19.6, 9.6, 0, 0, 4.8, greenMat, 0.35)
-  addBox(term, 1.3, 19.6, 8.2, -4.6, 0, 4.1, darkGreen, 0.2)
-  for (const sy of [-5.8, 0, 5.8]) {
-    addCyl(term, 2.65, 2.65, 0.7, 0, sy, 9.5, darkGreen, 'z', 22)
-    addCyl(term, 2.2, 2.2, 0.85, 0, sy, 9.45, screwMat, 'z', 20)
-    addBox(term, 2.8, 0.55, 0.35, 0, sy, 9.9, slotMat, 0.04)
-    addBox(term, 0.55, 2.8, 0.35, 0, sy, 9.9, slotMat, 0.04)
-    addBox(term, 0.6, 3.4, 3.4, 4.55, sy, 3.4, stdMat('#1a221d', 0.85), 0.05)
-  }
-  group.add(term)
+  addScrewTerminal(group, 13, 0.5, T / 2, [5.8, 0, -5.8], 17.2)
 
   // Clickable screw terminal electrical pins: NO (bottom), C (middle), NC (top)
   for (const [pinName, py] of [['NO', -5.3], ['C', 0.5], ['NC', 6.3]]) {
@@ -2122,22 +1955,10 @@ function buildRelay01() {
     })
   }
 
+  group.userData.frame = { origin: new THREE.Vector3(0, 0, 7.6), size: new THREE.Vector3(46.16, 27.16, 16.88) }
   group.userData.updateSim = ({ active = false, powered = false }) => {
-    const lensMat = statusLed.userData.lensMat
-    if (!lensMat) return
-    if (active) {
-      lensMat.color.set('#34d399')
-      lensMat.emissive.set('#22c55e')
-      lensMat.emissiveIntensity = 2.4
-    } else if (powered) {
-      lensMat.color.set('#f59e0b')
-      lensMat.emissive.set('#b45309')
-      lensMat.emissiveIntensity = 0.45
-    } else {
-      lensMat.color.set('#475569')
-      lensMat.emissive.set('#000000')
-      lensMat.emissiveIntensity = 0
-    }
+    if (active) lightSmdLed(statusLed, '#22c55e')
+    else lightSmdLed(statusLed, powered && '#f59e0b', 0.5)
   }
 
   return group
@@ -2176,65 +1997,65 @@ function buildBuzzer() {
   const W = 24
   const H = 28
   const T = 1.6
-  const holes = [[-8.6, 10.5], [8.6, 10.5]]
+  const top = T / 2
 
-  addChamferedPcb(group, W, H, T, 2.2, '#14171c', holes, 1.55)
+  addChamferedPcb(group, W, H, T, 2.2, '#14171c', [[-8.6, 10.5], [8.6, 10.5]], 1.55)
 
-  const frontTex = makeCanvasTexture(512, 600, (ctx, cw, ch) => {
-    ctx.clearRect(0, 0, cw, ch)
-    const sx = cw / W
-    const sy = ch / H
-    const px = x => (x + W / 2) * sx
-    const py = y => (H / 2 - y) * sy
-
-    ctx.fillStyle = '#f2f5f7'
-    ctx.textAlign = 'center'
-    ctx.font = 'bold 34px Arial, sans-serif'
-    ctx.fillText('BZ01', px(0), py(12.3))
-    ctx.font = 'bold 36px monospace'
-    ctx.fillStyle = '#f87171'
-    ctx.fillText('+', px(-4.0), py(-9.6))
-    ctx.fillStyle = '#cbd5e1'
-    ctx.fillText('-', px(4.0), py(-9.6))
+  addSilkscreen(group, W, H, T, pen => {
+    pen.text('BZ01', 0, 12.1, 1.6)
+    pen.ring(0, 1.5, 8.7, 0.2)
+    pen.text('+', -4, -8.6, 1.7, { color: '#f87171' })
+    pen.text('-', 4, -8.6, 1.7)
+    pen.text('R1', -9, -6.3, 0.85)
+    pen.text('D1', 8.6, -7.4, 0.85)
   })
-  addPlane(group, W, H, 0, 0, T / 2 + 0.04, new THREE.MeshBasicMaterial({ map: frontTex, transparent: true }))
+  addSilkscreen(group, W, H, T, pen => {
+    pen.ring(0, 1.5, 8.2, 0.2)
+    pen.text('BZ01', 0, 5.4, 1.8)
+    pen.text('BUZZER', 0, -2.4, 1.2)
+    pen.text('PRINCE BOT', 0, -5, 0.85)
+    pen.text('+', -4, -8.8, 1.5)
+    pen.text('-', 4, -8.8, 1.5)
+  }, { side: -1 })
 
-  // Cylindrical black piezo buzzer housing + top acoustic aperture
-  const buzzerMat = stdMat('#181c22', 0.34, 0.1)
-  addCyl(group, 8.2, 8.2, 9.6, 0, 1.5, T / 2 + 4.8, buzzerMat, 'z', 32)
-  addCyl(group, 2.3, 2.3, 1.0, 0, 1.5, T / 2 + 9.4, stdMat('#090b0f', 0.9), 'z', 20)
-  addCyl(group, 1.2, 1.2, 0.5, 0, 1.5, T / 2 + 9.1, bareMetal('#d4af37'), 'z', 16)
+  // Moulded case: soft top edge, sound hole with the brass disc at the bottom of it
+  const batch = createBatch(group)
+  batch.lathe('plastic', '#1b1e23', 0, 1.5, top, [
+    [7.9, 0], [7.9, 0.7], [8.2, 0.9], [8.2, 8.7], [8.05, 9.2], [7.6, 9.6], [2.1, 9.6], [1.75, 9.35], [1.75, 7.4],
+  ], 48)
+  batch.cylinder('metal', '#c9a24a', 0, 1.5, 1.75, top + 7.3, 0.12, { seg: 28 })
 
-  // Crisp top buzzer ring sticker
-  const topTex = makeCanvasTexture(256, 256, (ctx, cw, ch) => {
-    ctx.clearRect(0, 0, cw, ch)
-    ctx.strokeStyle = '#64748b'
-    ctx.lineWidth = 6
-    ctx.beginPath()
-    ctx.arc(cw / 2, ch / 2, 108, 0, Math.PI * 2)
-    ctx.stroke()
-    ctx.fillStyle = '#e2e8f0'
-    ctx.font = 'bold 42px Arial, sans-serif'
+  // Two-pin right-angle header, red for + and black for -
+  for (const [px, tint] of [[-4, '#d02a2a'], [4, '#1d2228']]) {
+    batch.box('plastic', tint, px, -12.4, 3.4, 2.6, top, 2.7, { r: 0.35 })
+    batch.box('metal', '#d6dce2', px, -16.1, 0.7, 6.4, top + 1.05, 0.7)
+    batch.box('metal', '#d6dce2', px, -10.7, 0.7, 0.7, top, 1.75)
+    batch.lathe('metal', '#d6dce2', px, -10.7, top, [[0.95, 0], [0.88, 0.12], [0.5, 0.4], [0, 0.5]], 14)
+    addBackJoint(batch, px, -10.7, T, 0.9)
+    addBackJoint(batch, px * 0.95, 1.5, T, 0.95)
+  }
+  batch.flush()
+
+  const topTex = makeCanvasTexture(320, 320, (ctx, cw) => {
+    ctx.clearRect(0, 0, cw, cw)
+    ctx.fillStyle = '#d5dbe1'
     ctx.textAlign = 'center'
-    ctx.fillText('+', cw * 0.26, ch * 0.34)
-    ctx.font = 'bold 26px monospace'
-    ctx.fillText('5V BUZZER', cw / 2, ch * 0.84)
+    ctx.font = 'bold 60px Arial, sans-serif'
+    ctx.fillText('+', cw * 0.24, cw * 0.4)
+    ctx.font = 'bold 30px Arial, sans-serif'
+    ctx.fillText('5V BUZZER', cw / 2, cw * 0.8)
   })
-  addPlane(group, 15.6, 15.6, 0, 1.5, T / 2 + 9.65, new THREE.MeshBasicMaterial({ map: topTex, transparent: true }))
+  addPlane(group, 15, 15, 0, 1.5, top + 9.64, new THREE.MeshBasicMaterial({ map: topTex, transparent: true }))
 
-  const activeLed = addSmdLed(group, 8.4, -9.2, T / 2, 0, '#facc15', 1)
+  addSmdResistor(group, -9, -9.2, top, Math.PI / 2, '102', 1)
+  const activeLed = addSmdLed(group, 8.6, -9.2, top, 0, '#b99a3a', 1)
 
-  // Two bottom male pins: + (red base) and - (black base)
-  addBox(group, 4.0, 3.6, 2.8, -4.0, -12.6, T / 2 + 1.4, stdMat('#dc2626', 0.4), 0.3)
-  addBox(group, 4.0, 3.6, 2.8, 4.0, -12.6, T / 2 + 1.4, stdMat('#1f2937', 0.4), 0.3)
-  addCyl(group, 0.45, 0.45, 5.4, -4.0, -16.6, T / 2 + 1.4, bareMetal('#d6dce2'), 'y', 10)
-  addCyl(group, 0.45, 0.45, 5.4, 4.0, -16.6, T / 2 + 1.4, bareMetal('#d6dce2'), 'y', 10)
-  addPinAnchor(group, '+', -4.0, -19.2, T / 2 + 1.4, { exitDir: [0, -1, 0], rowAxis: [1, 0, 0], sideEntry: true, pinPitch: 0 })
-  addPinAnchor(group, '-', 4.0, -19.2, T / 2 + 1.4, { exitDir: [0, -1, 0], rowAxis: [1, 0, 0], sideEntry: true, pinPitch: 0 })
+  addPinAnchor(group, '+', -4.0, -19.2, top + 1.4, { exitDir: [0, -1, 0], rowAxis: [1, 0, 0], sideEntry: true, pinPitch: 0 })
+  addPinAnchor(group, '-', 4.0, -19.2, top + 1.4, { exitDir: [0, -1, 0], rowAxis: [1, 0, 0], sideEntry: true, pinPitch: 0 })
 
   // 3 expanding translucent 3D sound wave rings
   const waveGroup = new THREE.Group()
-  waveGroup.position.set(0, 1.5, T / 2 + 10.6)
+  waveGroup.position.set(0, 1.5, top + 10.6)
   waveGroup.visible = false
   const waves = []
   for (let i = 0; i < 3; i++) {
@@ -2251,13 +2072,10 @@ function buildBuzzer() {
   }
   group.add(waveGroup)
 
+  group.userData.frame = { origin: new THREE.Vector3(0, -2.61, 5.3), size: new THREE.Vector3(24.16, 33.38, 12.2) }
   group.userData.updateSim = ({ active = false, phase = 0 }) => {
     waveGroup.visible = active
-    const lensMat = activeLed.userData.lensMat
-    if (lensMat) {
-      lensMat.emissive.set(active ? '#facc15' : '#000000')
-      lensMat.emissiveIntensity = active ? 2.4 : 0
-    }
+    lightSmdLed(activeLed, active && '#facc15')
     if (active) {
       waves.forEach((ring, i) => {
         const u = (phase * 1.1 + i / waves.length) % 1
@@ -2277,63 +2095,91 @@ function buildUltrasonic() {
   const W = 45
   const H = 20
   const T = 1.6
-  const holes = [[-20.5, -8.0], [20.5, -8.0], [-20.5, 8.0], [20.5, 8.0]]
+  const top = T / 2
+  const pins = [['VCC', -5.7], ['TRIG', -1.9], ['ECHO', 1.9], ['GND', 5.7]]
 
-  addChamferedPcb(group, W, H, T, 1.6, '#1554a6', holes, 1.1)
+  addChamferedPcb(group, W, H, T, 1.6, '#114a94', [[-20.5, -8.0], [20.5, -8.0], [-20.5, 8.0], [20.5, 8.0]], 1.1)
 
-  const frontTex = makeCanvasTexture(1024, 460, (ctx, cw, ch) => {
-    ctx.clearRect(0, 0, cw, ch)
-    const sx = cw / W
-    const sy = ch / H
-    const px = x => (x + W / 2) * sx
-    const py = y => (H / 2 - y) * sy
-
-    ctx.fillStyle = '#f8fafc'
-    ctx.textAlign = 'center'
-    ctx.font = 'bold 40px Arial, sans-serif'
-    ctx.fillText('HC-SR04', px(0), py(-2.5))
-    ctx.font = 'bold 34px monospace'
-    ctx.fillText('T', px(-19.5), py(0))
-    ctx.fillText('R', px(19.5), py(0))
-
-    ctx.font = 'bold 24px monospace'
-    ctx.fillText('VCC', px(-5.7), py(-8.2))
-    ctx.fillText('Trig', px(-1.9), py(-8.2))
-    ctx.fillText('Echo', px(1.9), py(-8.2))
-    ctx.fillText('GND', px(5.7), py(-8.2))
+  addSilkscreen(group, W, H, T, pen => {
+    pen.text('HC-SR04', 0, -2.6, 1.4)
+    pen.text('T', -20.6, -5.2, 1.5)
+    pen.text('R', 20.6, -5.2, 1.5)
+    for (const [name, x] of pins) pen.text(name[0] + name.slice(1).toLowerCase(), x, -6.6, 1)
+    pen.frame(0, 6.4, 10.4, 4.8, 0.16)
   })
-  addPlane(group, W, H, 0, 0, T / 2 + 0.04, new THREE.MeshBasicMaterial({ map: frontTex, transparent: true }))
+  addSilkscreen(group, W, H, T, pen => {
+    pen.text('HC-SR04', 0, 7.6, 1.5)
+    pen.text('T', -20.6, 0.4, 1.5)
+    pen.text('R', 20.6, 0.4, 1.5)
+    for (const [name, x] of pins) pen.text(name[0] + name.slice(1).toLowerCase(), x, -6.8, 0.9)
+  }, { side: -1 })
 
-  // Twin brushed silver metallic ultrasonic transducer cans
-  const metalMat = bareMetal('#d5dde6')
-  const meshDark = stdMat('#1c2430', 0.72, 0.35)
-  const meshGrid = bareMetal('#94a3b8')
-  for (const cx of [-13.0, 13.0]) {
-    addCyl(group, 7.6, 7.6, 11.4, cx, 0.4, T / 2 + 5.7, metalMat, 'z', 32)
-    addCyl(group, 6.4, 6.4, 0.8, cx, 0.4, T / 2 + 11.2, meshDark, 'z', 28)
-    // Cross-hatch protective grille
-    for (let g = -4.2; g <= 4.2; g += 2.1) {
-      addBox(group, 11.0, 0.45, 0.35, cx, 0.4 + g, T / 2 + 11.65, meshGrid, 0.05)
-      addBox(group, 0.45, 11.0, 0.35, cx + g, 0.4, T / 2 + 11.65, meshGrid, 0.05)
-    }
-    addCyl(group, 2.2, 2.2, 0.5, cx, 0.4, T / 2 + 11.55, bareMetal('#64748b'), 'z', 16)
+  // Two transducer cans: rolled rim, dark cavity and the little horn in the middle
+  const batch = createBatch(group)
+  for (const cx of [-13, 13]) {
+    batch.lathe('metal', '#d5dde4', cx, 0.4, top, [
+      [7.9, 0], [7.9, 0.7], [7.6, 1], [7.6, 11], [7.4, 11.4], [7, 11.5], [6.7, 11.3], [6.7, 8.8],
+    ], 48)
+    batch.cylinder('matte', '#262b31', cx, 0.4, 6.7, top + 8.7, 0.12, { seg: 40 })
+    batch.lathe('metal', '#6f7982', cx, 0.4, top + 8.8, [[2, 0], [3.9, 1.5], [3.6, 1.55], [1.5, 0.35], [0, 0.35]], 32)
+    for (const dx of [-2.5, 2.5]) addBackJoint(batch, cx + dx, 0.4, T, 0.95)
   }
+  // Crystal lying in front, and the right-angle header along the lower edge
+  batch.box('metal', '#c9d0d6', 0, 6.4, 9.6, 4, top, 0.55, { r: 0.2 })
+  batch.box('metal', '#d3dae0', 0, 6.4, 8.8, 3.3, top + 0.4, 2.8, { r: 1.3, seg: 4 })
+  for (const [, px] of pins) {
+    batch.box('plastic', '#1b1f25', px, -10.8, 3.8, 2.6, top, 2.7, { r: 0.4 })
+    batch.box('metal', '#d8dee6', px, -14.8, 0.66, 5.6, top + 1.07, 0.66)
+    batch.box('metal', '#d8dee6', px, -8.9, 0.66, 1.6, top + 1.07, 0.66)
+    batch.box('metal', '#d8dee6', px, -8.4, 0.66, 0.66, top, 1.7)
+    addBackJoint(batch, px, -8.4, T, 0.9)
+  }
+  for (const px of [-2.4, 2.4]) addBackJoint(batch, px, 5.2, T, 0.75)
+  batch.flush()
 
-  // Top metallic quartz crystal oscillator (4.000 MHz)
-  addBox(group, 8.8, 3.6, 3.2, 0, 6.4, T / 2 + 1.6, metalMat, 1.2)
+  // Woven steel mesh over both openings
+  const mesh = makeCanvasTexture(512, 512, (ctx, cw) => {
+    ctx.clearRect(0, 0, cw, cw)
+    ctx.beginPath()
+    ctx.arc(cw / 2, cw / 2, cw / 2, 0, Math.PI * 2)
+    ctx.clip()
+    ctx.lineWidth = 9
+    for (let i = 0; i <= cw; i += 26) {
+      ctx.strokeStyle = '#aeb7bf'
+      ctx.beginPath()
+      ctx.moveTo(i, 0)
+      ctx.lineTo(i, cw)
+      ctx.stroke()
+      ctx.strokeStyle = '#c6cdd3'
+      ctx.beginPath()
+      ctx.moveTo(0, i)
+      ctx.lineTo(cw, i)
+      ctx.stroke()
+    }
+  })
+  const meshMat = stdMat('#ffffff', 0.4, 0.2, { map: mesh, transparent: true })
+  for (const cx of [-13, 13]) addPlane(group, 13.4, 13.4, cx, 0.4, top + 10.9, meshMat)
 
-  // Bottom 4-pin right-angle header: VCC, TRIG, ECHO, GND
-  const headerBlack = stdMat('#1a1f28', 0.48, 0.06)
-  const pinMetal = bareMetal('#d8dee6')
-  addBox(group, 15.6, 3.0, 2.8, 0, -10.8, T / 2 + 1.4, headerBlack, 0.25)
-  for (const [name, hx] of [['VCC', -5.7], ['TRIG', -1.9], ['ECHO', 1.9], ['GND', 5.7]]) {
-    addBox(group, 0.65, 6.2, 0.65, hx, -14.2, T / 2 + 1.4, pinMetal, 0.08)
-    addPinAnchor(group, name, hx, -17.4, T / 2 + 1.4, { exitDir: [0, -1, 0], rowAxis: [1, 0, 0], sideEntry: true, pinPitch: 0 })
+  // Driver, controller and amplifier chips on the back
+  const back = new THREE.Group()
+  back.rotation.y = Math.PI
+  addSoic(back, -13.6, -4.7, top, 0, { pins: 14, marking: 'LM324', code: 'AMP' })
+  addSoic(back, 0, -0.6, top, 0, { pins: 14, marking: 'SR04', code: 'MCU' })
+  addSoic(back, 13.6, -4.7, top, 0, { pins: 16, marking: 'MAX232', code: 'DRV' })
+  for (const [x, y, code] of [[-7.4, 3.6, '103'], [-4, 3.6, '102'], [4, 3.6, '472'], [7.4, 3.6, '103']]) {
+    addSmdResistor(back, x, y, top, Math.PI / 2, code, 0.85)
+  }
+  addSmdCapacitor(back, -17, 6.2, top, 0, 0.9)
+  addSmdCapacitor(back, 17, 6.2, top, 0, 0.9)
+  group.add(back)
+
+  for (const [name, px] of pins) {
+    addPinAnchor(group, name, px, -17.4, top + 1.4, { exitDir: [0, -1, 0], rowAxis: [1, 0, 0], sideEntry: true, pinPitch: 0 })
   }
 
   // Animated cyan 3D sonar pulse rings radiating forward from Transmitter (T)
   const sonarGroup = new THREE.Group()
-  sonarGroup.position.set(-13.0, 0.4, T / 2 + 12.2)
+  sonarGroup.position.set(-13.0, 0.4, top + 12.2)
   sonarGroup.visible = false
   const pulses = []
   for (let i = 0; i < 3; i++) {
@@ -2350,6 +2196,7 @@ function buildUltrasonic() {
   }
   group.add(sonarGroup)
 
+  group.userData.frame = { origin: new THREE.Vector3(0, -3.61, 6.1), size: new THREE.Vector3(45.16, 27.38, 13.8) }
   group.userData.updateSim = ({ powered = false, distance = 45, phase = 0 }) => {
     sonarGroup.visible = powered
     if (powered) {
@@ -2369,72 +2216,106 @@ function buildUltrasonic() {
 
 function buildDcMotor() {
   const group = new THREE.Group()
-  const yellowGear = stdMat('#eab308', 0.36, 0.05)
-  const yellowDark = stdMat('#ca8a04', 0.48, 0.06)
-  const metalCan = bareMetal('#cfd6de')
-  const whiteCap = stdMat('#ecefe8', 0.44, 0.04)
-  const tireMat = stdMat('#1c2026', 0.78, 0.04)
-  const hubMat = stdMat('#facc15', 0.34, 0.08)
-  const wireRed = stdMat('#dc2626', 0.42, 0.04)
-  const wireBlk = stdMat('#191d24', 0.42, 0.04)
-  const copperMat = bareMetal('#d4955e')
+  const YELLOW = '#e9b40c'
+  const CREAM = '#ecefe8'
+  const COPPER = '#d4955e'
+  const axleX = 11
+  const batch = createBatch(group)
+  // Extruded along z and centred on it, with a soft edge
+  const slab = (points, holes, depth, bevel = 0.45) => new THREE.ExtrudeGeometry(
+    outlineShape(points, holes.map(([x, y, r]) => roundHole(x, y, r))),
+    { depth: depth - bevel * 2, bevelEnabled: true, bevelThickness: bevel, bevelSize: bevel, bevelOffset: -bevel, bevelSegments: 3, curveSegments: 18 },
+  ).translate(0, 0, bevel - depth / 2)
+  // Circle of radius r cut flat at +-flat along the second axis
+  const flattened = (r, flat) => circleOutline(0, 0, r, 48).map(([a, b]) => [a, THREE.MathUtils.clamp(b, -flat, flat)])
 
-  // Yellow TT rectangular gearbox body
-  addBox(group, 34, 21, 18.5, 4, 0, 0, yellowGear, 1.6)
-  addBox(group, 7.5, 14, 15, 22.5, 0, 0, yellowDark, 1.0)
-  // Mounting tabs with holes
-  addBox(group, 5, 27, 4.5, -2, 0, 0, yellowGear, 0.6)
-  addCyl(group, 2.6, 2.6, 21, 11, 0, 0, whiteCap, 'z', 18)
+  // Gearbox: two moulded halves around a dark seam, mounting holes and a nose tab
+  const body = [
+    [-13, -8.7], [-11.2, -10.5], [18.6, -10.5], [21, -8.1], [21, 8.1], [18.6, 10.5], [-11.2, 10.5], [-13, 8.7],
+  ]
+  const mounts = [[-9.6, 7.6, 1.5], [-9.6, -7.6, 1.5]]
+  for (const side of [-1, 1]) batch.add('plastic', YELLOW, slab(body, mounts, 9.1), 0, 0, side * 4.7)
+  batch.add('matte', '#8a6a08', slab(body.map(([x, y]) => [x * 0.985, y * 0.985]), mounts, 0.6, 0.02))
+  batch.add('plastic', YELLOW, slab([
+    [19, -5.4], [23.4, -5.4], [25.4, -4.4], [26.4, -2.4], [26.4, 2.4], [25.4, 4.4], [23.4, 5.4], [19, 5.4],
+  ], [[23.3, 0, 1.5]], 5))
+  for (const side of [-1, 1]) {
+    const face = side > 0 ? 9.2 : -9.2
+    const raise = (radius, height) => new THREE.CylinderGeometry(radius, radius, height, 28).rotateX(Math.PI / 2)
+    batch.add('plastic', YELLOW, raise(4.6, 0.9), axleX, 0, face + side * 0.45)
+    batch.add('plastic', YELLOW, raise(1.9, 2.2), 0, 0, face + side * 1)
+    for (const [sx, sy] of [[-3.6, 7.4], [-3.6, -7.4], [17, 7.4], [17, -7.4]]) {
+      batch.add('metal', '#bcc5cc', raise(1.6, 0.5), sx, sy, face + side * 0.2)
+      batch.add('matte', '#4b545b', new THREE.BoxGeometry(2.2, 0.42, 0.1), sx, sy, face + side * 0.46, 0.6)
+      batch.add('matte', '#4b545b', new THREE.BoxGeometry(0.42, 2.2, 0.1), sx, sy, face + side * 0.46, 0.6)
+    }
+  }
+  // Double-flat axle right through the gearbox
+  batch.add('plastic', CREAM, extrudeOutline(flattened(2.6, 1.85), 31), axleX, 0, -13.5)
 
-  // Rear brushed DC motor cylindrical metal can (-X)
-  addCyl(group, 8.6, 8.6, 17, -21, 0, 0, metalCan, 'x', 28)
-  addCyl(group, 8.4, 8.4, 3.0, -30.5, 0, 0, whiteCap, 'x', 24)
-  addBox(group, 2.4, 2.4, 1.4, -32.2, 4.6, 0, copperMat, 0.1)
-  addBox(group, 2.4, 2.4, 1.4, -32.2, -4.6, 0, copperMat, 0.1)
+  // Motor: steel can with two flat sides, end cap, bearing and brass tabs
+  const across = (r, flat, length) => extrudeAcross(flattened(r, flat), length)
+  batch.add('metal', '#cfd6de', across(9.3, 7.4, 16), -20.6)
+  batch.add('metal', '#c4ccd4', across(8.9, 7.05, 17), -20.6)
+  batch.add('plastic', '#2a2e34', across(8.7, 6.9, 2.6), -30)
+  batch.add('metal', '#d5dbe1', new THREE.CylinderGeometry(1.9, 1.9, 1.2, 24).rotateZ(Math.PI / 2), -31.7)
+  batch.add('metal', '#eef1f4', new THREE.CylinderGeometry(0.75, 0.75, 2.4, 14).rotateZ(Math.PI / 2), -31.9)
+  for (const side of [1, -1]) {
+    batch.box('metal', COPPER, -32, side * 4.8, 2, 0.5, -1.1, 2.2)
+    batch.add('metal', '#d6dce2', new THREE.SphereGeometry(0.85, 14, 10), -32.4, side * 4.9, 0)
+    batch.add('plastic', side > 0 ? '#d42525' : '#1b1f26', new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-32.6, side * 4.9, 0),
+      new THREE.Vector3(-37.5, side * 5.2, 0),
+      new THREE.Vector3(-42.5, side * 5.2, 0),
+    ]), 14, 0.72, 10, false))
+    batch.add('metal', COPPER, new THREE.CylinderGeometry(0.38, 0.38, 3, 10).rotateZ(Math.PI / 2), -44, side * 5.2, 0)
+  }
+  batch.flush()
 
-  // Clean Red (+) and Black (-) lead wires exiting -X
-  const redLead = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-32.2, 4.6, 0),
-    new THREE.Vector3(-37.5, 5.2, 0),
-    new THREE.Vector3(-42.5, 5.2, 0),
-  ])
-  const blkLead = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-32.2, -4.6, 0),
-    new THREE.Vector3(-37.5, -5.2, 0),
-    new THREE.Vector3(-42.5, -5.2, 0),
-  ])
-  group.add(new THREE.Mesh(new THREE.TubeGeometry(redLead, 12, 0.72, 8, false), wireRed))
-  group.add(new THREE.Mesh(new THREE.TubeGeometry(blkLead, 12, 0.72, 8, false), wireBlk))
-  addCyl(group, 0.38, 0.38, 3.0, -44.0, 5.2, 0, copperMat, 'x', 8)
-  addCyl(group, 0.38, 0.38, 3.0, -44.0, -5.2, 0, copperMat, 'x', 8)
+  // Clear strap that holds the motor in the gearbox
+  const strap = new THREE.Mesh(
+    extrudeAcross([[-12.4, -7.95], [-12.4, -7.55], [-31.45, -7.55], [-31.45, 7.55], [-12.4, 7.55], [-12.4, 7.95], [-31.9, 7.95], [-31.9, -7.95]], 5)
+      .rotateZ(-Math.PI / 2),
+    physMat('#eaf2f7', { roughness: 0.12, clearcoat: 1, transparent: true, opacity: 0.38, depthWrite: false, side: THREE.DoubleSide }),
+  )
+  group.add(strap)
+
   addPinAnchor(group, '+', -45.2, 5.2, 0, { exitDir: [-1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 0 })
   addPinAnchor(group, '-', -45.2, -5.2, 0, { exitDir: [-1, 0, 0], rowAxis: [0, 1, 0], sideEntry: true, pinPitch: 0 })
 
-  // Spinning 3D Yellow 5-Spoke Wheel with Black Rubber Tire on top shaft (+Z)
+  // Wheel: ribbed rubber tyre on an open five-spoke rim
   const wheel = new THREE.Group()
-  wheel.position.set(11, 0, 13.5)
-  addCyl(wheel, 16.5, 16.5, 7.2, 0, 0, 0, tireMat, 'z', 36)
-  // Tire tread ribs for super clear visible rotation!
-  for (let i = 0; i < 16; i++) {
-    const a = (i / 16) * Math.PI * 2
-    const tread = new THREE.Mesh(new THREE.BoxGeometry(1.6, 1.3, 7.6), stdMat('#111418', 0.9))
-    tread.position.set(Math.cos(a) * 16.5, Math.sin(a) * 16.5, 0)
-    tread.rotation.z = a
-    wheel.add(tread)
+  wheel.position.set(axleX, 0, 13.5)
+  const rolling = createBatch(wheel)
+  rolling.lathe('matte', '#22262c', 0, 0, 0, [
+    [12.3, -3.1], [13.2, -3.6], [15.2, -3.6], [16.1, -2.8], [16.1, 2.8], [15.2, 3.6], [13.2, 3.6], [12.3, 3.1],
+  ], 64)
+  for (let i = 0; i < 40; i++) {
+    const angle = i / 40 * Math.PI * 2
+    const rib = new THREE.BoxGeometry(1.1, 1.25, 5.8).translate(16.1, 0, 0)
+    rolling.add('matte', '#1a1d22', rib, 0, 0, 0, angle)
   }
-  addCyl(wheel, 12.2, 12.2, 7.5, 0, 0, 0, hubMat, 'z', 32)
-  addCyl(wheel, 10.2, 10.2, 7.7, 0, 0, 0, stdMat('#1b212a', 0.6), 'z', 28)
-  // 5 yellow spokes
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2
-    const spoke = new THREE.Mesh(new THREE.BoxGeometry(11.2, 2.6, 7.85), hubMat)
-    spoke.position.set(Math.cos(a) * 5.2, Math.sin(a) * 5.2, 0)
-    spoke.rotation.z = a
-    wheel.add(spoke)
-  }
-  addCyl(wheel, 3.4, 3.4, 8.2, 0, 0, 0, whiteCap, 'z', 18)
+  rolling.lathe('plastic', YELLOW, 0, 0, 0, [
+    [11.1, -3.2], [12.4, -3.4], [12.4, 3.4], [11.1, 3.2], [11.1, -3.2],
+  ], 64)
+  // Dark backing, so the spokes stand out from the yellow gearbox and the turning is easy to see
+  rolling.cylinder('matte', '#2b2f35', 0, 0, 11.3, -3.1, 0.3, { seg: 48 })
+  const windows = Array.from({ length: 5 }, (_, i) => {
+    const middle = i / 5 * Math.PI * 2 + Math.PI / 5
+    const arc = (r, spread, steps, dir) => Array.from({ length: steps + 1 }, (_, k) => {
+      const angle = middle + dir * spread * (k / steps * 2 - 1)
+      return [r * Math.cos(angle), r * Math.sin(angle)]
+    })
+    return [...arc(10.6, 0.5, 8, 1), ...arc(5, 0.36, 4, -1)]
+  })
+  rolling.add('plastic', YELLOW, extrudeOutline(circleOutline(0, 0, 11.3, 64), 2.6, windows), 0, 0, 0.2)
+  rolling.lathe('plastic', YELLOW, 0, 0, 0, [[4.2, -3.4], [4.2, 3.2], [3.8, 3.6], [0, 3.6]], 36)
+  rolling.add('plastic', CREAM, extrudeOutline(flattened(2.6, 1.85), 0.5), 0, 0, 3.6)
+  rolling.cylinder('metal', '#aeb7be', 0, 0, 1, 4.05, 0.2)
+  rolling.flush()
   group.add(wheel)
 
+  group.userData.frame = { origin: new THREE.Vector3(-8.6, 0, 3.55), size: new THREE.Vector3(73.8, 34.6, 28.1) }
   let lastPhase = null
   group.userData.updateSim = ({ active = false, dir = 1, speed = 1, phase = 0 }) => {
     if (lastPhase === null) lastPhase = phase

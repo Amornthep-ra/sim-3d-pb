@@ -18,18 +18,22 @@ export const extPorts = [
   { name: 'EXT2', x: 79, y: 24.5, z: 20.5 },
 ]
 
-// NKP_V2 sensor ports (direct ESP32 GPIO JST 2.0 channels from NKP_V2.h)
+// NKP_V2 sensor ports (direct ESP32 GPIO JST 2.0 channels from NKP_V2.h).
+// The inner column lies across the board and the outer one along its edge. `rowAxis` points
+// to the VCC pin of each, which the solder side joins to the pin marked 3V3.
+const acrossBoard = [1, 0, 0]
+const alongBoard = [0, -1, 0]
 export const nkpV2SensorPorts = [
-  { port: 'A1', gpio: 36, x: 14, y: 31 },
-  { port: 'A2', gpio: 39, x: 14, y: 50 },
-  { port: 'A3', gpio: 34, x: 14, y: 69 },
-  { port: 'A4', gpio: 32, x: 14, y: 88 },
-  { port: 'A5', gpio: 25, x: 14, y: 107 },
-  { port: 'A6', gpio: 26, x: 14, y: 126 },
-  { port: 'A7', gpio: 14, x: 14, y: 145 },
-  { port: 'A12', gpio: 35, x: 35, y: 50 },
-  { port: 'A13', gpio: 33, x: 35, y: 88 },
-  { port: 'A14', gpio: 27, x: 35, y: 126 },
+  { port: 'A1', gpio: 36, x: 31.8, y: 8.3, rowAxis: acrossBoard },
+  { port: 'A2', gpio: 39, x: 31.8, y: 21.9, rowAxis: acrossBoard },
+  { port: 'A3', gpio: 34, x: 31.8, y: 35.7, rowAxis: acrossBoard },
+  { port: 'A4', gpio: 32, x: 31.8, y: 49.4, rowAxis: acrossBoard },
+  { port: 'A5', gpio: 25, x: 31.8, y: 63.2, rowAxis: acrossBoard },
+  { port: 'A6', gpio: 26, x: 31.8, y: 77.3, rowAxis: acrossBoard },
+  { port: 'A7', gpio: 14, x: 31.8, y: 90.9, rowAxis: acrossBoard },
+  { port: 'A12', gpio: 35, x: 12.7, y: 30.9, rowAxis: alongBoard },
+  { port: 'A13', gpio: 33, x: 12.7, y: 54.8, rowAxis: alongBoard },
+  { port: 'A14', gpio: 27, x: 12.7, y: 78.7, rowAxis: alongBoard },
 ]
 const nkpV2ServoGpios = [2, 4, 5, 18, 19]
 
@@ -111,11 +115,11 @@ export const nkpV2Board = {
   buttonLabel: 'SW OK (IO13)',
   hasKnob: false,
   controls: {
-    sw1: { x: 24, y: 163, z: 10.2, label: 'SW OK (IO13) — กดปุ่ม' },
-    power: { x: 178, y: 163, z: 10.2, horizontal: true },
-    en: { x: 67, y: 138, z: 12.6, label: 'EN (Reset) — กดรีเซ็ตบอร์ด' },
-    boot: { x: 109, y: 138, z: 12.6, label: 'BOOT (IO0) — กดปุ่ม BOOT' },
-    oled: { tl: { x: 140.5, y: 40.5, z: 10.55 }, br: { x: 197.5, y: 73.5, z: 10.55 } },
+    sw1: { x: 35.4, y: 170.8, z: 17.4, label: 'SW OK (IO13) — กดปุ่ม' },
+    power: { x: 179.3, y: 176, z: 15, horizontal: true },
+    en: { x: 66.9, y: 165, z: 43, label: 'EN (Reset) — กดรีเซ็ตบอร์ด' },
+    boot: { x: 109.7, y: 165, z: 43, label: 'BOOT (IO0) — กดปุ่ม BOOT' },
+    oled: { tl: { x: 138.1, y: 52.8, z: 43 }, br: { x: 200.1, y: 83.8, z: 43 } },
     knob: null,
   },
   motorChannels: ['M1', 'M2', 'M3', 'M4'],
@@ -179,28 +183,29 @@ export function nkpSockets() {
 
 export function nkpV2Sockets() {
   return [
-    ...nkpV2SensorPorts.map(({ port, gpio, x, y }) => ({
+    ...nkpV2SensorPorts.map(({ port, gpio, x, y, rowAxis }) => ({
       name: 'GPIO' + gpio,
       port,
       isJst: true,
       x,
       y,
-      z: 8.2,
+      z: 17.5,
+      rowAxis,
     })),
     ...nkpV2ServoGpios.map((gpio, i) => ({
       name: 'GPIO' + gpio,
       port: 'SERVO' + (i + 1),
       isServo: true,
-      x: 149 + i * 9.5,
-      y: 12,
-      z: 10.0,
+      x: 160 + 7.2 * i,
+      y: 18.7,
+      z: 19,
     })),
-    { name: 'M4', x: 237, y: 31, z: 12.6 },
-    { name: 'M3', x: 237, y: 61, z: 12.6 },
-    { name: 'M2', x: 237, y: 91, z: 12.6 },
-    { name: 'M1', x: 237, y: 121, z: 12.6 },
-    { name: '5V', x: 215, y: 162, z: 12.6 },
-    { name: 'GND', x: 231, y: 162, z: 12.6 },
+    { name: 'M4', x: 241, y: 73.4, z: 24.5 },
+    { name: 'M3', x: 241, y: 93.2, z: 24.5 },
+    { name: 'M2', x: 241, y: 112.8, z: 24.5 },
+    { name: 'M1', x: 241, y: 133.1, z: 24.5 },
+    { name: '5V', x: 207.9, y: 167, z: 27 },
+    { name: 'GND', x: 222.3, y: 167, z: 27 },
   ]
 }
 
