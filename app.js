@@ -167,7 +167,7 @@ function syncTopActions(context) {
 }
 
 function openManual() {
-  const manualOpen = !$('manual').hidden || !$('house-manual').hidden
+  const manualOpen = !$('manual').hidden || !$('house-manual').hidden || !$('guide-chooser').hidden
   if (manualOpen) return
   const smart = !$('lab').hidden && $('lab').classList.contains('building')
   // Preserve the real source page once. Reopening the same guide must not turn
@@ -176,16 +176,18 @@ function openManual() {
   manualKind = manualReturn === 'house' ? 'house' : 'lab'
   $('picker').hidden = true
   $('lab').hidden = true
-  $('manual').hidden = manualKind !== 'lab'
-  $('house-manual').hidden = manualKind !== 'house'
+  $('manual').hidden = true
+  $('house-manual').hidden = true
+  $('guide-chooser').hidden = false
   document.querySelector('footer')?.setAttribute('hidden', '')
   window.scrollTo(0, 0)
   history.replaceState(null, '', manualKind === 'house' ? '#house-manual' : '#manual')
   syncTopActions(manualReturn === 'house' ? 'smart' : manualReturn)
-  ;(manualKind === 'house' ? $('back-to-house') : $('back-to-lab')).focus()
+  $('guide-chooser-close').focus()
 }
 
 function closeManual() {
+  $('guide-chooser').hidden = true
   $('manual').hidden = true
   $('house-manual').hidden = true
   if (manualReturn === 'house' || manualReturn === 'lab') $('lab').hidden = false
@@ -216,6 +218,23 @@ $('picker-open-manual').onclick = openManual
 $('guide').onclick = openManual
 $('back-to-lab').onclick = closeManual
 $('back-to-house').onclick = closeManual
+$('guide-chooser-close').onclick = closeManual
+function showGuideChoice() {
+  $('manual').hidden = true
+  $('house-manual').hidden = true
+  $('guide-chooser').hidden = false
+  $('guide-chooser-close').focus()
+}
+document.querySelectorAll('.guide-change').forEach(button => button.addEventListener('click', showGuideChoice))
+document.querySelectorAll('[data-guide-choice]').forEach(button => button.addEventListener('click', () => {
+  manualKind = button.dataset.guideChoice
+  $('guide-chooser').hidden = true
+  $('manual').hidden = manualKind !== 'lab'
+  $('house-manual').hidden = manualKind !== 'house'
+  history.replaceState(null, '', manualKind === 'house' ? '#house-manual' : '#manual')
+  ;(manualKind === 'house' ? $('back-to-house') : $('back-to-lab')).focus()
+  window.scrollTo(0, 0)
+}))
 $('manual-start-lab')?.addEventListener('click', startLabFromManual)
 $('help-open-manual')?.addEventListener('click', () => {
   $('help')?.close?.()
@@ -232,6 +251,8 @@ document.querySelectorAll('[data-house-guide]').forEach(button => button.addEven
 }))
 
 syncTopActions('picker')
+
+drawBoardPreview($('guide-choice-board'), ALL_BOARDS.find(board => board.id === 'nkp_one'), true)
 
 const MANUAL_POINT_DETAILS = {
   1: { title: 'สวิตช์เปิด/ปิดบอร์ด (POWER ON/OFF)', what: 'สวิตช์หลักสำหรับจ่ายไฟเลี้ยงเข้าบอร์ด NKP_ONE', how: 'เลื่อนไปที่ ON ก่อนกด ▷ Run และตรวจว่าไฟ Power LED สีแดงติดสว่าง' },
@@ -290,6 +311,164 @@ $('manual-next-tab')?.addEventListener('click', () => {
   if (idx < MANUAL_TABS.length - 1) setManualTab(MANUAL_TABS[idx + 1])
 })
 setManualTab('quick')
+
+// A visual walkthrough complements the full reference below each section.
+const guideVisuals = {
+  quick: ['เริ่มทดลองใน 4 ขั้น', ['เช็ก USB', 'เปิด Power', 'ต่ออุปกรณ์', 'บันทึกและ Run']],
+  camera: ['จัดมุมมองให้พร้อม', ['เลือกอุปกรณ์', 'เลื่อนฉาก', 'ซูม − / +', 'มุมมอง 3D']],
+  wiring: ['เลือกสายให้ตรงอุปกรณ์', ['เซนเซอร์', 'สาย JST', 'พอร์ตบนบอร์ด', 'ตรวจสาย']],
+  coding: ['จากโค้ดสู่ผลลัพธ์', ['Code / Block', 'บันทึกโค้ด', 'กด Run', 'Serial / OLED']],
+  faq: ['ตรวจทีละจุด', ['USB', 'Power', 'สายและพอร์ต', 'บันทึกโค้ด']],
+}
+const houseVisuals = {
+  start: ['เริ่มจากบ้านไปสู่วงจร', ['สร้างบ้าน', 'วางอุปกรณ์', 'ต่อวงจร', 'ทดลอง Run']],
+  tools: ['เครื่องมือบนผัง', ['เลือก', 'เลื่อนและซูม', 'ทาสี', 'หมุน / ลบ']],
+  decorate: ['ออกแบบพื้นที่ของคุณ', ['เลือกวัสดุ', 'สร้างห้อง', 'เพิ่มประตู', 'วางของตกแต่ง']],
+  settings: ['เชื่อมอุปกรณ์เข้าด้วยกัน', ['วางเซนเซอร์', 'ต่อพอร์ต JST', 'ปรับค่า', 'ดูผล']],
+  faq: ['ตรวจบ้านและวงจร', ['ช่องว่าง', 'ผนังปิดครบ', 'สายและพอร์ต', 'บันทึกและ Run']],
+}
+function addGuideVisual(panel, data) {
+  if (!panel || !data) return
+  const figure = document.createElement('figure')
+  figure.className = 'guide-visual'
+  const isHouse = panel.hasAttribute('data-house-panel')
+  const [title, steps] = data
+  const caption = document.createElement('figcaption')
+  caption.textContent = title
+  const layout = document.createElement('div')
+  layout.className = 'guide-walkthrough'
+  const screen = document.createElement('div')
+  screen.className = 'guide-mock-screen ' + (isHouse ? 'is-house' : 'is-lab')
+  screen.setAttribute('aria-hidden', 'true')
+  screen.innerHTML = isHouse
+    ? '<div class="guide-mock-bar"><b>SMART HOME</b><span>สร้างบ้าน</span><span>ต่อวงจร</span><span>ตั้งค่า</span><em>▶ Run</em></div><div class="guide-mock-body"><div class="guide-mock-tools"><i>เลือก</i><i>สร้างห้อง</i><i>พื้น</i><i>อุปกรณ์</i></div><div class="guide-mock-plan"><div class="guide-mock-room"><span>⌂</span><b>💡</b><i>▣</i></div></div><div class="guide-mock-side">อุปกรณ์<br><br>หลอดไฟ<br><br>เซนเซอร์</div></div>'
+    : '<div class="guide-mock-bar"><b>CIRCUIT</b><span>อุปกรณ์</span><span>USB Type-C</span><em>▶ Run</em></div><div class="guide-mock-body"><div class="guide-mock-tools"><i>อุปกรณ์</i><i>JST</i><i>Servo</i><i>จัมเปอร์</i></div><div class="guide-mock-board"><canvas></canvas></div><div class="guide-mock-side">CODE EDITOR<br><br>Code<br>Block Code<br><br>Serial</div></div>'
+  if (!isHouse) drawBoardPreview(screen.querySelector('canvas'), ALL_BOARDS.find(board => board.id === 'nkp_one'), true)
+  const detail = document.createElement('div')
+  detail.className = 'guide-walkthrough-detail'
+  const counter = document.createElement('span')
+  counter.className = 'guide-walkthrough-counter'
+  const label = document.createElement('h3')
+  const hint = document.createElement('p')
+  hint.textContent = 'ภาพจำลองแสดงองค์ประกอบที่เกี่ยวข้อง เลือกขั้นตอนถัดไปเพื่อเรียนรู้ต่อ'
+  const controls = document.createElement('div')
+  controls.className = 'guide-walkthrough-controls'
+  const previous = document.createElement('button')
+  previous.type = 'button'
+  previous.className = 'outline'
+  previous.textContent = '← ก่อนหน้า'
+  const next = document.createElement('button')
+  next.type = 'button'
+  next.className = 'outline'
+  next.textContent = 'ถัดไป →'
+  controls.append(previous, next)
+  detail.append(counter, label, hint, controls)
+  layout.append(screen, detail)
+  const diagram = document.createElement('div')
+  diagram.className = 'guide-visual-flow'
+  const markers = []
+  steps.forEach((step, index) => {
+    const item = document.createElement('button')
+    item.type = 'button'
+    item.className = 'guide-visual-item'
+    const number = document.createElement('span')
+    number.textContent = String(index + 1)
+    const label = document.createElement('strong')
+    label.textContent = step
+    item.append(number, label)
+    diagram.append(item)
+    markers.push(item)
+  })
+  let active = 0
+  function setStep(index) {
+    active = index
+    screen.dataset.step = String(index)
+    counter.textContent = 'ขั้นตอน ' + (index + 1) + ' / ' + steps.length
+    label.textContent = steps[index]
+    markers.forEach((item, i) => {
+      item.classList.toggle('active', i === index)
+      item.setAttribute('aria-pressed', String(i === index))
+    })
+    previous.disabled = index === 0
+    next.disabled = index === steps.length - 1
+  }
+  markers.forEach((item, i) => item.addEventListener('click', () => setStep(i)))
+  previous.addEventListener('click', () => setStep(Math.max(0, active - 1)))
+  next.addEventListener('click', () => setStep(Math.min(steps.length - 1, active + 1)))
+  setStep(0)
+  figure.append(caption, layout, diagram)
+  panel.querySelector('.manual-section-head')?.after(figure)
+}
+Object.entries(guideVisuals).forEach(([key, data]) => addGuideVisual($('manual-tab-' + key), data))
+Object.entries(houseVisuals).forEach(([key, data]) => addGuideVisual(document.querySelector('[data-house-panel="' + key + '"]'), data))
+
+// Pin buttons follow the coordinates of the simulator's flat NKP_ONE rendering.
+const boardVisual = document.querySelector('#manual-tab-board .manual-board')
+if (boardVisual) {
+  const oldDiagram = boardVisual.querySelector('svg')
+  if (oldDiagram) oldDiagram.setAttribute('hidden', '')
+  const photo = document.createElement('div')
+  photo.className = 'guide-board-photo'
+  const canvas = document.createElement('canvas')
+  canvas.setAttribute('role', 'img')
+  canvas.setAttribute('aria-label', 'ภาพจำลองบอร์ด NKP_ONE แสดงตำแหน่งอุปกรณ์และหัวต่อ')
+  drawBoardPreview(canvas, ALL_BOARDS.find(board => board.id === 'nkp_one'), true)
+  photo.append(canvas)
+  const points = [
+    [1, 94, 79], [2, 91, 54], [3, 70, 20], [4, 14, 7],
+    [5, 6, 38], [6, 64, 87], [7, 35, 83],
+  ]
+  points.forEach(([number, x, y]) => {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = 'guide-board-point'
+    button.style.left = x + '%'
+    button.style.top = y + '%'
+    button.textContent = String(number)
+    button.setAttribute('aria-label', MANUAL_POINT_DETAILS[number].title)
+    button.addEventListener('click', () => {
+      activateManualPoint(number)
+      photo.querySelectorAll('.guide-board-point').forEach(node => {
+        node.classList.toggle('active', node === button)
+        node.setAttribute('aria-pressed', String(node === button))
+      })
+    })
+    photo.append(button)
+  })
+  boardVisual.append(photo)
+  document.querySelectorAll('.manual-point-chip').forEach((chip, index) => {
+    chip.addEventListener('click', () => {
+      const point = photo.querySelectorAll('.guide-board-point')[index]
+      if (point) point.click()
+      else photo.querySelectorAll('.guide-board-point').forEach(node => {
+        node.classList.remove('active')
+        node.setAttribute('aria-pressed', 'false')
+      })
+    })
+  })
+  photo.querySelector('.guide-board-point')?.click()
+}
+const houseGuideButtons = [...document.querySelectorAll('[data-house-guide]')]
+const housePager = document.createElement('div')
+housePager.className = 'manual-pager'
+housePager.innerHTML = '<button type="button" class="outline" data-house-prev>← หมวดก่อนหน้า</button><span aria-live="polite" data-house-progress></span><button type="button" class="outline" data-house-next>หมวดถัดไป →</button>'
+document.querySelector('#house-manual .manual-main')?.append(housePager)
+function updateHousePager() {
+  const index = houseGuideButtons.findIndex(button => button.classList.contains('active'))
+  housePager.querySelector('[data-house-prev]').disabled = index <= 0
+  housePager.querySelector('[data-house-next]').disabled = index >= houseGuideButtons.length - 1
+  housePager.querySelector('[data-house-progress]').textContent = (index + 1) + ' / ' + houseGuideButtons.length
+}
+houseGuideButtons.forEach(button => button.addEventListener('click', updateHousePager))
+housePager.querySelector('[data-house-prev]').addEventListener('click', () => {
+  const index = houseGuideButtons.findIndex(button => button.classList.contains('active'))
+  if (index > 0) houseGuideButtons[index - 1].click()
+})
+housePager.querySelector('[data-house-next]').addEventListener('click', () => {
+  const index = houseGuideButtons.findIndex(button => button.classList.contains('active'))
+  if (index < houseGuideButtons.length - 1) houseGuideButtons[index + 1].click()
+})
+updateHousePager()
 
 document.querySelectorAll('[data-wire-filter]').forEach(btn => {
   btn.addEventListener('click', () => {
@@ -628,7 +807,7 @@ const missionsPanel = createMissionsPanel({
 })
 $('missions-toggle')?.addEventListener('click', () => {
   if ($('lab').hidden) {
-    if (!$('manual').hidden) closeManual()
+    if (!$('manual').hidden || !$('house-manual').hidden || !$('guide-chooser').hidden) closeManual()
     if ($('lab').hidden) {
       const saved = readSavedState()
       openLab(saved?.openedBoard === activeBoard ? saved : null)
