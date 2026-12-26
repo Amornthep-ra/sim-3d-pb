@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { createBatch as createMeshBatch, latheGeometry } from './mesh-batch.js'
 import { drawOledFrame, isOledFrame } from './oled-frame.js'
 
 // NKP_ONE V2.7, measured from product photos. One millimetre is about 2.85 units.
@@ -12,12 +12,6 @@ const PITCH = 7.2 // 2.54 mm pin pitch
 const MODULE_BASE = 33.5 // Underside of the boards plugged into the 8.5 mm headers
 const MODULE_TOP = 38 // Component side of those boards
 
-const FINISHES = {
-  matte: { roughness: 0.78, metalness: 0 },
-  plastic: { roughness: 0.58, metalness: 0 },
-  metal: { roughness: 0.3, metalness: 0.42 },
-}
-
 const BLACK = '#17191c'
 const SILVER = '#dcdedb'
 const SOLDER = '#c9ccca'
@@ -28,59 +22,7 @@ function point(x, y, z) {
   return new THREE.Vector3(x - BOARD_WIDTH / 2, BOARD_HEIGHT / 2 - y, z)
 }
 
-// Collects small static pieces and draws them as one mesh per finish.
-function createBatch(group) {
-  const pieces = { matte: [], plastic: [], metal: [] }
-
-  function add(finish, tint, source, x = 0, y = 0, z = 0, rz = 0) {
-    const geometry = source.index ? source.toNonIndexed() : source
-    if (geometry !== source) source.dispose()
-    if (rz) geometry.rotateZ(rz)
-    const at = point(x, y, z)
-    geometry.translate(at.x, at.y, at.z)
-    geometry.deleteAttribute('uv')
-    const { r, g, b } = new THREE.Color(tint)
-    const colors = new Float32Array(geometry.attributes.position.count * 3)
-    for (let i = 0; i < colors.length; i += 3) colors.set([r, g, b], i)
-    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3))
-    pieces[finish].push(geometry)
-  }
-
-  return {
-    add,
-    // Centred on x, y and standing on z.
-    box(finish, tint, x, y, w, h, z, d, { r = 0, seg = 1, rz = 0 } = {}) {
-      const geometry = r ? new RoundedBoxGeometry(w, h, d, seg, r) : new THREE.BoxGeometry(w, h, d)
-      add(finish, tint, geometry, x, y, z + d / 2, rz)
-    },
-    cylinder(finish, tint, x, y, radius, z, d, { top = radius, seg = 20, open = false } = {}) {
-      const geometry = new THREE.CylinderGeometry(top, radius, d, seg, 1, open).rotateX(Math.PI / 2)
-      add(finish, tint, geometry, x, y, z + d / 2)
-    },
-    // Profile points are [radius, height], listed from the foot upwards so faces point out.
-    lathe(finish, tint, x, y, z, profile, seg = 32) {
-      add(finish, tint, latheGeometry(profile, seg), x, y, z)
-    },
-    flush() {
-      for (const [finish, list] of Object.entries(pieces)) {
-        if (!list.length) continue
-        const mesh = new THREE.Mesh(
-          mergeGeometries(list),
-          new THREE.MeshStandardMaterial({ vertexColors: true, ...FINISHES[finish] }),
-        )
-        list.forEach(geometry => geometry.dispose())
-        list.length = 0
-        mesh.castShadow = true
-        mesh.receiveShadow = true
-        group.add(mesh)
-      }
-    },
-  }
-}
-
-function latheGeometry(profile, seg = 32) {
-  return new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), seg).rotateX(Math.PI / 2)
-}
+const createBatch = group => createMeshBatch(group, point)
 
 function roundedOutline(x0, y0, x1, y1, r, holes = []) {
   const a = point(x0, y1, 0)
