@@ -1,12 +1,20 @@
 import * as Blockly from 'blockly'
+import { compileLegacySketch, LEGACY_EMPTY_SKETCH } from './legacy-blocks.js'
+import { isPbideName } from './pbide-names.js'
 
-export const EMPTY_SKETCH = `void setup() {
+// Ready to paste into PBIDE, whose Code mode adds nothing to the sketch.
+export const EMPTY_SKETCH = `#include <Arduino.h>
+#include "NKP_ONE.h"
+
+void setup() {
+  NKP_ONE();
 
 }
 
 void loop() {
 
 }`
+export { LEGACY_EMPTY_SKETCH }
 
 const ANALOG_PINS = [
   ['A0 (39)', 'A0'], ['A1 (34)', 'A1'], ['A2 (32)', 'A2'], ['A3 (35)', 'A3'],
@@ -45,6 +53,18 @@ const DHT_PINS = [
   ['18 (SERVO3)', '18'], ['5 (SERVO4)', '5'],
 ]
 
+// GPIO34/35/39 are input-only: a real DS18B20 or DHT cannot answer there. Older circuits may still use them.
+const ONE_WIRE_PINS = [
+  ['A2 (32)', 'A2'], ['A4 (25)', 'A4'], ['A5 (33)', 'A5'], ['A6 (27)', 'A6'], ['A7 (26)', 'A7'], ['A8 (13)', 'A8'],
+  ['A0 (39) จำลองเท่านั้น', 'A0'], ['A1 (34) จำลองเท่านั้น', 'A1'], ['A3 (35) จำลองเท่านั้น', 'A3'],
+]
+const isInputOnlyPin = pin => /^(A0|A1|A3)$/.test(pin)
+
+const DIGITAL_READ_PINS = [
+  ...ALL_PINS.filter(([, pin]) => !/^M/.test(pin)),
+  ['M1 จำลองเท่านั้น', 'M1'], ['M2 จำลองเท่านั้น', 'M2'],
+]
+
 const DHT_TYPES = [
   ['DHT11', 'DHT11'],
   ['DHT22', 'DHT22'],
@@ -59,6 +79,9 @@ const SMART_FARM_GPIO_PINS = [
   ['GPIO26 (A7)', '26'], ['GPIO25 (A4)', '25'], ['GPIO23 (SERVO1)', '23'],
   ['GPIO19 (SERVO2)', '19'], ['GPIO18 (SERVO3)', '18'], ['GPIO5 (SERVO4)', '5'],
   ['GPIO15 (SW1)', '15'], ['GPIO13 (A8)', '13'],
+]
+const SMART_FARM_ANALOG_PINS = [
+  ...SMART_FARM_GPIO_PINS, ['GPIO39 (A0)', '39'], ['GPIO34 (A1)', '34'], ['GPIO35 (A3)', '35'],
 ]
 
 // Colors tuned to match the PuppyBot / NKP_ONE dark Blockly reference palette
@@ -104,7 +127,143 @@ arduinoGenerator.scrub_ = function (block, code, thisOnly) {
 function sanitizeVarName(raw, fallback = 'x') {
   const clean = String(raw || '').trim().replace(/[^A-Za-z0-9_]/g, '')
   if (!clean || /^\d/.test(clean)) return fallback
-  return clean
+  return !sketch?.legacy && isPbideName(clean) ? clean + '_' : clean
+}
+
+// What one compileWorkspaceToCode() run has collected so far.
+let sketch = null
+
+function newSketch(blocks) {
+  const varTypes = new Map()
+  for (const block of blocks) {
+    if (block.type === 'nkp_global_var' || block.type === 'nkp_var_decl') {
+      varTypes.set(block.getFieldValue('NAME'), block.getFieldValue('TYPE'))
+    }
+  }
+  return {
+    varTypes,
+    includes: new Set(['#include <Arduino.h>', '#include "NKP_ONE.h"']),
+    objects: new Map(), // name → { code, begin }; begin is run in setup unless a block already does it
+    outputPins: new Set(),
+    inputPins: new Set(),
+    modePins: new Set(blocks.filter(b => b.type === 'nkp_pin_mode').map(b => pinNumber(b.getFieldValue('PIN')))),
+    drawsText: blocks.some(b => b.type === 'oled_println'),
+    inSetup: true,
+    oled: { row: 0, used: new Set(), pending: false },
+  }
+}
+
+const pinNumber = pin => ({ A0: '39', A1: '34', A2: '32', A3: '35', A4: '25', A5: '33', A6: '27', A7: '26', A8: '13' })[pin] ?? String(pin)
+
+function addObject(name, headers, code, begin) {
+  for (const header of headers) sketch.includes.add('#include ' + header)
+  sketch.objects.set(name, { code, begin })
+  return name
+}
+
+function dhtObject(name, pin, type, begin = '') {
+  // DHT.h has no AM2302 or RHT03; both are DHT22 sensors.
+  return addObject(name, ['"DHT.h"'], `DHT ${name}(${pin}, ${/^(AM2302|RHT03)$/.test(type) ? 'DHT22' : type});`, begin)
+}
+
+function ds18b20Object(bus, name, pin, begin = '') {
+  return addObject(name, ['<OneWire.h>', '<DallasTemperature.h>'], `OneWire ${bus}(${pin});\nDallasTemperature ${name}(&${bus});`, begin)
+}
+
+function lightObject(begin = '') {
+  return addObject('LightSensor', ['<BH1750FVI.h>'], 'BH1750FVI LightSensor(BH1750FVI::k_DevModeContLowRes);', begin)
+}
+
+function sht31Object(name, begin = '') {
+  return addObject(name, ['"Adafruit_SHT31.h"'], `Adafruit_SHT31 ${name} = Adafruit_SHT31();`, begin)
+}
+
+// M1/M2 are motor driver outputs, which only motor() can reach.
+function writePin(pin, level) {
+  return /^M[12]$/.test(pin) ? `motor(${pin[1]}, ${level === 'HIGH' ? 100 : 0});\n` : `digitalWrite(${pin}, ${level});\n`
+}
+
+// ── OLED text rows ──
+// "display text" has no position, so each one takes the next of four 16-pixel rows after "clear display".
+const TEXT_FONT = 'display.setFont(ArialMT_Plain_16);\n'
+const ALL_ROWS = [0, 1, 2, 3]
+
+// One display.display() is enough for everything drawn since the last pause.
+function flushOled() {
+  if (!sketch?.oled.pending) return ''
+  sketch.oled.pending = false
+  return 'display.display();\n'
+}
+
+// Code that may run instead of, or in addition to, what follows it.
+function oledBranch(generate) {
+  const before = sketch.oled
+  sketch.oled = { ...before, used: new Set(before.used) }
+  const code = generate()
+  const after = sketch.oled
+  sketch.oled = before
+  return [code, after]
+}
+
+function mergeOled(...paths) {
+  sketch.oled = {
+    row: Math.max(...paths.map(p => p.row)),
+    used: new Set(paths.flatMap(p => [...p.used])),
+    pending: paths.some(p => p.pending),
+  }
+}
+
+// A repeated body draws over its own rows, so they count as used from the start.
+function loopBody(block) {
+  if (sketch.legacy) return arduinoGenerator.statementToCode(block, 'DO')
+  sketch.oled.used = new Set(ALL_ROWS)
+  const [code, after] = oledBranch(() => {
+    const body = arduinoGenerator.statementToCode(block, 'DO')
+    return body + (flushOled() && '  display.display();\n')
+  })
+  mergeOled(sketch.oled, { ...after, used: new Set(ALL_ROWS) })
+  return code
+}
+
+// ── C++ types ──
+// The simulator joins and converts freely; C++ needs String(...) around the first value.
+const FLOAT_BLOCKS = new Set(['DHT_ESP32_readTemp', 'DHT_ESP32_readHumid', 'sf_dht_temp', 'sf_dht_humid', 'sf_ds18_temp',
+  'ds18b20_get_temperature', 'ds18b20_get_temperature_f', 'SHT31_readTemp', 'SHT31_readHumid'])
+
+function valueType(block) {
+  if (!block) return null
+  if (block.type === 'nkp_text') return 'text'
+  if (block.type === 'nkp_text_join' || block.type === 'serial_read_string') return 'String'
+  if (block.type === 'nkp_var_get') return sketch.varTypes.get(block.getFieldValue('NAME')) ?? null
+  if (block.type === 'nkp_number') return Number.isInteger(Number(block.getFieldValue('NUM'))) ? 'int' : 'float'
+  if (FLOAT_BLOCKS.has(block.type)) return 'float'
+  if (block.type === 'nkp_math_op' && block.getFieldValue('OP') === '%') return 'int'
+  if (block.type === 'nkp_math_op' || block.type === 'nkp_constrain') {
+    return ['A', 'B', 'VAL', 'LO', 'HI'].some(name => valueType(block.getInput(name) && block.getInputTargetBlock(name)) === 'float') ? 'float' : 'int'
+  }
+  return 'int'
+}
+
+const isTextType = type => type === 'text' || type === 'String'
+
+// Code for an input that has to be a String, or text C++ turns into one by itself.
+function textValue(block, input) {
+  const code = arduinoGenerator.valueToCode(block, input, ORDER_NONE) || '""'
+  const type = valueType(block.getInputTargetBlock(input))
+  return sketch.legacy || !type && code === '""' || isTextType(type) ? code : `String(${code})`
+}
+
+// Code for an input that has to be a number.
+function numberValue(block, input, order, convert = 'toFloat') {
+  const type = valueType(block.getInputTargetBlock(input))
+  if (sketch.legacy || !isTextType(type)) return arduinoGenerator.valueToCode(block, input, order)
+  const code = arduinoGenerator.valueToCode(block, input, ORDER_ATOMIC)
+  return `${type === 'text' ? `String(${code})` : code}.${convert}()`
+}
+
+function typedValue(block, type) {
+  if (type === 'String') return textValue(block, 'VALUE')
+  return numberValue(block, 'VALUE', ORDER_NONE, type === 'float' ? 'toFloat' : 'toInt') || '0'
 }
 
 function quoteString(raw) {
@@ -112,7 +271,7 @@ function quoteString(raw) {
 }
 
 function numVal(block, input, fallback = '0') {
-  return arduinoGenerator.valueToCode(block, input, ORDER_NONE) || fallback
+  return numberValue(block, input, ORDER_NONE) || fallback
 }
 
 function strVal(block, input, fallback = '""') {
@@ -159,7 +318,7 @@ export function registerNkpBlocks() {
       this.setTooltip('เริ่มต้นบอร์ด NKP_ONE และจอ OLED')
     },
   }
-  arduinoGenerator.forBlock['nkp_init'] = () => 'NKP_ONE();\n'
+  arduinoGenerator.forBlock['nkp_init'] = () => sketch.inSetup ? '' : 'NKP_ONE();\n' + (sketch.drawsText ? TEXT_FONT : '') // setup() always starts with it
 
   Blockly.Blocks['nkp_wait_sw1'] = {
     init() {
@@ -170,7 +329,11 @@ export function registerNkpBlocks() {
       this.setTooltip('หยุดรอจนกว่าผู้ใช้กดปุ่มแดง SW1 บนบอร์ด')
     },
   }
-  arduinoGenerator.forBlock['nkp_wait_sw1'] = () => 'IO15();\n'
+  arduinoGenerator.forBlock['nkp_wait_sw1'] = () => {
+    const code = flushOled() + 'wait();\n' + (sketch.drawsText ? TEXT_FONT : '')
+    sketch.oled = { row: 0, used: new Set(), pending: false } // wait() clears the screen.
+    return code
+  }
 
   // ── 2. Sensor (from NKP_ONE.zip) ──
   Blockly.Blocks['nkp_front_sensor'] = {
@@ -202,7 +365,7 @@ export function registerNkpBlocks() {
       this.setTooltip('คืนค่า 1 เมื่อปุ่ม SW1 ถูกกด และ 0 เมื่อปล่อย')
     },
   }
-  arduinoGenerator.forBlock['nkp_sw1_status'] = () => ['SW1()', ORDER_ATOMIC]
+  arduinoGenerator.forBlock['nkp_sw1_status'] = () => ['digitalRead(15) == LOW', ORDER_EQUALITY]
 
   Blockly.Blocks['nkp_knob_read'] = {
     init() {
@@ -212,7 +375,7 @@ export function registerNkpBlocks() {
       this.setTooltip('อ่านค่าลูกบิด VR บนบอร์ด NKP_ONE (0–4095)')
     },
   }
-  arduinoGenerator.forBlock['nkp_knob_read'] = () => ['knobRead()', ORDER_ATOMIC]
+  arduinoGenerator.forBlock['nkp_knob_read'] = () => ['_Knob()', ORDER_ATOMIC]
 
   Blockly.Blocks['nkp_knob_scale'] = {
     init() {
@@ -224,7 +387,7 @@ export function registerNkpBlocks() {
       this.setTooltip('อ่านค่า Knob แปลงสเกล 0 ถึงค่าสูงสุด เช่น 100 หรือ 180')
     },
   }
-  arduinoGenerator.forBlock['nkp_knob_scale'] = block => [`knob(${numVal(block, 'MAX', '100')})`, ORDER_ATOMIC]
+  arduinoGenerator.forBlock['nkp_knob_scale'] = block => [`map(_Knob(), 0, 4095, 0, ${numVal(block, 'MAX', '100')})`, ORDER_ATOMIC]
 
   Blockly.Blocks['nkp_ultrasonic_read'] = {
     init() {
@@ -240,7 +403,7 @@ export function registerNkpBlocks() {
     },
   }
   arduinoGenerator.forBlock['nkp_ultrasonic_read'] = block => [
-    `ultrasonicRead(${block.getFieldValue('TRIG')}, ${block.getFieldValue('ECHO')})`,
+    `readDistance(${block.getFieldValue('TRIG')}, ${block.getFieldValue('ECHO')})`,
     ORDER_ATOMIC,
   ]
 
@@ -291,8 +454,7 @@ export function registerNkpBlocks() {
     const inst = sanitizeVarName(block.getFieldValue('instance'), 'DhtSensor1')
     const dhtType = block.getFieldValue('dht_type') || 'DHT11'
     const pin = block.getFieldValue('pin') || '33'
-    arduinoGenerator._includes?.add('#include "DHT.h"')
-    arduinoGenerator._dhtDecls?.set(inst, `DHT ${inst}(${pin}, ${dhtType});`)
+    dhtObject(inst, pin, dhtType)
     return `${inst}.begin();\n`
   }
 
@@ -332,40 +494,51 @@ export function registerNkpBlocks() {
     init() {
       this.appendDummyInput()
         .appendField('DHT read temp (°C) pin:')
-        .appendField(new Blockly.FieldDropdown(ANALOG_PINS), 'PIN')
+        .appendField(new Blockly.FieldDropdown(ONE_WIRE_PINS), 'PIN')
       this.setInputsInline(true)
       this.setOutput(true, 'Number')
       this.setColour(CATEGORY_COLORS.smartfarm)
       this.setTooltip('อ่านอุณหภูมิ (°C) จาก DHT11/DHT22')
     },
   }
-  arduinoGenerator.forBlock['sf_dht_temp'] = block => [`dhtReadTemp(${block.getFieldValue('PIN')})`, ORDER_ATOMIC]
+  const dhtPinRead = (method, legacy) => block => {
+    const pin = block.getFieldValue('PIN')
+    if (isInputOnlyPin(pin)) return [`${legacy}(${pin})`, ORDER_ATOMIC]
+    const name = 'dht_' + pin
+    return [`${dhtObject(name, pin, 'DHT11', name + '.begin();')}.${method}()`, ORDER_ATOMIC]
+  }
+  arduinoGenerator.forBlock['sf_dht_temp'] = dhtPinRead('readTemperature', 'dhtReadTemp')
 
   Blockly.Blocks['sf_dht_humid'] = {
     init() {
       this.appendDummyInput()
         .appendField('DHT read humid (%) pin:')
-        .appendField(new Blockly.FieldDropdown(ANALOG_PINS), 'PIN')
+        .appendField(new Blockly.FieldDropdown(ONE_WIRE_PINS), 'PIN')
       this.setInputsInline(true)
       this.setOutput(true, 'Number')
       this.setColour(CATEGORY_COLORS.smartfarm)
       this.setTooltip('อ่านความชื้นสัมพัทธ์ (%) จาก DHT11/DHT22')
     },
   }
-  arduinoGenerator.forBlock['sf_dht_humid'] = block => [`dhtReadHumid(${block.getFieldValue('PIN')})`, ORDER_ATOMIC]
+  arduinoGenerator.forBlock['sf_dht_humid'] = dhtPinRead('readHumidity', 'dhtReadHumid')
 
   Blockly.Blocks['sf_ds18_temp'] = {
     init() {
       this.appendDummyInput()
         .appendField('DS18B20 water temp (°C) pin:')
-        .appendField(new Blockly.FieldDropdown(ANALOG_PINS), 'PIN')
+        .appendField(new Blockly.FieldDropdown(ONE_WIRE_PINS), 'PIN')
       this.setInputsInline(true)
       this.setOutput(true, 'Number')
       this.setColour(CATEGORY_COLORS.smartfarm)
       this.setTooltip('อ่านอุณหภูมิน้ำ (°C) จาก DS18B20')
     },
   }
-  arduinoGenerator.forBlock['sf_ds18_temp'] = block => [`ds18b20Read(${block.getFieldValue('PIN')})`, ORDER_ATOMIC]
+  arduinoGenerator.forBlock['sf_ds18_temp'] = block => {
+    const pin = block.getFieldValue('PIN')
+    if (isInputOnlyPin(pin)) return [`ds18b20Read(${pin})`, ORDER_ATOMIC]
+    const name = 'ds18b20_' + pin
+    return [`${ds18b20Object('oneWire_' + pin, name, pin, name + '.begin();')}.getTemperatureC(0)`, ORDER_ATOMIC]
+  }
 
   Blockly.Blocks['sf_relay_module'] = {
     init() {
@@ -381,8 +554,7 @@ export function registerNkpBlocks() {
       this.setTooltip('เปิด/ปิดโมดูล Relay RM01 หรือปั๊มน้ำ (ตั้ง pinMode OUTPUT ใน Setup ก่อน)')
     },
   }
-  arduinoGenerator.forBlock['sf_relay_module'] = block =>
-    `digitalWrite(${block.getFieldValue('PIN')}, ${block.getFieldValue('STATUS')});\n`
+  arduinoGenerator.forBlock['sf_relay_module'] = block => writePin(block.getFieldValue('PIN'), block.getFieldValue('STATUS'))
 
   Blockly.Blocks['sf_led_module'] = {
     init() {
@@ -398,8 +570,7 @@ export function registerNkpBlocks() {
       this.setTooltip('เปิด/ปิด LED ที่ขาเอาต์พุต')
     },
   }
-  arduinoGenerator.forBlock['sf_led_module'] = block =>
-    `digitalWrite(${block.getFieldValue('PIN')}, ${block.getFieldValue('STATUS')});\n`
+  arduinoGenerator.forBlock['sf_led_module'] = block => writePin(block.getFieldValue('PIN'), block.getFieldValue('STATUS'))
 
   // Smart_Farm-KBIDE compatibility.  These names and input names are kept so
   // exported KBIDE workspaces can be loaded without rewriting their blocks.
@@ -408,7 +579,7 @@ export function registerNkpBlocks() {
   const smartFarmOutput = (block, kind) => {
     const pin = numVal(block, 'pin', '0')
     const status = numVal(block, 'status', 'LOW')
-    if (/^(?:[0-9]+|A[0-8]|M[12])$/.test(pin)) arduinoGenerator._smartFarmOutputPins?.add(pin)
+    if (/^(?:[0-9]+|A[0-8]|M[12])$/.test(pin)) sketch.outputPins.add(pin)
     return `digitalWrite(${pin}, ${status});\n`
   }
   for (const [type, label] of [['Relay_module', 'Relay_module'], ['LED_module', 'LED_module']]) {
@@ -430,7 +601,7 @@ export function registerNkpBlocks() {
     Blockly.Blocks[type] = {
       init() {
         this.appendDummyInput().appendField(label).appendField('pin:')
-          .appendField(new Blockly.FieldDropdown(SMART_FARM_GPIO_PINS), 'pin')
+          .appendField(new Blockly.FieldDropdown(SMART_FARM_ANALOG_PINS), 'pin')
         this.setInputsInline(true)
         this.setOutput(true, ['Number', 'float'])
         this.setColour(CATEGORY_COLORS.smartfarm)
@@ -441,9 +612,8 @@ export function registerNkpBlocks() {
   registerLegacyAnalog('soil_Read_analog', 'Read Soil (Analog)')
   registerLegacyAnalog('LDR_Read_analog', 'Light LDR (Analog)')
 
-  // DS18B20 in the imported package uses a global sensor object.  NKP_ONE's
-  // simulator already has a pin-aware ds18b20Read API, so retain the KBIDE
-  // block contract while generating the API the board and simulator share.
+  // Same object names as the Smart_Farm plugin in PBIDE.
+  const farmDs18b20 = (pin, begin) => ds18b20Object('oneWire_DS18B20', 'sensors_ds18b20', pin, begin)
   Blockly.Blocks['ds18b20_init'] = {
     init() {
       this.appendDummyInput().appendField('DS18B20 Init pin')
@@ -453,8 +623,7 @@ export function registerNkpBlocks() {
     },
   }
   arduinoGenerator.forBlock['ds18b20_init'] = block => {
-    arduinoGenerator._ds18Pin = block.getFieldValue('pin') || '32'
-    return ''
+    return farmDs18b20(block.getFieldValue('pin') || '32') + '.begin();\n'
   }
   const registerDs18Read = (type, fahrenheit) => {
     Blockly.Blocks[type] = {
@@ -464,36 +633,42 @@ export function registerNkpBlocks() {
         this.setTooltip('รองรับ device 0 ใน simulator; ค่าอื่นใช้หัววัดเดียวกันของ NKP_ONE')
       },
     }
-    arduinoGenerator.forBlock[type] = () => {
-      const c = `ds18b20Read(${arduinoGenerator._ds18Pin || '32'})`
-      return [fahrenheit ? `(${c} * 9 / 5 + 32)` : c, ORDER_ATOMIC]
+    arduinoGenerator.forBlock[type] = block => {
+      if (!sketch.objects.has('sensors_ds18b20')) farmDs18b20('32', 'sensors_ds18b20.begin();')
+      return [`sensors_ds18b20.getTemperature${fahrenheit ? 'F' : 'C'}(${numVal(block, 'device', '0')})`, ORDER_ATOMIC]
     }
   }
   registerDs18Read('ds18b20_get_temperature', false)
   registerDs18Read('ds18b20_get_temperature_f', true)
 
-  // The package's BH1750 and SHT31 C++ drivers are hardware libraries.  This
-  // browser simulator has no I2C bus model, therefore these blocks generate
-  // clear project APIs which can be simulated from the existing LDR/DHT rigs.
+  // This browser simulator has no I2C bus model: it answers BH1750 and SHT31
+  // library calls from the existing LDR/DHT rigs.
   Blockly.Blocks['BH1750FVI_init'] = { init() {
     this.appendDummyInput().appendField('Setup BH1750FVI I2C0'); this.setPreviousStatement(true, null); this.setNextStatement(true, null); this.setColour(CATEGORY_COLORS.smartfarm)
   } }
-  arduinoGenerator.forBlock['BH1750FVI_init'] = () => 'bh1750Begin();\n'
+  arduinoGenerator.forBlock['BH1750FVI_init'] = () => lightObject() + '.begin();\n'
   Blockly.Blocks['BH1750FVI_GetLightIntensity'] = { init() {
     this.appendDummyInput().appendField('BH1750FVI Get Light Intensity (lux)'); this.setOutput(true, 'Number'); this.setColour(CATEGORY_COLORS.smartfarm)
   } }
-  arduinoGenerator.forBlock['BH1750FVI_GetLightIntensity'] = () => ['bh1750ReadLux()', ORDER_ATOMIC]
+  arduinoGenerator.forBlock['BH1750FVI_GetLightIntensity'] = () => {
+    if (!sketch.objects.has('LightSensor')) lightObject('LightSensor.begin();')
+    return ['LightSensor.GetLightIntensity()', ORDER_ATOMIC]
+  }
   Blockly.Blocks['SHT31_Setup'] = { init() {
     this.appendDummyInput().appendField(new Blockly.FieldTextInput('SHT31Sensor1'), 'instance').appendField('Setup SHT31 Temp/Hum Sensor')
     this.setPreviousStatement(true, null); this.setNextStatement(true, null); this.setColour(CATEGORY_COLORS.smartfarm)
   } }
-  arduinoGenerator.forBlock['SHT31_Setup'] = () => 'sht31Begin();\n'
-  for (const [type, label, fn] of [['SHT31_readTemp', 'read temperature °C', 'sht31ReadTemp'], ['SHT31_readHumid', 'read humidity %', 'sht31ReadHumid']]) {
+  arduinoGenerator.forBlock['SHT31_Setup'] = block => sht31Object(sanitizeVarName(block.getFieldValue('instance'), 'SHT31Sensor1')) + '.begin(0x44);\n'
+  for (const [type, label, fn] of [['SHT31_readTemp', 'read temperature °C', 'readTemperature'], ['SHT31_readHumid', 'read humidity %', 'readHumidity']]) {
     Blockly.Blocks[type] = { init() {
       this.appendDummyInput().appendField(new Blockly.FieldTextInput('SHT31Sensor1'), 'instance').appendField(label)
       this.setOutput(true, ['Number', 'float']); this.setColour(CATEGORY_COLORS.smartfarm)
     } }
-    arduinoGenerator.forBlock[type] = () => [`${fn}()`, ORDER_ATOMIC]
+    arduinoGenerator.forBlock[type] = block => {
+      const name = sanitizeVarName(block.getFieldValue('instance'), 'SHT31Sensor1')
+      if (!sketch.objects.has(name)) sht31Object(name, name + '.begin(0x44);')
+      return [`${name}.${fn}()`, ORDER_ATOMIC]
+    }
   }
 
   // ── 4. Display & Serial (from NKP_ONE.zip) ──
@@ -506,7 +681,10 @@ export function registerNkpBlocks() {
       this.setTooltip('ล้างข้อความบนจอ OLED')
     },
   }
-  arduinoGenerator.forBlock['oled_clear'] = () => 'oled.clear();\n'
+  arduinoGenerator.forBlock['oled_clear'] = () => {
+    sketch.oled = { row: 0, used: new Set(), pending: true }
+    return 'display.clear();\n'
+  }
 
   Blockly.Blocks['oled_println'] = {
     init() {
@@ -518,7 +696,17 @@ export function registerNkpBlocks() {
       this.setTooltip('แสดงข้อความหรือค่าตัวแปรขึ้นจอ OLED')
     },
   }
-  arduinoGenerator.forBlock['oled_println'] = block => `oled.println(${strVal(block, 'TEXT', '""')});\n`
+  arduinoGenerator.forBlock['oled_println'] = block => {
+    const text = textValue(block, 'TEXT')
+    const { oled } = sketch
+    const row = oled.row++ % ALL_ROWS.length
+    const y = row * 16
+    const erase = oled.used.has(row)
+      ? `display.setColor(BLACK);\ndisplay.fillRect(0, ${y}, 128, 19);\ndisplay.setColor(WHITE);\n` : ''
+    oled.used.add(row)
+    oled.pending = true
+    return `${erase}display.drawString(0, ${y}, ${text});\n`
+  }
 
   Blockly.Blocks['oled_show'] = {
     init() {
@@ -529,7 +717,10 @@ export function registerNkpBlocks() {
       this.setTooltip('อัปเดตภาพขึ้นจอ OLED')
     },
   }
-  arduinoGenerator.forBlock['oled_show'] = () => 'oled.show();\n'
+  arduinoGenerator.forBlock['oled_show'] = () => {
+    sketch.oled.pending = false
+    return 'display.display();\n'
+  }
 
   Blockly.Blocks['serial_begin'] = {
     init() {
@@ -612,9 +803,14 @@ export function registerNkpBlocks() {
     },
   }
   arduinoGenerator.forBlock['nkp_text_join'] = block => {
-    const a = arduinoGenerator.valueToCode(block, 'A', ORDER_ADD) || '""'
-    const b = arduinoGenerator.valueToCode(block, 'B', ORDER_ADD) || '""'
-    return [`${a} + ${b}`, ORDER_ADD]
+    // Nested joins become one chain. Once it starts with a String, C++ converts the rest by itself.
+    const parts = join => ['A', 'B'].flatMap(input => {
+      const child = join.getInputTargetBlock(input)
+      return child?.type === 'nkp_text_join' && child.isEnabled() ? parts(child) : [[join, input, valueType(child)]]
+    })
+    return [parts(block).map(([join, input, type], i) => i || type === 'String'
+      ? arduinoGenerator.valueToCode(join, input, ORDER_ADD) || '""'
+      : `String(${arduinoGenerator.valueToCode(join, input, ORDER_NONE) || '""'})`).join(' + '), ORDER_ADD]
   }
 
   // ── 5. Motor & Servo (from NKP_ONE.zip) ──
@@ -695,7 +891,7 @@ export function registerNkpBlocks() {
       this.setTooltip('หยุดมอเตอร์เฉพาะช่อง 1 หรือ 2')
     },
   }
-  arduinoGenerator.forBlock['nkp_motor_stop_ch'] = block => `motor_stop(${block.getFieldValue('CH')});\n`
+  arduinoGenerator.forBlock['nkp_motor_stop_ch'] = block => `motor(${block.getFieldValue('CH')}, 0);\n`
 
   Blockly.Blocks['nkp_servo'] = {
     init() {
@@ -728,8 +924,10 @@ export function registerNkpBlocks() {
       this.setTooltip('กำหนดโหมดขา GPIO / พอร์ต (OUTPUT / INPUT / INPUT_PULLUP)')
     },
   }
-  arduinoGenerator.forBlock['nkp_pin_mode'] = block =>
-    `pinMode(${block.getFieldValue('PIN')}, ${block.getFieldValue('MODE')});\n`
+  arduinoGenerator.forBlock['nkp_pin_mode'] = block => {
+    const pin = block.getFieldValue('PIN')
+    return /^M/.test(pin) ? '' : `pinMode(${pin}, ${block.getFieldValue('MODE')});\n` // NKP_ONE() sets up M1/M2.
+  }
 
   Blockly.Blocks['nkp_digital_write'] = {
     init() {
@@ -745,21 +943,24 @@ export function registerNkpBlocks() {
       this.setTooltip('ส่งสัญญาณดิจิทัล HIGH/LOW ออกขาเอาต์พุต')
     },
   }
-  arduinoGenerator.forBlock['nkp_digital_write'] = block =>
-    `digitalWrite(${block.getFieldValue('PIN')}, ${block.getFieldValue('VAL')});\n`
+  arduinoGenerator.forBlock['nkp_digital_write'] = block => writePin(block.getFieldValue('PIN'), block.getFieldValue('VAL'))
 
   Blockly.Blocks['nkp_digital_read'] = {
     init() {
       this.appendDummyInput()
         .appendField('digitalRead pin')
-        .appendField(new Blockly.FieldDropdown(ALL_PINS), 'PIN')
+        .appendField(new Blockly.FieldDropdown(DIGITAL_READ_PINS), 'PIN')
       this.setInputsInline(true)
       this.setOutput(true, 'Number')
       this.setColour(CATEGORY_COLORS.gpio)
       this.setTooltip('อ่านสถานะดิจิทัล HIGH (1) หรือ LOW (0)')
     },
   }
-  arduinoGenerator.forBlock['nkp_digital_read'] = block => [`digitalRead(${block.getFieldValue('PIN')})`, ORDER_ATOMIC]
+  arduinoGenerator.forBlock['nkp_digital_read'] = block => {
+    const pin = block.getFieldValue('PIN')
+    if (!/^(M\d|15)$/.test(pin)) sketch.inputPins.add(pin) // NKP_ONE() sets up SW1 on GPIO15.
+    return [`digitalRead(${pin})`, ORDER_ATOMIC]
+  }
 
   Blockly.Blocks['nkp_analog_read'] = {
     init() {
@@ -787,8 +988,11 @@ export function registerNkpBlocks() {
       this.setTooltip('ส่งสัญญาณ PWM (0–255) ออกขาเอาต์พุต')
     },
   }
-  arduinoGenerator.forBlock['nkp_analog_write'] = block =>
-    `analogWrite(${block.getFieldValue('PIN')}, ${numVal(block, 'VAL', '128')});\n`
+  arduinoGenerator.forBlock['nkp_analog_write'] = block => {
+    const pin = block.getFieldValue('PIN')
+    const value = numVal(block, 'VAL', '128')
+    return /^M/.test(pin) ? `motor(${pin[1]}, map(${value}, 0, 255, 0, 100));\n` : `analogWrite(${pin}, ${value});\n`
+  }
 
   // ── 7. Time (matching Wait [1000] ms in screenshot) ──
   Blockly.Blocks['nkp_delay'] = {
@@ -802,7 +1006,7 @@ export function registerNkpBlocks() {
       this.setTooltip('หน่วงเวลาเป็นมิลลิวินาที (1000 ms = 1 วินาที)')
     },
   }
-  arduinoGenerator.forBlock['nkp_delay'] = block => `delay(${numVal(block, 'MS', '500')});\n`
+  arduinoGenerator.forBlock['nkp_delay'] = block => flushOled() + `delay(${numVal(block, 'MS', '500')});\n`
 
   Blockly.Blocks['nkp_millis'] = {
     init() {
@@ -824,7 +1028,7 @@ export function registerNkpBlocks() {
       this.setTooltip('ส่งเสียงบี๊บสั้นๆ 1 ครั้ง')
     },
   }
-  arduinoGenerator.forBlock['nkp_beep'] = () => 'beep(880, 140);\n'
+  arduinoGenerator.forBlock['nkp_beep'] = () => flushOled() + 'beep();\n'
 
   Blockly.Blocks['nkp_tone'] = {
     init() {
@@ -838,8 +1042,11 @@ export function registerNkpBlocks() {
       this.setTooltip('ส่งเสียงความถี่ที่กำหนด (Hz) ตามระยะเวลา (ms)')
     },
   }
-  arduinoGenerator.forBlock['nkp_tone'] = block =>
-    `beep(${numVal(block, 'FREQ', '1000')}, ${numVal(block, 'DUR', '200')});\n`
+  arduinoGenerator.forBlock['nkp_tone'] = block => {
+    const ms = numVal(block, 'DUR', '200')
+    // Release the buzzer pin afterwards; beep() uses it as a plain output.
+    return flushOled() + `tone(12, ${numVal(block, 'FREQ', '1000')}, ${ms});\ndelay(${ms});\nnoTone(12);\n`
+  }
 
   // ── 9. Variables ──
   Blockly.Blocks['nkp_global_var'] = {
@@ -858,7 +1065,7 @@ export function registerNkpBlocks() {
   arduinoGenerator.forBlock['nkp_global_var'] = block => {
     const type = block.getFieldValue('TYPE')
     const name = sanitizeVarName(block.getFieldValue('NAME'), 'x')
-    const val = arduinoGenerator.valueToCode(block, 'VALUE', ORDER_NONE) || (type === 'String' ? '""' : '0')
+    const val = typedValue(block, type)
     return `${type} ${name} = ${val};\n`
   }
 
@@ -880,7 +1087,7 @@ export function registerNkpBlocks() {
   arduinoGenerator.forBlock['nkp_var_decl'] = block => {
     const type = block.getFieldValue('TYPE')
     const name = sanitizeVarName(block.getFieldValue('NAME'), 'val')
-    const val = arduinoGenerator.valueToCode(block, 'VALUE', ORDER_NONE) || (type === 'String' ? '""' : '0')
+    const val = typedValue(block, type)
     return `${type} ${name} = ${val};\n`
   }
 
@@ -900,7 +1107,8 @@ export function registerNkpBlocks() {
   }
   arduinoGenerator.forBlock['nkp_var_set'] = block => {
     const name = sanitizeVarName(block.getFieldValue('NAME'), 'val')
-    const val = arduinoGenerator.valueToCode(block, 'VALUE', ORDER_NONE) || '0'
+    const type = sketch.varTypes.get(block.getFieldValue('NAME'))
+    const val = type ? typedValue(block, type) : arduinoGenerator.valueToCode(block, 'VALUE', ORDER_NONE) || '0'
     return `${name} = ${val};\n`
   }
 
@@ -965,9 +1173,13 @@ export function registerNkpBlocks() {
   arduinoGenerator.forBlock['nkp_math_op'] = block => {
     const op = block.getFieldValue('OP')
     const order = (op === '+' || op === '-') ? ORDER_ADD : ORDER_MULT
-    const a = arduinoGenerator.valueToCode(block, 'A', order) || '0'
-    const b = arduinoGenerator.valueToCode(block, 'B', order) || '0'
-    return [`${a} ${op} ${b}`, order]
+    const operand = input => {
+      if (op === '%' && !sketch.legacy && valueType(block.getInputTargetBlock(input)) === 'float') {
+        return `int(${numberValue(block, input, ORDER_NONE)})` // C++ has no % for float.
+      }
+      return numberValue(block, input, order) || '0'
+    }
+    return [`${operand('A')} ${op} ${operand('B')}`, order]
   }
 
   Blockly.Blocks['nkp_map'] = {
@@ -1033,7 +1245,8 @@ export function registerNkpBlocks() {
   }
   arduinoGenerator.forBlock['nkp_if'] = block => {
     const cond = condVal(block, 'COND', 'true')
-    const branch = arduinoGenerator.statementToCode(block, 'DO')
+    const [branch, after] = oledBranch(() => arduinoGenerator.statementToCode(block, 'DO'))
+    mergeOled(sketch.oled, after)
     return `if (${cond}) {\n${branch}}\n`
   }
 
@@ -1051,8 +1264,9 @@ export function registerNkpBlocks() {
   }
   arduinoGenerator.forBlock['nkp_if_else'] = block => {
     const cond = condVal(block, 'COND', 'true')
-    const doBranch = arduinoGenerator.statementToCode(block, 'DO')
-    const elseBranch = arduinoGenerator.statementToCode(block, 'ELSE')
+    const [doBranch, afterDo] = oledBranch(() => arduinoGenerator.statementToCode(block, 'DO'))
+    const [elseBranch, afterElse] = oledBranch(() => arduinoGenerator.statementToCode(block, 'ELSE'))
+    mergeOled(afterDo, afterElse)
     return `if (${cond}) {\n${doBranch}} else {\n${elseBranch}}\n`
   }
 
@@ -1073,9 +1287,12 @@ export function registerNkpBlocks() {
   arduinoGenerator.forBlock['nkp_compare'] = block => {
     const op = block.getFieldValue('OP')
     const order = (op === '==' || op === '!=') ? ORDER_EQUALITY : ORDER_RELATIONAL
-    const a = arduinoGenerator.valueToCode(block, 'A', order) || '0'
-    const b = arduinoGenerator.valueToCode(block, 'B', order) || '0'
-    return [`${a} ${op} ${b}`, order]
+    const [typeA, typeB] = ['A', 'B'].map(input => valueType(block.getInputTargetBlock(input)))
+    const withText = !sketch.legacy && (isTextType(typeA) || isTextType(typeB))
+    const operand = (input, type) => withText && (type !== 'String' && !(type === 'text' && input === 'B'))
+      ? `String(${arduinoGenerator.valueToCode(block, input, ORDER_NONE) || '0'})`
+      : arduinoGenerator.valueToCode(block, input, order) || '0'
+    return [`${operand('A', typeA)} ${op} ${operand('B', typeB)}`, order]
   }
 
   Blockly.Blocks['nkp_logic_op'] = {
@@ -1143,8 +1360,9 @@ export function registerNkpBlocks() {
   arduinoGenerator.forBlock['nkp_repeat'] = block => {
     const times = numVal(block, 'TIMES', '5')
     const idx = `_i${++loopSeq}`
-    const body = arduinoGenerator.statementToCode(block, 'DO')
-    return `for (int ${idx} = 0; ${idx} < ${times}; ${idx}++) {\n${body}}\n`
+    const show = flushOled()
+    const body = loopBody(block)
+    return show + `for (int ${idx} = 0; ${idx} < ${times}; ${idx}++) {\n${body}}\n`
   }
 
   Blockly.Blocks['nkp_while'] = {
@@ -1160,8 +1378,9 @@ export function registerNkpBlocks() {
   }
   arduinoGenerator.forBlock['nkp_while'] = block => {
     const cond = condVal(block, 'COND', 'false')
-    const body = arduinoGenerator.statementToCode(block, 'DO')
-    return `while (${cond}) {\n${body}}\n`
+    const show = flushOled()
+    const body = loopBody(block)
+    return show + `while (${cond}) {\n${body}}\n`
   }
 
   Blockly.Blocks['nkp_for_count'] = {
@@ -1185,8 +1404,9 @@ export function registerNkpBlocks() {
     const from = numVal(block, 'FROM', '0')
     const to = numVal(block, 'TO', '10')
     const step = numVal(block, 'STEP', '1')
-    const body = arduinoGenerator.statementToCode(block, 'DO')
-    return `for (int ${v} = ${from}; ${v} <= ${to}; ${v} += ${step}) {\n${body}}\n`
+    const show = flushOled()
+    const body = loopBody(block)
+    return show + `for (int ${v} = ${from}; ${v} <= ${to}; ${v} += ${step}) {\n${body}}\n`
   }
 
   Blockly.Blocks['nkp_break'] = {
@@ -1198,7 +1418,7 @@ export function registerNkpBlocks() {
       this.setTooltip('ออกจากลูปทันที')
     },
   }
-  arduinoGenerator.forBlock['nkp_break'] = () => 'break;\n'
+  arduinoGenerator.forBlock['nkp_break'] = () => flushOled() + 'break;\n'
 }
 
 // Helper builders for Blockly JSON serialization
@@ -1356,7 +1576,7 @@ export const BLOCK_TEMPLATES = [
         { type: 'serial_begin', fields: { BAUD: '115200' } },
       ],
       loop: [
-        { type: 'nkp_var_decl', fields: { TYPE: 'float', NAME: 'waterTemp' }, inputs: { VALUE: { block: { type: 'sf_ds18_temp', fields: { PIN: 'A0' } } } } },
+        { type: 'nkp_var_decl', fields: { TYPE: 'float', NAME: 'waterTemp' }, inputs: { VALUE: { block: { type: 'sf_ds18_temp', fields: { PIN: 'A2' } } } } },
         { type: 'serial_println', inputs: { TEXT: blkJoin(blkText('Water C: '), blkVar('waterTemp')) } },
         { type: 'oled_clear' },
         { type: 'oled_println', inputs: { TEXT: blkJoin(blkJoin(blkText('Water: '), blkVar('waterTemp')), blkText(' C')) } },
@@ -1370,60 +1590,64 @@ export const BLOCK_TEMPLATES = [
   { id: 'home', blockly: actuatorWorkspace('A2', 'temp', true) },
 ]
 
-export function compileWorkspaceToCode(workspace) {
+// legacy: the code this editor produced before it matched PBIDE. NKP_V2 still uses it,
+// and it identifies projects saved by that version.
+export function compileWorkspaceToCode(workspace, { legacy = false } = {}) {
   registerNkpBlocks()
   arduinoGenerator._resetLoopSeq?.()
-  arduinoGenerator._includes = new Set()
-  arduinoGenerator._dhtDecls = new Map()
-  arduinoGenerator._smartFarmOutputPins = new Set()
-  arduinoGenerator._ds18Pin = null
-  const tops = workspace.getTopBlocks(true)
-  const globals = []
-  let setupBody = ''
-  let loopBody = ''
+  const enabled = workspace.getAllBlocks(false).filter(block => block.isEnabled())
+  sketch = { ...newSketch(enabled), legacy }
+  const tops = workspace.getTopBlocks(true).filter(block => block.isEnabled())
+  const generate = type => tops.filter(block => block.type === type).map(block => arduinoGenerator.blockToCode(block) || '').join('')
+  try {
+    if (legacy) return compileLegacySketch(tops, { arduinoGenerator, numVal, strVal, sanitizeVarName })
+    // setup() first: it decides the sensor pins and the OLED rows loop() continues with.
+    const show = () => flushOled() && '  display.display();\n'
+    const setup = generate('nkp_setup') + show()
+    sketch.inSetup = false
+    sketch.oled.used = new Set(ALL_ROWS)
+    const loop = generate('nkp_loop') + show()
+    const globals = generate('nkp_global_var')
+    if (!setup.trim() && !loop.trim() && !globals.trim()) return EMPTY_SKETCH
 
-  for (const block of tops) {
-    if (!block.isEnabled()) continue
-    if (block.type === 'nkp_global_var') {
-      const code = String(arduinoGenerator.blockToCode(block) || '').trim()
-      if (code) globals.push(code)
-    } else if (block.type === 'nkp_setup') {
-      setupBody += arduinoGenerator.statementToCode(block, 'DO') || ''
-    } else if (block.type === 'nkp_loop') {
-      loopBody += arduinoGenerator.statementToCode(block, 'DO') || ''
-    }
+    const { includes, objects, outputPins, inputPins, modePins, drawsText } = sketch
+    const outputs = new Set([...outputPins].map(pinNumber))
+    const start = [
+      'NKP_ONE();',
+      drawsText && TEXT_FONT.trim(),
+      ...[...outputPins].map(pin => `pinMode(${pin}, OUTPUT);`),
+      ...[...inputPins].filter(pin => !modePins.has(pinNumber(pin)) && !outputs.has(pinNumber(pin))).map(pin => `pinMode(${pin}, INPUT);`),
+      ...[...objects.values()].map(object => object.begin),
+    ].filter(Boolean).map(line => '  ' + line)
+    return [
+      '// Generated by Block Code (NKP_ONE & Smart_Farm) for PBIDE',
+      ...includes,
+      '',
+      ...[...objects.values()].map(object => object.code),
+      ...(globals ? [globals.trimEnd()] : []),
+      ...(objects.size || globals ? [''] : []),
+      'void setup() {',
+      ...start,
+      ...(setup ? [setup.trimEnd()] : []),
+      '}',
+      '',
+      'void loop() {',
+      loop.trimEnd() || '  // ลากบล็อกมาวางใน Loop',
+      '}',
+      '',
+    ].join('\n')
+  } finally {
+    sketch = null
   }
-
-  const includes = [...arduinoGenerator._includes]
-  const dhtDecls = [...arduinoGenerator._dhtDecls.values()]
-  const autoModes = [...arduinoGenerator._smartFarmOutputPins].map(pin => `pinMode(${pin}, OUTPUT);`)
-  const cleanSetup = [...autoModes, setupBody.replace(/\n+$/, '')].filter(Boolean).join('\n')
-  const cleanLoop = loopBody.replace(/\n+$/, '')
-  if (!includes.length && !dhtDecls.length && !globals.length && !cleanSetup.trim() && !cleanLoop.trim()) return EMPTY_SKETCH
-
-  return [
-    '// Generated by Block Code (NKP_ONE & Smart_Farm)',
-    ...includes,
-    ...dhtDecls,
-    ...globals,
-    'void setup() {',
-    cleanSetup || '  // ลากบล็อกมาวางใน Setup',
-    '}',
-    '',
-    'void loop() {',
-    cleanLoop || '  // ลากบล็อกมาวางใน Loop',
-    '}',
-    '',
-  ].join('\n')
 }
 
-export function compileBlocklyStateToCode(blocklyState) {
+export function compileBlocklyStateToCode(blocklyState, options) {
   registerNkpBlocks()
-  if (!blocklyState || typeof blocklyState !== 'object') return EMPTY_SKETCH
+  if (!blocklyState || typeof blocklyState !== 'object') return options?.legacy ? LEGACY_EMPTY_SKETCH : EMPTY_SKETCH
   const ws = new Blockly.Workspace()
   try {
     Blockly.serialization.workspaces.load(blocklyState, ws)
-    return compileWorkspaceToCode(ws)
+    return compileWorkspaceToCode(ws, options)
   } finally {
     ws.dispose()
   }

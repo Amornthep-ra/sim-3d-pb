@@ -5,6 +5,7 @@ import * as Blockly from 'blockly'
 import { SKETCH_PRESETS } from './arduino/presets.js'
 import {
   EMPTY_SKETCH,
+  LEGACY_EMPTY_SKETCH,
   BLOCK_TEMPLATES,
   EMPTY_BLOCKLY_STATE,
   TOOLBOX,
@@ -16,11 +17,12 @@ import {
 
 export { EMPTY_SKETCH, BLOCK_TEMPLATES }
 
-export function compileBlocksToCode(state) {
-  if (!state) return EMPTY_SKETCH
-  if (state.blockly) return compileBlocklyStateToCode(state.blockly)
-  if (state.blocks) return compileBlocklyStateToCode(state)
-  return EMPTY_SKETCH
+// PBIDE builds for NKP_ONE only. NKP_V2 keeps the commands of this web app.
+export const emptySketch = board => board?.id === 'nkp_v2' ? LEGACY_EMPTY_SKETCH : EMPTY_SKETCH
+export const isEmptySketch = code => code === EMPTY_SKETCH || code === LEGACY_EMPTY_SKETCH
+
+export function compileBlocksToCode(state, options) {
+  return compileBlocklyStateToCode(state?.blockly ?? (state?.blocks ? state : null), options)
 }
 
 function isValidBlocklyState(obj) {
@@ -43,6 +45,7 @@ export function initBlocksEditor({
   noticeEl,
   onCodeGenerated,
   isDevMode = () => false,
+  getBoard = () => null,
 }) {
   if (!container || !codeEl) return null
 
@@ -235,9 +238,16 @@ export function initBlocksEditor({
     if (syncCode) syncCodeFromBlocks()
   }
 
-  function getCompiledCode() {
-    if (workspace) return compileWorkspaceToCode(workspace)
-    return compileBlocklyStateToCode(blocklyState)
+  function getCompiledCode(legacy = getBoard()?.id === 'nkp_v2') {
+    if (workspace) return compileWorkspaceToCode(workspace, { legacy })
+    return compileBlocklyStateToCode(blocklyState, { legacy })
+  }
+
+  function writeCode(code) {
+    suppressCodeInput = true
+    codeEl.value = code
+    codeEl.dispatchEvent(new Event('input', { bubbles: true }))
+    suppressCodeInput = false
   }
 
   function syncCodeFromBlocks(force = false) {
@@ -246,10 +256,7 @@ export function initBlocksEditor({
       if (!ok) return false
     }
     const generated = getCompiledCode()
-    suppressCodeInput = true
-    codeEl.value = generated
-    codeEl.dispatchEvent(new Event('input', { bubbles: true }))
-    suppressCodeInput = false
+    writeCode(generated)
     manualCodeDirty = false
     showNotice('')
     if (typeof onCodeGenerated === 'function') onCodeGenerated(generated)
@@ -338,7 +345,10 @@ export function initBlocksEditor({
       return restoreTemplate(codeEl.value)
     }
     loadBlocklyState(snapshot.blockly, { syncCode: false })
-    const matches = getCompiledCode() === codeEl.value
+    // Projects saved before Block Code matched PBIDE: the blocks are intact, so write the new code.
+    const current = getCompiledCode()
+    if (codeEl.value !== current && codeEl.value === getCompiledCode(true)) writeCode(current)
+    const matches = codeEl.value === current
     manualCodeDirty = !matches && !(isDevMode() && SKETCH_PRESETS.some(p => p.code === codeEl.value))
     setMode(snapshot.mode === 'blocks' && matches ? 'blocks' : 'code', { restoring: true })
   }
@@ -349,7 +359,8 @@ export function initBlocksEditor({
     const preset = isDevMode() && SKETCH_PRESETS.find(p => p.code === code)
     const tpl = isDevMode() && BLOCK_TEMPLATES.find(t => t.id === preset?.id || compileBlocksToCode(t) === code)
     loadBlocklyState(tpl ? tpl.blockly : EMPTY_BLOCKLY_STATE, { syncCode: false })
-    manualCodeDirty = !tpl && Boolean(code) && code !== EMPTY_SKETCH
+    if (isEmptySketch(code) && code !== emptySketch(getBoard())) writeCode(emptySketch(getBoard()))
+    manualCodeDirty = !tpl && Boolean(code) && !isEmptySketch(code)
     setMode('code')
     return tpl ? tpl.id : null
   }

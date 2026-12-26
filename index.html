@@ -289,7 +289,7 @@
             <ul>
               <li><b>Serial</b>: ดูค่าจาก <code>Serial.println(...)</code> และส่งข้อความเข้าบอร์ด</li>
               <li><b>จอ OLED สด / กราฟสด</b>: ดูภาพจอ 128×64 (กด <kbd>ขยาย ⤢</kbd> เพื่อเปิดจอใหญ่) และกราฟค่าตัวเลขแบบเรียลไทม์</li>
-              <li>รองรับ: <code>pinMode</code>, <code>digitalWrite/Read</code>, <code>analogRead/Write</code>, <code>motor</code>, <code>servo</code>, <code>oled.*</code>, <code>dht*</code>, <code>ds18b20*</code>, <code>if/else</code>, <code>for/while</code>, <code>delay</code></li>
+              <li>รองรับ: <code>pinMode</code>, <code>digitalWrite/Read</code>, <code>analogRead/Write</code>, <code>motor</code>, <code>servo</code>, <code>display.*</code>, <code>DHT</code>, <code>DallasTemperature</code>, <code>BH1750FVI</code>, <code>Adafruit_SHT31</code>, <code>if/else</code>, <code>for/while</code>, <code>delay</code></li>
             </ul>
           </article>
         </div>
@@ -312,8 +312,8 @@
             <p>ตรวจสอบว่าปุ่ม <b>USB Type-C</b> ด้านบนเป็นสถานะ <b>เสียบอยู่</b>, สวิตช์ <b>Power ON/OFF</b> บนบอร์ดอยู่ที่ <b>ON</b> และไฟ <b>Power LED</b> สีแดงติดสว่าง</p>
           </details>
           <details class="manual-faq-item">
-            <summary>โค้ดค้างไม่ยอมรันต่อเมื่อมี IO15() หรือ sw1_press?</summary>
-            <p>คำสั่ง <code>IO15()</code> หรือ <code>sw1_press</code> จะรอจนกว่าผู้ใช้จะกดปุ่มแดง <b>SW1</b> บนบอร์ด NKP_ONE 3D ให้คลิกที่ปุ่ม SW1 บนตัวบอร์ดเพื่อเริ่มทำงาน</p>
+            <summary>โค้ดค้างไม่ยอมรันต่อเมื่อมี wait()?</summary>
+            <p>คำสั่ง <code>wait()</code> จะรอจนกว่าผู้ใช้จะกดปุ่มแดง <b>SW1</b> บนบอร์ด NKP_ONE 3D ให้คลิกที่ปุ่ม SW1 บนตัวบอร์ดเพื่อเริ่มทำงาน</p>
           </details>
           <details class="manual-faq-item">
             <summary>ปั๊มน้ำหรือ LED ไม่ติด?</summary>

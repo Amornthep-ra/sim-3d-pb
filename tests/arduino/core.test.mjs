@@ -35,6 +35,7 @@ function simulate(code, read = () => 0) {
     servoWrite: record('servo'),
     print: record('serial'),
     oledPrint: record('oled'),
+    oledDraw(frame) { for (const { op, text } of frame) if (op === 'text') events.push(['oled', text]) },
     oledClear: record('clear'),
     nkpInit: record('init'),
     ioWait: () => true,
@@ -80,10 +81,10 @@ test('Smart Farm switches A2 at the A0 moisture threshold and reports pump statu
   assert.ok(sim.output('serial').includes('Soil ADC: 1799'))
 })
 
-test('climate (A5/GPIO33) and water (A0/GPIO39) examples display readings on Serial and OLED', () => {
+test('climate (A5/GPIO33) and water (A2/GPIO32) examples display readings on Serial and OLED', () => {
   for (const [id, expectedPin, readings, serial, oled] of [
     ['climate', 'GPIO33', { dhtReadTemp: 29, dhtReadHumid: 71 }, 'Air C: 29.00, Humidity: 71.00%', ['Air: 29.00 C', 'Humidity: 71.00%']],
-    ['water', 'GPIO39', { ds18b20Read: 26.5 }, 'Water C: 26.50', ['Water: 26.50 C']],
+    ['water', 'GPIO32', { ds18b20Read: 26.5 }, 'Water C: 26.50', ['Water: 26.50 C']],
   ]) {
     const sim = simulate(SKETCH_PRESETS.find(p => p.id === id).code, (fn, pin) => {
       assert.equal(pin, expectedPin)

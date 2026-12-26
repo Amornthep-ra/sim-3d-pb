@@ -25,7 +25,8 @@ import { createSoilLab, soilReading } from './soil-ui.js'
 import { soilAdc } from './soil-simulation.js'
 import { createLabScene } from './shared-scene.js'
 import { renderLabModelPreview } from './lab-models.js'
-import { EMPTY_SKETCH, initBlocksEditor } from './blocks-editor.js'
+import { emptySketch, initBlocksEditor, isEmptySketch } from './blocks-editor.js'
+import { drawOledFrame, isOledFrame, oledText } from './oled-frame.js'
 import {
   initCamera, setTopView, cameraScale, visibleWorldBounds, getCameraState, isValidCameraState,
   resetCamera, fitView, zoomOutCamera, selectMode, handActive,
@@ -234,9 +235,9 @@ syncTopActions('picker')
 
 const MANUAL_POINT_DETAILS = {
   1: { title: 'สวิตช์เปิด/ปิดบอร์ด (POWER ON/OFF)', what: 'สวิตช์หลักสำหรับจ่ายไฟเลี้ยงเข้าบอร์ด NKP_ONE', how: 'เลื่อนไปที่ ON ก่อนกด ▷ Run และตรวจว่าไฟ Power LED สีแดงติดสว่าง' },
-  2: { title: 'ปุ่มกดสีแดง SW1 (IO15)', what: 'ปุ่มอินพุตดิจิทัลบนบอร์ด (ขา GPIO15)', how: 'คลิกที่ปุ่มแดงบนบอร์ดเมื่อโค้ดมีคำสั่ง IO15() / sw1_press เพื่อเริ่มทำงาน' },
-  3: { title: 'หน้าจอ OLED 128×64 (I2C)', what: 'จอแสดงผลข้อความและค่าตัวแปรบนตัวบอร์ด', how: 'ใช้คำสั่ง oled.println(...) / oled.display() และดูภาพใหญ่ได้ที่แท็บ จอ OLED สด' },
-  4: { title: 'ลูกบิด KNOB 36', what: 'ตัวต้านทานปรับค่าได้ (Analog ขา 36)', how: 'หมุนเพื่อเปลี่ยนค่า 0–4095 แล้วอ่านด้วย analogRead(36) หรือ Knob_status' },
+  2: { title: 'ปุ่มกดสีแดง SW1 (IO15)', what: 'ปุ่มอินพุตดิจิทัลบนบอร์ด (ขา GPIO15)', how: 'คลิกที่ปุ่มแดงบนบอร์ดเมื่อโค้ดมีคำสั่ง wait() หรืออ่านด้วย digitalRead(15) == LOW' },
+  3: { title: 'หน้าจอ OLED 128×64 (I2C)', what: 'จอแสดงผลข้อความและค่าตัวแปรบนตัวบอร์ด', how: 'ใช้คำสั่ง display.drawString(x, y, ข้อความ) แล้วตามด้วย display.display() และดูภาพใหญ่ได้ที่แท็บ จอ OLED สด' },
+  4: { title: 'ลูกบิด KNOB 36', what: 'ตัวต้านทานปรับค่าได้ (Analog ขา 36)', how: 'หมุนเพื่อเปลี่ยนค่า 0–4095 แล้วอ่านด้วย _Knob() หรือ analogRead(36)' },
   5: { title: 'พอร์ต JST A0–A8 (3 ช่อง)', what: 'ช่องต่อเซนเซอร์แบบ 3 เส้น (แดง/ขาว/ดำ)', how: 'กดปุ่ม JST บนแถบเครื่องมือล่างแล้วคลิกพอร์ต A0–A8 เพื่อเสียบสายเซนเซอร์' },
   6: { title: 'เทอร์มินัล M1 | M2 | GND | 5V', what: 'ขั้วต่อไฟเลี้ยงและขับมอเตอร์/ปั๊มน้ำ', how: 'ต่อสายจัมเปอร์ขั้ว + เข้า M1/M2 และขั้ว - เข้า GND แล้วสั่งด้วยโค้ด motor(1, 100) · ช่อง 5V จ่ายไฟตลอด ไม่ต้องเขียนโค้ด' },
   7: { title: 'พอร์ต USB-C & Power LED', what: 'ช่องเชื่อมต่อโปรแกรมและไฟแสดงสถานะไฟเลี้ยง', how: 'เช็กปุ่ม USB Type-C ด้านบนให้เป็น เสียบอยู่ และไฟสีแดงติดสว่าง' },
@@ -463,7 +464,7 @@ function loadExample(preset) {
   if (!board) return
   const isHome = preset.id === 'home'
   const hasWork = (isHome && home.snapshot().length) || running || units.length > 1 || connections.length ||
-    $('code').value !== EMPTY_SKETCH
+    !isEmptySketch($('code').value)
   if (hasWork && !window.confirm('เปิดชุด “' + preset.name + '” และแทนที่' + (isHome ? 'ผังบ้าน วงจร และโค้ด' : 'วงจรกับโค้ด') + 'ปัจจุบันหรือไม่?\nกดเลิกทำเพื่อย้อนกลับได้')) return
 
   clearTimeout(saveTimer)
@@ -519,7 +520,7 @@ function loadExample(preset) {
         ? mountOnStorageTank(sensor, host, { silent: true })
         : bindSensorToEnvironment(sensor, host)
       if (!paired) throw Error('จับคู่เซ็นเซอร์ไม่ได้')
-      const sensorPort = preset.sensor === 'dht11' ? board.pins.A5 : board.pins.A0
+      const sensorPort = board.pins[{ dht11: 'A5', ds18b20: 'A2' }[preset.sensor] ?? 'A0']
       wire(sensor.pins['JST 2.0'], sensorPort, 'jst')
       let supply = board.pins.M1
       if (preset.relay) {
@@ -645,7 +646,7 @@ let selectedWire = -1
 let timer = null
 let running = false
 // The saved source is the latest explicit revision, even if it fails to compile.
-let savedSketch = EMPTY_SKETCH
+let savedSketch = emptySketch()
 let inspection = inspectSketch(savedSketch)
 let runtimeError = null
 let previousChecks = null
@@ -685,6 +686,7 @@ function drawOledToCanvas(canvas) {
   ctx.fillStyle = '#071525'
   ctx.fillRect(0, 0, w, h)
   if (!powerOn || !usbConnected) return
+  if (isOledFrame(oledBuffer)) return drawOledFrame(ctx, oledBuffer, { ink: '#e0f7ff', paper: '#071525' })
   const currentBoard = boards[openedBoard >= 0 ? openedBoard : activeBoard]
   const isV2 = currentBoard?.id === 'nkp_v2'
   ctx.textAlign = 'left'
@@ -1411,13 +1413,13 @@ function openLab(restoredState = null) {
         addUnit('board')
         usbConnected = true
         updateUsbUi()
-        $('code').value = EMPTY_SKETCH
+        $('code').value = emptySketch(boards[openedBoard])
       }
     } else {
       addUnit('board')
       usbConnected = true
       updateUsbUi()
-      $('code').value = EMPTY_SKETCH
+      $('code').value = emptySketch(boards[openedBoard])
     }
     $('code').dispatchEvent(new Event('input'))
     blocksEditor.restoreBlocks(restoredState?.blocks)
@@ -1965,9 +1967,11 @@ function addProbeLab(type, withProbe) {
   const name = soil ? 'Soil01' : 'DS18B20'
   const hostName = soil ? 'กระถางต้นไม้' : 'ถังน้ำ'
   const help = $(soil ? 'soil-help' : 'water-help')
-  const port = withProbe ? findAvailableAnalogPort() : null
+  // On NKP_ONE a real DS18B20 needs an I/O port: A0, A1 and A3 are input-only.
+  const oneWire = !soil && boards[openedBoard]?.id !== 'nkp_v2'
+  const port = withProbe ? findAvailableAnalogPort(oneWire ? ['A2', 'A4', 'A5', 'A6', 'A7', 'A8'] : undefined) : null
   if (withProbe && !port) {
-    const message = 'พอร์ต A0–A8 เต็มแล้ว ถอดสายออกหนึ่งพอร์ตหรือเพิ่มเฉพาะ' + hostName
+    const message = 'พอร์ต ' + (oneWire ? 'I/O สำหรับ DS18B20 (A2, A4–A8)' : 'A0–A8') + ' เต็มแล้ว ถอดสายออกหนึ่งพอร์ตหรือเพิ่มเฉพาะ' + hostName
     help.textContent = message
     $('circuit-tip').textContent = message
     return
@@ -1988,7 +1992,7 @@ function addProbeLab(type, withProbe) {
   renderSignals()
   saveState()
   $('circuit-tip').textContent = withProbe
-    ? `ต่อ ${name} ที่ ${port.port} แล้ว ใช้ ${soil ? "analogRead" : "ds18b20Read"}(${port.port}) ในโค้ดเพื่ออ่านค่า`
+    ? `ต่อ ${name} ที่ ${port.port} แล้ว ใช้ ${oneWire ? `OneWire oneWire(${port.port}) กับ DallasTemperature` : `${soil ? 'analogRead' : 'ds18b20Read'}(${port.port})`} ในโค้ดเพื่ออ่านค่า`
     : `เปิดการ์ด${hostName}เพื่อเลือก ${name} หรือใช้โหมดมือ กด Shift แล้วลากหัววัดลง${soil ? 'ดิน' : 'น้ำ'}`
 }
 $('add-tank').onclick = () => addProbeLab('tank', false)
@@ -3750,7 +3754,7 @@ function addUnit(type, restoredUnit = null) {
       },
       onBoot: () => {
         playSfx('tactile')
-        oledBuffer = ['BOOT (IO0): HOLD', ...oledBuffer].slice(-3)
+        oledBuffer = ['BOOT (IO0): HOLD', ...oledLines()].slice(-3)
         unit.model.setOledLines?.(oledBuffer)
         updateOledPopup()
       },
@@ -5147,7 +5151,7 @@ function refreshChecks() {
   if (badge && list) {
     const usbOk = usbConnected
     const powerOk = powerOn
-    const hasButtonWait = /(IO15|SW1)\s*\(/i.test(savedSketch ?? '')
+    const hasButtonWait = /\b(IO15|SW1|wait)\s*\(/i.test(savedSketch ?? '')
     const wiringOk = !issues.length
     const codeDetail = dirty ? (running ? 'ยังไม่บันทึก · กำลังรันโค้ดเดิม' : 'บันทึกโค้ดก่อนกด Run')
       : error ? error.message + (runtimeError ? ' · ปรับค่าแล้วลองรันอีกครั้งได้' : '')
@@ -5182,6 +5186,18 @@ function refreshChecks() {
         action: () => goToSketch(error?.line),
       },
     ]
+    // Advice only: the simulator still runs commands that PBIDE does not have.
+    if (!dirty && !error && !inspection.circuitOnlyMode && boards[openedBoard]?.id !== 'nkp_v2') {
+      const [first] = inspection.pbide
+      checklist.push({
+        ok: !first,
+        title: 'ใช้ใน PBIDE',
+        detail: !first ? 'คัดลอกโค้ดไปวางใน PBIDE ได้เลย'
+          : `บรรทัด ${first.line}: ${first.message}` + (inspection.pbide.length > 1 ? ` · และอีก ${inspection.pbide.length - 1} จุด` : ''),
+        actionLabel: first ? 'ไปบรรทัด ' + first.line : null,
+        action: () => goToSketch(first.line),
+      })
+    }
 
     badge.classList.remove('diag-ok', 'diag-warn', 'diag-error')
     badge.classList.add('diag-' + state.tone)
@@ -5220,7 +5236,7 @@ function refreshChecks() {
     if (hasButtonWait && (!dirty || running) && !error) {
       const tip = document.createElement('div')
       tip.className = 'diag-check-row is-tip'
-      tip.innerHTML = '<div class="diag-check-text"><strong>ℹ คำแนะนำปุ่ม SW1</strong><span>โค้ดมี IO15() / SW1() — หลังกด Run ให้กดปุ่มแดง SW1 บนบอร์ด</span></div>'
+      tip.innerHTML = '<div class="diag-check-text"><strong>ℹ คำแนะนำปุ่ม SW1</strong><span>โค้ดรอปุ่ม SW1 — หลังกด Run ให้กดปุ่มแดง SW1 บนบอร์ด</span></div>'
       checkWrap.append(tip)
     }
     list.append(checkWrap)
@@ -5572,15 +5588,20 @@ function log(message, { mirrorOled = true, plot = true } = {}) {
   }
   if (plot) pushPlotterSample(str)
   if (mirrorOled && !oledExplicitlyUsed) {
-    oledBuffer = [...oledBuffer.slice(-2), str]
+    oledBuffer = [...oledLines().slice(-2), str]
     units[0]?.model.setOledLines?.(oledBuffer)
     updateOledPopup()
   }
 }
 
+// Text rows on the screen; a drawn frame has none.
+function oledLines() {
+  return isOledFrame(oledBuffer) ? [] : oledBuffer
+}
+
 function oledPrintLine(message) {
   oledExplicitlyUsed = true
-  oledBuffer = [...oledBuffer.slice(-2), String(message)]
+  oledBuffer = [...oledLines().slice(-2), String(message)]
   units[0]?.model.setOledLines?.(oledBuffer)
   updateOledPopup()
 }
@@ -5621,7 +5642,8 @@ function updateSketchStatus() {
   status.dataset.state = message ? 'error' : dirty ? 'pending' : 'saved'
   status.textContent = message || (dirty
     ? (running ? 'ยังไม่บันทึก · กำลังใช้โค้ดเดิม' : 'ยังไม่บันทึก · บันทึกก่อน Run')
-    : (running ? 'กำลังใช้โค้ดล่าสุด' : 'บันทึกแล้ว'))
+    : (running ? 'กำลังใช้โค้ดล่าสุด' : 'บันทึกแล้ว') +
+      (inspection.pbide.length ? ` · ต้องแก้ ${inspection.pbide.length} จุดก่อนใช้ใน PBIDE` : ''))
   $('save-sketch').disabled = !dirty
   refreshChecks()
 }
@@ -5785,9 +5807,9 @@ function start() {
       return Math.round(sensor.sim.distance ?? 45)
     }
     if (sensor) {
-      warnSensorOnce('ultrasonic:' + trigPinName, 'จ่ายไฟ VCC (5V) และ GND ให้ HC-SR04 ก่อนอ่าน ultrasonicRead()')
+      warnSensorOnce('ultrasonic:' + trigPinName, 'จ่ายไฟ VCC (5V) และ GND ให้ HC-SR04 ก่อนอ่านระยะ')
     } else {
-      warnSensorOnce('ultrasonic:' + trigPinName, `ต่อขา TRIG (${trigPinName}) และ ECHO (${echoPinName}) ของ HC-SR04 ก่อนเรียก ultrasonicRead()`)
+      warnSensorOnce('ultrasonic:' + trigPinName, `ต่อขา TRIG (${trigPinName}) และ ECHO (${echoPinName}) ของ HC-SR04 ก่อนอ่านระยะ`)
     }
     return 0
   }
@@ -5896,13 +5918,13 @@ function start() {
       }
       if (sensor) {
         warnSensorOnce(fn + ':' + pin,
-          `จ่ายไฟ VCC และต่อ GND ให้เซนเซอร์ DHT ก่อนเรียก ${fn}(${pin})`)
+          `จ่ายไฟ VCC และต่อ GND ให้เซนเซอร์ DHT ก่อนอ่านค่าที่พิน ${pin}`)
       } else if (s) {
         warnSensorOnce(fn + ':' + pin,
-          `จ่ายไฟให้เซนเซอร์ DHT ก่อนเรียก ${fn}(${pin})`)
+          `จ่ายไฟให้เซนเซอร์ DHT ก่อนอ่านค่าที่พิน ${pin}`)
       } else {
         warnSensorOnce(fn + ':' + pin,
-          `ต่อเซนเซอร์ DHT11/DHT22 ที่พิน ${pin} ก่อนเรียก ${fn}(${pin})`)
+          `ต่อเซนเซอร์ DHT11/DHT22 ที่พิน ${pin} ก่อนอ่านค่า`)
       }
       return 0
     }
@@ -5917,10 +5939,10 @@ function start() {
       }
       if (s?.type === 'ds18b20') {
         warnSensorOnce('ds18b20Read:' + pin,
-          `จ่ายไฟให้เซนเซอร์ DS18B20 ก่อนเรียก ds18b20Read(${pin})`)
+          `จ่ายไฟให้เซนเซอร์ DS18B20 ก่อนอ่านค่าที่พิน ${pin}`)
       } else {
         warnSensorOnce('ds18b20Read:' + pin,
-          `ต่อเซนเซอร์ DS18B20 ที่พิน ${pin} ก่อนเรียก ds18b20Read(${pin})`)
+          `ต่อเซนเซอร์ DS18B20 ที่พิน ${pin} ก่อนอ่านค่า`)
       }
       return 0
     }
@@ -5943,8 +5965,18 @@ function start() {
     updateOledPopup()
   }
 
+  // display.display(): a frame of draw operations, see oled-frame.js.
+  function oledDraw(frame) {
+    oledExplicitlyUsed = true
+    const missing = frame.find(op => op.op === 'text' && oledText(op.text) !== op.text)
+    if (missing) warnSensorOnce('oledFont', `จอ OLED ของบอร์ดไม่มีฟอนต์ไทย ข้อความ "${missing.text}" จะแสดงไม่ครบ ให้ใช้ภาษาอังกฤษ`)
+    oledBuffer = frame
+    units[0]?.model.setOledLines?.(oledBuffer)
+    updateOledPopup()
+  }
+
   const hardware = {
-    read, ultrasonicRead, serialRead, servoWrite, oledClear,
+    read, ultrasonicRead, serialRead, servoWrite, oledClear, oledDraw,
     isRunning: () => running,
     render: renderSignals,
     mode(pin, value) { modes[pin] = value },
@@ -6527,6 +6559,7 @@ window.addEventListener('keydown', event => {
 })
 const blocksEditor = initBlocksEditor({
   isDevMode: () => devMode,
+  getBoard: () => boards[openedBoard],
   container: $('blocks-editor'),
   codeEl: $('code'),
   modeCodeBtn: $('mode-code'),
@@ -6676,6 +6709,65 @@ modeForm.oninput = () => {
   $('mode-submit').disabled = false
 }
 
+// FIPS 180-4 SHA-256 fallback for non-HTTPS LAN origins where Web Crypto's crypto.subtle is unavailable.
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+])
+
+function sha256FallbackHex(bytes) {
+  const len = bytes.length
+  const totalLen = ((len + 9 + 63) >> 6) << 6
+  const buf = new Uint8Array(totalLen)
+  buf.set(bytes)
+  buf[len] = 0x80
+  const view = new DataView(buf.buffer)
+  const bitLen = len * 8
+  view.setUint32(totalLen - 8, Math.floor(bitLen / 0x100000000), false)
+  view.setUint32(totalLen - 4, bitLen >>> 0, false)
+
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19
+  const w = new Uint32Array(64)
+
+  for (let offset = 0; offset < totalLen; offset += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(offset + i * 4, false)
+    for (let i = 16; i < 64; i++) {
+      const s0 = ((w[i - 15] >>> 7) | (w[i - 15] << 25)) ^ ((w[i - 15] >>> 18) | (w[i - 15] << 14)) ^ (w[i - 15] >>> 3)
+      const s1 = ((w[i - 2] >>> 17) | (w[i - 2] << 15)) ^ ((w[i - 2] >>> 19) | (w[i - 2] << 13)) ^ (w[i - 2] >>> 10)
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7
+    for (let i = 0; i < 64; i++) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7))
+      const ch = (e & f) ^ ((~e) & g)
+      const temp1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10))
+      const maj = (a & b) ^ (a & c) ^ (b & c)
+      const temp2 = (S0 + maj) >>> 0
+      h = g; g = f; f = e; e = (d + temp1) >>> 0
+      d = c; c = b; b = a; a = (temp1 + temp2) >>> 0
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0
+  }
+  return [h0, h1, h2, h3, h4, h5, h6, h7].map(v => v.toString(16).padStart(8, '0')).join('')
+}
+
+async function sha256Hex(bytes) {
+  if (globalThis.crypto?.subtle?.digest) {
+    const digest = await crypto.subtle.digest('SHA-256', bytes)
+    return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+  }
+  return sha256FallbackHex(bytes)
+}
+
 modeForm.onsubmit = async event => {
   event.preventDefault()
   if (!modeDialog.open || devMode || $('mode-submit').disabled) return
@@ -6687,11 +6779,10 @@ modeForm.onsubmit = async event => {
   try {
     // Compare the fixed pair locally. Never send or persist the form values.
     const bytes = new TextEncoder().encode(user + ':' + password.value)
-    const digest = await crypto.subtle.digest('SHA-256', bytes)
-    const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
+    const hex = await sha256Hex(bytes)
     valid = hex === '98af586a3011238ea5de0b298595a134dc2ed019cd663282983006736e71d2cb'
   } catch {
-    if (attempt === modeAttempt) modeError.textContent = 'กรุณาเปิดเว็บผ่าน HTTPS หรือ localhost เพื่อเข้าโหมดผู้สอน'
+    if (attempt === modeAttempt) modeError.textContent = 'ไม่สามารถตรวจสอบรหัสผ่านได้ กรุณาลองใหม่อีกครั้ง'
     return
   } finally {
     if (attempt === modeAttempt) $('mode-submit').disabled = false

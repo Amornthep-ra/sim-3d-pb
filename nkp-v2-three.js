@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { drawOledFrame, isOledFrame } from './oled-frame.js'
 
 const BOARD_WIDTH = 250
 const BOARD_HEIGHT = 180
@@ -295,6 +296,11 @@ function addDisplay(group) {
   function drawOled(lines = [], powered = true) {
     oledCtx.clearRect(0, 0, 512, 256)
     if (!powered) {
+      oledTexture.needsUpdate = true
+      return
+    }
+    if (isOledFrame(lines)) {
+      drawOledFrame(oledCtx, lines, { ink: '#e0f2fe', paper: '#07152a' })
       oledTexture.needsUpdate = true
       return
     }

@@ -1,5 +1,5 @@
 import { getBoardAliases, nkpBoard } from '../nkp-board.js'
-import { resolvePinName } from './compiler.js'
+import { checkSensorPin, resolvePinName } from './compiler.js'
 
 // Cooperative execution: the browser owns scheduling and can stop between slices.
 const MAX_STEPS = 400
@@ -59,6 +59,8 @@ const BUILTIN_TYPES = {
 const READ_TYPES = {
   dhtReadTemp: 'float', dhtReadHumid: 'float', ds18b20Read: 'float',
   bh1750ReadLux: 'float', sht31ReadTemp: 'float', sht31ReadHumid: 'float',
+  getTemperatureC: 'float', getTemperatureF: 'float', getTempCByIndex: 'float', getTempFByIndex: 'float',
+  readTemperature: 'float', readHumidity: 'float',
   parseFloat: 'float', toFloat: 'float',
   readString: 'String', readStringUntil: 'String', trim: 'String', toUpperCase: 'String', toLowerCase: 'String',
 }
@@ -71,6 +73,12 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
   let scope = globals
   const modes = new Map()
   const dhtInstances = new Map()
+  // Drawing state of SSD1306Wire. Nothing reaches the screen before display.display().
+  const oled = {}
+  function resetOled() {
+    Object.assign(oled, { font: 10, align: 0, color: 1, frame: [] })
+  }
+  resetOled()
   const startTime = performance.now()
   let done = false
   let line = 1
@@ -89,6 +97,56 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
   function* pinName(pin, depth = 0, fn) {
     if (typeof pin === 'string') return pin
     return resolvePinName(String(yield* evaluate(pin, depth + 1)), board, fn)
+  }
+
+  function drawOled(method, args) {
+    const [a, b, c, d, e] = args.map(value => typeof value === 'number' ? Math.trunc(value) : value)
+    const draw = op => {
+      oled.frame.push({ ...op, color: oled.color })
+      if (oled.frame.length > 500) oled.frame.shift() // A sketch that never calls clear() draws forever.
+    }
+    switch (method) {
+      case 'clear': oled.frame = []; break
+      case 'display': hardware.oledDraw?.([{ op: 'clear' }, ...oled.frame]); break
+      case 'setFont': oled.font = [10, 16, 24].includes(a) ? a : 10; break
+      case 'setTextAlignment': oled.align = [0, 1, 2, 3].includes(a) ? a : 0; break
+      case 'setColor': oled.color = a; break
+      case 'drawString': draw({ op: 'text', x: a, y: b, text: String(c), font: oled.font, align: oled.align }); break
+      case 'setPixel': draw({ op: 'rect', x: a, y: b, w: 1, h: 1, fill: true }); break
+      case 'drawLine': draw({ op: 'line', x0: a, y0: b, x1: c, y1: d }); break
+      case 'drawHorizontalLine': draw({ op: 'rect', x: a, y: b, w: c, h: 1, fill: true }); break
+      case 'drawVerticalLine': draw({ op: 'rect', x: a, y: b, w: 1, h: c, fill: true }); break
+      case 'drawRect':
+      case 'fillRect': draw({ op: 'rect', x: a, y: b, w: c, h: d, fill: method === 'fillRect' }); break
+      case 'drawCircle':
+      case 'fillCircle': draw({ op: 'circle', x: a, y: b, r: c, fill: method === 'fillCircle' }); break
+      case 'drawProgressBar': draw({ op: 'progress', x: a, y: b, w: c, h: d, value: Math.max(0, Math.min(100, e)) }); break
+      case 'getStringWidth': return Math.round(String(a).length * oled.font * 0.55) // Close to ArialMT.
+      case 'getWidth': return 128
+      case 'getHeight': return 64
+    }
+    return 0
+  }
+
+  // Library objects read the same simulated sensors as the older one-line commands.
+  function* objectCall(expr, depth) {
+    const args = yield* argumentsOf(expr.args, depth)
+    if (expr.device === 'display') {
+      return drawOled(expr.method, expr.method === 'drawString' || expr.method === 'getStringWidth'
+        ? [...args.slice(0, -1), text(args.at(-1), expr.args.at(-1).type)] : args)
+    }
+    if (expr.device === 'BH1750FVI') return expr.method === 'begin' ? 0 : numeric(hardware.read('bh1750ReadLux', ''))
+    if (expr.device === 'Adafruit_SHT31') {
+      if (expr.method === 'begin') return 1
+      return numeric(hardware.read(expr.method === 'readTemperature' ? 'sht31ReadTemp' : 'sht31ReadHumid', ''))
+    }
+    const pin = yield* pinName(expr.pin, depth)
+    checkSensorPin(pin, 'DS18B20', board)
+    if (expr.method === 'getDeviceCount') return 1
+    if (!args.length || expr.method === 'setResolution') return 0
+    // One probe per bus: the library reports -127 °C for an index with no sensor.
+    const celsius = args[0] === 0 ? numeric(hardware.read('ds18b20Read', pin)) : -127
+    return /F/.test(expr.method) ? celsius * 1.8 + 32 : celsius
   }
 
   function* evalBuiltin(fn, args, depth) {
@@ -125,7 +183,9 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         const hi = numeric(vals[1])
         return Math.floor(lo + Math.random() * Math.max(1, hi - lo))
       }
-      case 'String': return text(vals[0], args[0].type)
+      case 'String': return vals.length > 1 && typeof vals[0] === 'number'
+        ? numeric(vals[0]).toFixed(Math.max(0, Math.min(10, Math.trunc(numeric(vals[1])))))
+        : text(vals[0], args[0].type)
       case 'int': return numeric(vals[0])
       case 'float': return numeric(vals[0])
     }
@@ -168,6 +228,8 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
       case 'callExpr': return program.functions.get(expr.name).returnType
       case 'hwRead': return READ_TYPES[expr.fn] ?? 'int'
       case 'dhtMethod': return expr.method === 'read' ? 'int' : 'float'
+      case 'object': return READ_TYPES[expr.method] ?? 'int'
+      case 'imu': return 'float'
       case 'serialRead':
       case 'strMethod': return READ_TYPES[expr.method] ?? 'int'
       case 'unary': return expr.op === '!' ? 'int' : commonType(expr.arg.type)
@@ -207,6 +269,10 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
     }
     if (expr.kind === 'hwRead') {
       const pin = yield* pinName(expr.pin, depth, expr.fn)
+      if (expr.mode) {
+        modes.set(pin, expr.mode)
+        hardware.mode(pin, expr.mode)
+      }
       if (expr.fn === 'analogRead' && pin === 'GPIO36' && board.hasKnob !== false) {
         return hardware.read('knobRead', '36')
       }
@@ -264,6 +330,8 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
       }
       throw Error('ไม่รองรับ DHT.' + expr.method)
     }
+    if (expr.kind === 'object') return yield* objectCall(expr, depth)
+    if (expr.kind === 'imu') return numeric(hardware.read('readAngle', String(expr.axis))) - 1000
     if (expr.kind === 'nkpKnob') {
       const args = yield* argumentsOf(expr.args, depth)
       const raw = Number(hardware.read('knobRead', '36')) || 0
@@ -304,7 +372,7 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
       return 0
     }
     if (expr.kind === 'strMethod') {
-      const s = String(lookup(expr.target).value ?? '')
+      const s = String(expr.expr ? text(yield* evaluate(expr.expr, depth + 1), expr.expr.type) : lookup(expr.target).value ?? '')
       if (expr.method === 'length') return s.length
       if (expr.method === 'trim') return s.trim()
       if (expr.method === 'toInt') return parseInt(s, 10) || 0
@@ -403,7 +471,11 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
     yield
     line = stmt.line ?? line
     switch (stmt.kind) {
-      case 'noop': break
+      case 'noop':
+      case 'objectDecl': break
+      case 'sequence':
+        for (const part of stmt.body) yield* execute(part)
+        break
       case 'exprStmt':
         yield* evaluate(stmt.expr)
         break
@@ -467,6 +539,11 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
       }
       case 'write': {
         const pin = yield* pinName(stmt.pin)
+        if (stmt.setMode) {
+          if (board.pins[pin]?.startsWith('อินพุตเท่านั้น')) throw Error(pin + ' เป็นอินพุตเท่านั้น')
+          modes.set(pin, 'OUTPUT')
+          hardware.mode(pin, 'OUTPUT')
+        }
         if (modes.get(pin) !== 'OUTPUT') throw Error('ตั้ง pinMode ของ ' + pin + ' เป็น OUTPUT ก่อนใช้ digitalWrite')
         hardware.write(pin, Number(Boolean(yield* evaluate(stmt.expr))))
         hardware.render?.()
@@ -501,9 +578,7 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         break
       case 'dhtDecl': {
         const pin = yield* pinName(stmt.pin, 0, 'DHT')
-        if (board.pins[pin]?.startsWith('อินพุตเท่านั้น')) {
-          throw Error(`DHT ใช้ขา ${pin} ไม่ได้ (${pin} เป็นอินพุตเท่านั้น ต้องใช้ขา GPIO ที่เป็น I/O ได้ เช่น A5/33, A2/32, A4/25, A6/27, A7/26, A8/13)`)
-        }
+        checkSensorPin(pin, 'DHT', board)
         const sensorType = convert('int', yield* evaluate(stmt.sensorType), stmt.sensorType.type)
         dhtInstances.set(stmt.name, { pin, sensorType, began: false })
         break
@@ -532,7 +607,10 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
           throw Error(`motor() รองรับช่อง 1 ถึง ${motorChannels.length} (${motorChannels.join(', ')}) เท่านั้น`)
         }
         const pin = motorChannels[ch - 1]
-        const spd = Math.max(-100, Math.min(100, numeric(yield* evaluate(stmt.speedExpr))))
+        const direction = stmt.dirExpr ? numeric(yield* evaluate(stmt.dirExpr)) : 0
+        let spd = Math.max(-100, Math.min(100, numeric(yield* evaluate(stmt.speedExpr))))
+        // motor(channel, direction, speed): 1 = forward, 2 = backward, anything else stops.
+        if (stmt.dirExpr) spd = direction === 1 ? Math.abs(spd) : direction === 2 ? -Math.abs(spd) : 0
         modes.set(pin, 'OUTPUT')
         if (hardware.nkpMotor) hardware.nkpMotor(ch, spd)
         else {
@@ -560,6 +638,7 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         const freq = numeric(yield* evaluate(stmt.freqExpr))
         const dur = numeric(yield* evaluate(stmt.durExpr))
         hardware.beep?.(freq, dur)
+        if (stmt.wait) yield Math.max(10, Math.min(60000, dur))
         break
       }
       case 'print': {
@@ -570,10 +649,14 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
       }
       case 'oledPrint': hardware.oledPrint(text(yield* evaluate(stmt.expr), stmt.expr.type)); break
       case 'oledClear': hardware.oledClear(); break
-      case 'nkpInit': hardware.nkpInit(); break
+      case 'nkpInit':
+        resetOled()
+        hardware.nkpInit()
+        break
       case 'readWait': hardware.read('sw1', ''); break
       case 'ioWait':
         while (!hardware.ioWait()) yield 40
+        resetOled() // wait() leaves a blank screen and the 10 pt font.
         break
       case 'delay':
         yield Math.max(10, Math.min(60000, numeric(yield* evaluate(stmt.expr))))
