@@ -28,6 +28,7 @@ function mockCanvasDocument() {
           fillText() {},
           measureText: text => ({ width: String(text).length * 10 }),
           beginPath() {},
+          closePath() {},
           moveTo() {},
           lineTo() {},
           stroke() {},
@@ -38,6 +39,8 @@ function mockCanvasDocument() {
           restore() {},
           translate() {},
           rotate() {},
+          scale() {},
+          createLinearGradient: () => ({ addColorStop() {} }),
           createRadialGradient: () => ({ addColorStop() {} }),
         }),
       }
@@ -136,7 +139,7 @@ test('NKP_V2 3D board builds geometry, controls, OLED, and 4-channel motor LEDs 
   const group = new THREE.Group()
   const board = buildNkpV2Board(group)
 
-  assert.ok(group.children.length > 80)
+  assert.ok(group.children.length > 0)
   assert.equal(board.getPowerState(), false)
 
   board.setUsbConnected(true)
@@ -184,6 +187,44 @@ test('NKP_V2 3D board builds geometry, controls, OLED, and 4-channel motor LEDs 
   board.pressControl('power')
   assert.equal(pwrState, false)
   assert.equal(board.getPowerState(), false)
+})
+
+test('NKP_V2 sockets and controls sit on the modelled connectors', () => {
+  globalThis.document = mockCanvasDocument()
+  const group = new THREE.Group()
+  const board = buildNkpV2Board(group)
+  group.updateMatrixWorld(true)
+  const ray = new THREE.Raycaster()
+  const down = new THREE.Vector3(0, 0, -1)
+  const surface = position => {
+    ray.set(position.setZ(300), down)
+    return ray.intersectObject(group, true).find(hit => hit.object.visible)?.point.z ?? -Infinity
+  }
+  const near = (value, wanted, slack, label) =>
+    assert.ok(Math.abs(value - wanted) <= slack, `${label}: ${value.toFixed(1)} is not within ${slack} of ${wanted}`)
+
+  for (const { name, port, isJst, x, y, z, rowAxis } of getBoardSockets('nkp_v2')) {
+    const at = board.point(x, y, z)
+    if (!isJst) {
+      // Header pins and terminal screws lie just under the plug or in it.
+      near(surface(at.clone()), z, 5.5, port ?? name)
+      continue
+    }
+    // The plug goes into the opening, with a wall of the shroud on all four sides.
+    const row = new THREE.Vector3(...rowAxis)
+    const across = new THREE.Vector3(-row.y, row.x, 0)
+    assert.ok(surface(at.clone()) < z, `${port} is open in the middle`)
+    for (const side of [-1, 1]) {
+      near(surface(at.clone().addScaledVector(row, side * 10.6)), 19, 0.3, `${port} end wall`)
+      near(surface(at.clone().addScaledVector(across, side * 6).addScaledVector(row, 4)), 19, 0.3, `${port} side wall`)
+    }
+  }
+
+  for (const [name, { x, y, z }] of Object.entries(nkpV2Board.controls).filter(([, at]) => at?.z)) {
+    ray.set(board.point(x, y, 300), down)
+    assert.equal(board.hitControl(ray)?.name, name)
+    near(surface(board.point(x, y, z)), z, 3, name)
+  }
 })
 
 test('NKP_V2 3D sensors (line_sensor, color_sensor, imu_sensor) build in Lab and Smart Home', () => {

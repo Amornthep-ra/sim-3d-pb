@@ -13,9 +13,11 @@ Open the local URL shown by Vite for the circuit prototype. The original React T
 
 Run `npm run build` to build both pages.
 
-## NKP_ONE board model
+## Board models
 
-- `nkp-one-three.js` — detailed Three.js model of the board, measured from product photos
+- `nkp-one-three.js`, `nkp-v2-three.js` — detailed Three.js models of the boards, measured from product photos
+- `board-kit.js` — parts that both boards use: PCB artwork, headers, chips, capacitors, terminals and the OLED screen
+- `esp32-devkit.js` — the ESP32 DevKit and its USB-C cable, which both boards carry
 - `basic-parts.js` — Three.js models of the LED, resistor, switch, DHT22, 74HC00 and servo
 - `mesh-batch.js` — merges the small static pieces of a model into one mesh per finish
 - `nkp-three.js` — rotatable, zoomable preview that shows the NKP_ONE or NKP_V2 model

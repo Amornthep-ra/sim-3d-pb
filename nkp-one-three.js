@@ -1,160 +1,22 @@
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { createBatch as createMeshBatch, latheGeometry } from './mesh-batch.js'
-import { drawOledFrame, isOledFrame } from './oled-frame.js'
+import { latheGeometry } from './mesh-batch.js'
+import {
+  BOARD_WIDTH, BOARD_HEIGHT, TOP, PITCH, MODULE_BASE, MODULE_TOP, SILVER, SOLDER, MONO, point, createBatch,
+  roundedOutline, addHoles, artwork, addPcb, addDecal, print, disc, path, addPinHeader, addStack, addJoints,
+  addChip, addIc, addTantalum, addSmdCapacitor, addTerminalBlock, addFlexTail, createOledPanel, controlGroup,
+  LED_PROFILE,
+} from './board-kit.js'
+import { ESP, ESP_COLUMNS, ESP_PINS, addEsp32Module, addUsbCable } from './esp32-devkit.js'
 
-// NKP_ONE V2.7, measured from product photos. One millimetre is about 2.85 units.
-// Board coordinates: x to the right, y towards the USB edge, z up from the PCB core.
-const BOARD_WIDTH = 250
-const BOARD_HEIGHT = 180
-const TOP = 2 // Carrier surface
-const PITCH = 7.2 // 2.54 mm pin pitch
-const MODULE_BASE = 33.5 // Underside of the boards plugged into the 8.5 mm headers
-const MODULE_TOP = 38 // Component side of those boards
-
-const BLACK = '#17191c'
-const SILVER = '#dcdedb'
-const SOLDER = '#c9ccca'
-const GOLD = '#d8b25c'
+// NKP_ONE V2.7, measured from product photos.
 const YELLOW = '#f2c313'
-
-function point(x, y, z) {
-  return new THREE.Vector3(x - BOARD_WIDTH / 2, BOARD_HEIGHT / 2 - y, z)
-}
-
-const createBatch = group => createMeshBatch(group, point)
-
-function roundedOutline(x0, y0, x1, y1, r, holes = []) {
-  const a = point(x0, y1, 0)
-  const b = point(x1, y0, 0)
-  const shape = new THREE.Shape()
-  shape.moveTo(a.x + r, a.y)
-  shape.lineTo(b.x - r, a.y)
-  shape.absarc(b.x - r, a.y + r, r, -Math.PI / 2, 0)
-  shape.lineTo(b.x, b.y - r)
-  shape.absarc(b.x - r, b.y - r, r, 0, Math.PI / 2)
-  shape.lineTo(a.x + r, b.y)
-  shape.absarc(a.x + r, b.y - r, r, Math.PI / 2, Math.PI)
-  shape.lineTo(a.x, a.y + r)
-  shape.absarc(a.x + r, a.y + r, r, Math.PI, Math.PI * 1.5)
-  addHoles(shape, holes)
-  return shape
-}
-
-function addHoles(shape, holes) {
-  for (const [x, y, r] of holes) {
-    const at = point(x, y, 0)
-    shape.holes.push(new THREE.Path().absarc(at.x, at.y, r, 0, Math.PI * 2, true))
-  }
-}
-
-// Drawn in board units, so artwork and geometry share coordinates.
-function artwork(x0, y0, x1, y1, scale, draw) {
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round((x1 - x0) * scale)
-  canvas.height = Math.round((y1 - y0) * scale)
-  const ctx = canvas.getContext('2d')
-  ctx.scale(scale, scale)
-  ctx.translate(-x0, -y0)
-  draw(ctx)
-  const texture = new THREE.CanvasTexture(canvas)
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.anisotropy = 8
-  return texture
-}
-
-// A PCB with real holes: artwork on the component side, plain mask below, laminate edges.
-function addPcb(group, batch, shape, bounds, base, top, { mask, edge, map }) {
-  const body = new THREE.ExtrudeGeometry(shape, { depth: top - base, bevelEnabled: false, curveSegments: 10 })
-  body.translate(0, 0, base)
-  const { position, normal } = body.attributes
-  const faces = { top: [], bottom: [], side: [] }
-  for (let i = 0; i < position.count; i += 3) {
-    const nz = normal.getZ(i)
-    faces[nz > 0.5 ? 'top' : nz < -0.5 ? 'bottom' : 'side'].push(i, i + 1, i + 2)
-  }
-  const pick = indices => {
-    const geometry = new THREE.BufferGeometry()
-    for (const [name, attribute] of [['position', position], ['normal', normal]]) {
-      const values = new Float32Array(indices.length * 3)
-      indices.forEach((from, to) => values.set(attribute.array.subarray(from * 3, from * 3 + 3), to * 3))
-      geometry.setAttribute(name, new THREE.BufferAttribute(values, 3))
-    }
-    return geometry
-  }
-  // The pieces are already in place, so cancel the batch's board-origin offset.
-  batch.add('plastic', mask, pick(faces.bottom), BOARD_WIDTH / 2, BOARD_HEIGHT / 2)
-  batch.add('matte', edge, pick(faces.side), BOARD_WIDTH / 2, BOARD_HEIGHT / 2)
-
-  const face = pick(faces.top)
-  const [x0, y0, x1, y1] = bounds
-  const origin = point(x0, y1, 0)
-  const uv = new Float32Array(faces.top.length * 2)
-  for (let i = 0; i < faces.top.length; i++) {
-    uv[i * 2] = (face.attributes.position.getX(i) - origin.x) / (x1 - x0)
-    uv[i * 2 + 1] = (face.attributes.position.getY(i) - origin.y) / (y1 - y0)
-  }
-  face.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
-  const mesh = new THREE.Mesh(face, new THREE.MeshStandardMaterial({ map, roughness: 0.82 }))
-  mesh.receiveShadow = true
-  group.add(mesh)
-  body.dispose()
-  return mesh
-}
-
-// Printing on top of a component.
-function addDecal(group, x0, y0, x1, y1, z, scale, draw, options = {}) {
-  const material = new THREE.MeshStandardMaterial({
-    map: artwork(x0, y0, x1, y1, scale, draw),
-    transparent: true,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-    roughness: 0.5,
-    ...options,
-  })
-  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, y1 - y0), material)
-  mesh.position.copy(point((x0 + x1) / 2, (y0 + y1) / 2, z + 0.12))
-  group.add(mesh)
-  return mesh
-}
-
-const SANS = 'Arial, "Liberation Sans", sans-serif'
-const MONO = 'Consolas, "Lucida Console", "DejaVu Sans Mono", monospace'
-
-function print(ctx, value, x, y, size, { rot = 0, color = '#eef3ee', weight = 700, font = SANS, align = 'center', width } = {}) {
-  ctx.save()
-  ctx.translate(x, y)
-  ctx.rotate(rot)
-  ctx.fillStyle = color
-  ctx.font = `${weight} ${size}px ${font}`
-  ctx.textAlign = align
-  ctx.textBaseline = 'middle'
-  ctx.fillText(value, 0, 0, width)
-  ctx.restore()
-}
 
 // White silkscreen block with the text knocked out.
 function tag(ctx, value, x0, y0, x1, y1, size, rot = 0) {
   ctx.fillStyle = '#eef3f0'
   ctx.fillRect(x0, y0, x1 - x0, y1 - y0)
   print(ctx, value, (x0 + x1) / 2, (y0 + y1) / 2 + (rot ? 0 : 0.3), size, { rot, color: '#1b3a30', weight: 600 })
-}
-
-function disc(ctx, x, y, r, color) {
-  ctx.fillStyle = color
-  ctx.beginPath()
-  ctx.arc(x, y, r, 0, Math.PI * 2)
-  ctx.fill()
-}
-
-function path(ctx, points, color, width) {
-  ctx.strokeStyle = color
-  ctx.lineWidth = width
-  ctx.beginPath()
-  points.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
-  ctx.stroke()
 }
 
 function robotLogo(ctx, x, y, r, ink, paper) {
@@ -289,81 +151,6 @@ function drawCarrier(ctx) {
   for (const x of [28, 35.2, 42.4]) ring(x, 35.6)
 }
 
-const ESP = { x0: 51.9, y0: 33.8, x1: 131.5, y1: 180.7 }
-const ESP_PINS = Array.from({ length: 15 }, (_, i) => 53.3 + i * 7.107)
-const ESP_COLUMNS = [55.9, 127.5]
-const ESP_LABELS = [
-  ['EN', 'VP', 'VN', 'D34', 'D35', 'D32', 'D33', 'D25', 'D26', 'D27', 'D14', 'D12', 'D13', 'GND', 'VIN'],
-  ['D23', 'D22', 'TX0', 'RX0', 'D21', 'D19', 'D18', 'D5', 'D17', 'D16', 'D4', 'D2', 'D15', 'GND', '3V3'],
-]
-
-function drawEsp32(ctx) {
-  ctx.fillStyle = '#111317'
-  ctx.fillRect(ESP.x0, ESP.y0, 80, 147)
-  ctx.lineJoin = 'round'
-  for (let i = 0; i < 13; i++) {
-    const x = 64 + i * 4.2
-    path(ctx, [[x, 106], [x, 112 + (i % 4) * 2], [x + 3, 116 + (i % 4) * 2], [x + 3, 158 - (i % 3) * 5]], '#1d2026', 0.7)
-  }
-  path(ctx, [[60.6, 60], [60.6, 160], [66, 166]], '#1d2026', 0.8)
-  path(ctx, [[122.6, 60], [122.6, 158], [118, 163]], '#1d2026', 0.8)
-  for (let i = 0; i < 34; i++) disc(ctx, 63 + (i * 23.7) % 57, 109 + (i * 17.9) % 68, 0.45, '#08090a')
-
-  for (const [side, x] of ESP_COLUMNS.entries()) {
-    ESP_PINS.forEach((y, i) => {
-      if (i) disc(ctx, x, y, 2.5, '#b9bdb9')
-      else {
-        ctx.fillStyle = '#b9bdb9'
-        ctx.fillRect(x - 2.4, y - 2.4, 4.8, 4.8)
-      }
-      print(ctx, ESP_LABELS[side][i], side ? x - 4.7 : x + 4.7, y, 4, { rot: -Math.PI / 2, weight: 600, width: 6.9 })
-    })
-  }
-  print(ctx, 'PWR', 89.7, 111.2, 4, { weight: 400 })
-  print(ctx, 'D2', 105.9, 111.2, 4, { weight: 400 })
-  print(ctx, 'EN', 75.9, 170, 3.4, { rot: -Math.PI / 2, weight: 400 })
-  print(ctx, 'BOOT', 106, 170, 3.2, { rot: -Math.PI / 2, weight: 400 })
-  ctx.strokeStyle = '#d9dcd9'
-  ctx.lineWidth = 0.4
-  for (const x of [69.2, 112]) {
-    path(ctx, [[x - 5, 166], [x - 5, 163], [x - 3, 163]], '#d9dcd9', 0.4)
-    path(ctx, [[x + 5, 173.4], [x + 5, 176.6], [x + 3, 176.6]], '#d9dcd9', 0.4)
-  }
-  ctx.strokeRect(65.2, 113.6, 15, 8)
-}
-
-function drawShield(ctx) {
-  const steel = ctx.createLinearGradient(69, 53, 114, 103)
-  steel.addColorStop(0, '#dddcd6')
-  steel.addColorStop(0.45, '#cac9c2')
-  steel.addColorStop(0.6, '#d5d4cd')
-  steel.addColorStop(1, '#bbbab3')
-  ctx.fillStyle = steel
-  ctx.fillRect(69, 52, 46, 52)
-  const engraved = { color: '#8f8e87', weight: 400 }
-  print(ctx, 'ESP32-WROOM-32', 91.7, 60.5, 3.9, { ...engraved, weight: 600 })
-  ctx.strokeStyle = '#8f8e87'
-  ctx.lineWidth = 0.7
-  for (const x of [88.4, 94.8]) {
-    ctx.beginPath()
-    ctx.arc(x, 68.4, 2.5, Math.PI * 0.38, Math.PI * 1.62)
-    ctx.stroke()
-  }
-  path(ctx, [[92.4, 68.4], [94.8, 68.4]], '#8f8e87', 0.7)
-  ctx.lineWidth = 0.4
-  ctx.beginPath()
-  ctx.arc(78, 78, 4.2, 0, Math.PI * 2)
-  ctx.stroke()
-  path(ctx, [[74.6, 76.6], [81.4, 76.6]], '#8f8e87', 0.4)
-  path(ctx, [[75.6, 79.4], [81, 79.4]], '#8f8e87', 0.4)
-  path(ctx, [[78, 74.4], [78, 79.4]], '#8f8e87', 0.4)
-  ctx.strokeRect(84.4, 76.2, 4.4, 3.6)
-  print(ctx, 'R', 86.6, 78.2, 2.8, engraved)
-  print(ctx, '211-161007', 99.6, 78.2, 3.4, engraved)
-  print(ctx, 'FCC ID:2AC7Z-ESPWROOM32', 91.7, 88, 2.9, { ...engraved, width: 38 })
-  disc(ctx, 74.8, 97.2, 0.95, '#1d1d1c')
-}
-
 const DRIVER = { x0: 139.3, y0: 79.3, x1: 191.7, y1: 139.3 }
 const DRIVER_PINS = Array.from({ length: 8 }, (_, i) => 83.1 + i * PITCH)
 const DRIVER_COLUMNS = [143.5, 187.5]
@@ -442,65 +229,6 @@ function drawGlass(ctx) {
   for (const [x, y] of [[149, 60], [153, 62], [188, 60], [192, 63]]) disc(ctx, x, y, 0.4, '#c8c7d6')
 }
 
-function addPinHeader(batch, xs, ys, { base = TOP, height = 7.1, tip = 24, color = '#1b1d20', colors } = {}) {
-  xs.forEach((x, column) => ys.forEach(y => {
-    batch.box('plastic', colors?.[column] ?? color, x, y, PITCH - 0.5, PITCH - 0.5, base, height, { r: 1.2 })
-    batch.box('metal', GOLD, x, y, 1.75, 1.75, base + height, tip - base - height, { r: 0.35 })
-  }))
-}
-
-// Female header on the carrier, male header under the module, solder joints on top.
-function addStack(batch, x, ys, { male = '#1b1d20', surface = MODULE_TOP, underside = MODULE_BASE } = {}) {
-  const length = ys.length * PITCH
-  const middle = (ys[0] + ys.at(-1)) / 2
-  batch.box('plastic', '#141619', x, middle, PITCH, length, TOP - 0.2, 24.4, { r: 0.4 })
-  for (const y of ys) {
-    batch.box('plastic', male, x, y, PITCH - 0.4, PITCH - 0.5, 26.6, underside - 26.6, { r: 1.3 })
-    batch.cylinder('metal', SOLDER, x, y, 2.3, surface - 0.1, 1.9, { top: 0.95, seg: 10 })
-    batch.box('metal', SILVER, x, y, 1.5, 1.5, surface + 1.5, 2.1, { r: 0.4 })
-  }
-}
-
-// Solder joints on the underside of the carrier
-function addJoints(batch, points) {
-  for (const [x, y] of points) batch.cylinder('metal', SOLDER, x, y, 0.8, -3.9, 2, { top: 2.2, seg: 8 })
-}
-
-function addChip(batch, x, y, w, h, z, { body = '#1c1d20', height = 1.6, vertical = h > w } = {}) {
-  batch.box('matte', body, x, y, vertical ? w : w * 0.52, vertical ? h * 0.52 : h, z - 0.1, height + 0.1)
-  for (const side of [-1, 1]) {
-    const dx = vertical ? 0 : side * w * 0.38
-    const dy = vertical ? side * h * 0.38 : 0
-    batch.box('metal', SILVER, x + dx, y + dy, vertical ? w : w * 0.26, vertical ? h * 0.26 : h, z - 0.1, height + 0.2, { r: 0.25 })
-  }
-}
-
-// Gull-wing package. `sides` is the axis the leads leave along.
-function addIc(batch, x, y, w, h, z, pins, pitch, sides = 'x', height = 4) {
-  batch.box('matte', '#1f2023', x, y, w, h, z + 0.5, height, { r: 0.45 })
-  for (let i = 0; i < pins; i++) {
-    const along = (i - (pins - 1) / 2) * pitch
-    for (const side of [-1, 1]) {
-      const reach = (sides === 'x' ? w : h) / 2
-      const place = (offset, length, base, depth) => {
-        const out = side * (reach + offset)
-        const size = [length, pitch * 0.42]
-        if (sides === 'x') batch.box('metal', SILVER, x + out, y + along, ...size, base, depth)
-        else batch.box('metal', SILVER, x + along, y + out, ...size.toReversed(), base, depth)
-      }
-      place(0.5, 1.2, z + height * 0.45, 0.55)
-      place(1.1, 0.55, z, height * 0.45 + 0.55)
-      place(2, 1.8, z - 0.1, 0.65)
-    }
-  }
-}
-
-function addTantalum(batch, x, y, w, h, z, { body = '#dc9c2c', band = '#c07f1a' } = {}) {
-  batch.box('metal', SOLDER, x, y, w + 4.6, h * 0.74, z - 0.1, 1.5, { r: 0.4 })
-  batch.box('plastic', body, x, y, w, h, z + 0.4, 5, { r: 0.7 })
-  batch.box('plastic', band, x + w * 0.36, y, w * 0.16, h - 0.5, z + 0.8, 4.75)
-}
-
 function addJst(batch, x, y) {
   const shell = '#eceae0'
   const wall = (dx, dy, w, h, top) => batch.box('plastic', shell, x + dx, y + dy, w, h, TOP - 0.2, top - TOP + 0.2, { r: 0.35 })
@@ -535,21 +263,6 @@ function gearOutline(radius, depth, teeth, side = 0) {
   const end = Math.sqrt((radius - depth) ** 2 - gap ** 2)
   const outline = [[gap * side, -end], ...half, [gap * side, end]]
   return new THREE.Shape(outline.map(p => new THREE.Vector2(...p)))
-}
-
-function controlGroup(group, control, x, y) {
-  const holder = new THREE.Group()
-  holder.userData.control = control
-  // Geometry is authored in board coordinates; `inner` makes x, y the pivot.
-  const inner = new THREE.Group()
-  if (x !== undefined) {
-    const at = point(x, y, 0)
-    holder.position.copy(at)
-    inner.position.copy(at).negate()
-  }
-  holder.add(inner)
-  group.add(holder)
-  return { holder, batch: createBatch(inner) }
 }
 
 function addPotentiometer(group) {
@@ -593,113 +306,6 @@ function addDaughterModule(batch) {
   addIc(batch, 82, 155, 12, 7, 6.2, 4, 3, 'y', 3)
   addChip(batch, 97, 160, 5, 3, 6.2)
   addChip(batch, 106, 157, 5, 3, 6.2, { body: '#8a6a45' })
-}
-
-function addEsp32Module(group, batch) {
-  const corners = [[58.6, 40.4], [124.8, 40.4], [58.6, 174.4], [124.8, 174.4]].map(([x, y]) => [x, y, 4.3])
-  addPcb(group, batch, roundedOutline(ESP.x0, ESP.y0, ESP.x1, ESP.y1, 3.4, corners),
-    [ESP.x0, ESP.y0, ESP.x1, ESP.y1], MODULE_BASE, MODULE_TOP,
-    { mask: '#111317', edge: '#55564a', map: artwork(ESP.x0, ESP.y0, ESP.x1, ESP.y1, 12, drawEsp32) })
-  for (const x of ESP_COLUMNS) addStack(batch, x, ESP_PINS)
-
-  // WROOM-32: antenna board, shield can and castellated pads
-  batch.box('matte', '#101114', 91.7, 70.2, 51.2, 72.8, MODULE_TOP - 0.1, 2.4)
-  for (const [x, y, w, h] of [
-    [72, 43, 1.1, 13], [77, 37, 11, 1.1], [82, 43, 1.1, 13], [86.5, 49, 10, 1.1], [91, 43, 1.1, 13],
-    [95.5, 37, 10, 1.1], [100, 43, 1.1, 13], [105, 37, 11, 1.1], [110, 42, 1.1, 11],
-  ]) batch.box('matte', '#24272c', x, y, w, h, MODULE_TOP + 2, 0.7)
-  batch.box('metal', '#c4c4bd', 91.7, 78, 46.4, 52.2, MODULE_TOP + 2.2, 1.1, { r: 0.4 })
-  batch.box('metal', '#d9d8d1', 91.7, 78, 44.6, 50.4, MODULE_TOP + 2.2, 6.6, { r: 1.1, seg: 2 })
-  const shield = addDecal(group, 70, 53.6, 113.4, 102.4, MODULE_TOP + 8.8, 14, drawShield,
-    { roughness: 0.5, metalness: 0.2 })
-  shield.receiveShadow = true
-  for (let i = 0; i < 14; i++) {
-    const y = 54.4 + i * 3.74
-    for (const side of [-1, 1]) {
-      batch.box('metal', GOLD, 91.7 + side * 24.4, y, 2.7, 1.9, MODULE_TOP + 2, 0.55)
-      batch.box('metal', SOLDER, 91.7 + side * 26.6, y, 2.6, 2.1, MODULE_TOP - 0.1, 1.8, { r: 0.5 })
-    }
-  }
-  for (let i = 0; i < 10; i++) {
-    const x = 74.9 + i * 3.74
-    batch.box('metal', GOLD, x, 105.2, 1.9, 2.7, MODULE_TOP + 2, 0.55)
-    batch.box('metal', SOLDER, x, 107.6, 2.1, 2.8, MODULE_TOP - 0.1, 1.8, { r: 0.5 })
-  }
-
-  const z = MODULE_TOP
-  // USB-serial bridge, 3.3 V regulator and auto-reset transistors
-  addIc(batch, 97.3, 137.2, 11, 28.4, z, 8, 3.6)
-  batch.cylinder('matte', '#111214', 94.4, 126, 1, z + 4.4, 0.25, { seg: 14 })
-  batch.box('metal', SILVER, 72.6, 125.4, 8.4, 6, z - 0.1, 1.3, { r: 0.3 })
-  batch.box('matte', '#1f2023', 72.6, 133.4, 18.6, 10, z + 0.3, 4.6, { r: 0.5 })
-  for (const x of [66.2, 72.6, 79]) {
-    batch.box('metal', SILVER, x, 138.8, 2.2, 1.6, z + 0.2, 2.6)
-    batch.box('metal', SILVER, x, 141.2, 2.6, 4, z - 0.1, 0.9)
-  }
-  for (const y of [131.3, 147.4]) {
-    batch.box('matte', '#1f2023', 114, y, 4, 8.6, z + 0.3, 3, { r: 0.35 })
-    for (const [dx, dy] of [[-3, -2.8], [-3, 2.8], [3, 0]]) batch.box('metal', SILVER, 114 + dx, y + dy, 2.6, 1.5, z - 0.1, 1)
-  }
-  for (const [x, y] of [[72.4, 117.6], [71.6, 148.2]]) {
-    addTantalum(batch, x, y, 9.4, 5.2, z, { body: '#22252c', band: '#6f9bd1' })
-  }
-  batch.box('matte', '#1c1d20', 79.2, 154.4, 9, 5, z, 3.4, { r: 0.4 })
-  for (const side of [-1, 1]) batch.box('metal', SILVER, 79.2 + side * 5.2, 154.4, 2.4, 2.6, z - 0.1, 1.1)
-  for (const [x, y] of [[96.3, 116.2], [100.1, 116.2], [112.1, 116.2], [116.4, 116.2], [110.6, 139.4], [117.4, 139.4]]) {
-    addChip(batch, x, y, 2.6, 5, z)
-  }
-  for (const [x, y] of [[82.2, 118.6], [68.2, 158.6], [114.9, 159]]) addChip(batch, x, y, 5, 2.6, z)
-  for (const [x, y] of [[70.1, 112.6], [77.8, 112.6], [113, 123.6], [83.4, 147.4], [76.3, 160], [85, 158.6]]) {
-    addChip(batch, x, y, 5, 3, z, { body: '#8f6d47', height: 2.4 })
-  }
-  addChip(batch, 85.4, 136.5, 2.8, 5, z, { body: '#8f6d47', height: 2.4 })
-  for (const x of [89.7, 105.9]) {
-    addChip(batch, x, 116.2, 6, 3, z, { body: '#f5f4e4' })
-    batch.box('plastic', '#b7e3bd', x, 116.2, 1.5, 1.5, z + 1.5, 0.35)
-  }
-
-  addUsbSocket(batch)
-  addBulkCapacitor(group, batch)
-
-  const buttons = {}
-  for (const [name, x] of [['en', 69.2], ['boot', 112]]) {
-    const { batch: frame } = controlGroup(group, name)
-    frame.box('metal', '#dfe0dc', x, 169.7, 8.4, 9.6, z, 3.6, { r: 0.5 })
-    for (const side of [-1, 1]) frame.box('metal', SILVER, x, 169.7 + side * 5.8, 4.2, 2.6, z - 0.1, 1.1)
-    for (const dx of [-3.1, 3.1]) for (const dy of [-3.7, 3.7]) frame.cylinder('metal', '#aeb0ab', x + dx, 169.7 + dy, 0.6, z + 3.4, 0.5, { seg: 8 })
-    frame.flush()
-    const { holder, batch: cap } = controlGroup(group, name)
-    cap.lathe('plastic', '#26292e', x, 169.7, z + 3.4, [[2.5, 0], [2.4, 1.5], [1.9, 1.9], [0, 1.9]], 22)
-    cap.flush()
-    buttons[name] = holder
-  }
-  return buttons
-}
-
-function addUsbSocket(batch) {
-  const slot = (halfWidth, halfHeight, r) => {
-    const shape = new THREE.Shape()
-    shape.moveTo(-halfWidth + r, -halfHeight)
-    shape.lineTo(halfWidth - r, -halfHeight)
-    shape.absarc(halfWidth - r, 0, halfHeight, -Math.PI / 2, Math.PI / 2)
-    shape.lineTo(-halfWidth + r, halfHeight)
-    shape.absarc(-halfWidth + r, 0, halfHeight, Math.PI / 2, Math.PI * 1.5)
-    return shape
-  }
-  const shell = slot(12.7, 4.5, 4.5)
-  shell.holes.push(slot(11.8, 3.6, 3.6))
-  // Extrusion runs from the back of the socket to its mouth over the board edge.
-  const along = shape => depth => new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 10 }).rotateX(Math.PI / 2)
-  const z = MODULE_TOP + 4.7
-  batch.add('metal', '#dedcd5', along(shell)(20.8), 91.8, 163.6, z)
-  batch.add('matte', '#0d0e10', along(slot(12, 3.8, 3.8))(6), 91.8, 163.8, z)
-  batch.box('plastic', '#17181b', 91.8, 175.4, 18.4, 14.6, z - 0.9, 1.8, { r: 0.3 })
-  for (let i = 0; i < 8; i++) batch.box('metal', GOLD, 84.8 + i * 2, 178.4, 0.9, 7.6, z + 0.8, 0.25)
-  for (const side of [-1, 1]) {
-    batch.box('matte', '#4b4b49', 91.8 + side * 5.4, 169, 2.2, 1.3, z + 4.35, 0.3)
-    batch.box('matte', '#4b4b49', 91.8 + side * 7.6, 165, 4.6, 0.9, z + 4.35, 0.3)
-    for (const y of [168, 177]) batch.box('metal', SILVER, 91.8 + side * 12.9, y, 1.4, 4.6, MODULE_TOP - 0.2, 4.2, { r: 0.3 })
-  }
 }
 
 // The electrolytic soldered across VIN and GND lies over the regulator.
@@ -791,82 +397,16 @@ function addDisplay(group, batch) {
   group.add(glass)
   addDecal(group, 134.7, 13.7, 205.5, 67.1, top + 4.6, 9, drawGlass, { roughness: 0.72 })
 
-  // Flex tail: folds over the glass edge and back through the PCB cut-out
-  const bend = [[53, top + 4.9], [66, top + 4.9], [70, top + 4.5], [73.4, top + 2.6], [75.2, top - 0.8], [74, 33], [69, 31.6]]
-  const ribbon = (width, lift, tint, finish) => {
-    const strip = new THREE.PlaneGeometry(width, 1, 1, bend.length - 1)
-    bend.forEach(([y, z], row) => {
-      for (const column of [0, 1]) strip.attributes.position.setXYZ(row * 2 + column, (column - 0.5) * width, -y, z + lift)
-    })
-    strip.computeVertexNormals()
-    batch.add(finish, tint, strip, centre, 0, 0)
-  }
-  ribbon(27.6, 0.1, '#b87a1e', 'plastic')
-  ribbon(20, 0.55, '#3b3c42', 'matte')
+  // Folds over the glass edge and back through the PCB cut-out
+  addFlexTail(batch, centre, [[53, top + 4.9], [66, top + 4.9], [70, top + 4.5], [73.4, top + 2.6], [75.2, top - 0.8], [74, 33], [69, 31.6]])
 
-  const canvas = document.createElement('canvas')
-  canvas.width = 512
-  canvas.height = 256
-  const oledCtx = canvas.getContext('2d')
-  const oledTexture = new THREE.CanvasTexture(canvas)
-  oledTexture.colorSpace = THREE.SRGBColorSpace
-  const screen = new THREE.Mesh(
-    new THREE.PlaneGeometry(63, 31.5),
-    new THREE.MeshBasicMaterial({ map: oledTexture, transparent: true, depthWrite: false }),
-  )
+  const { screen, drawOled } = createOledPanel(63, 31.5, {
+    title: 'NKP_ONE OLED',
+    idle: ['USB-C: READY', 'JST A0-A8 OK', 'Press Run'],
+    ink: '#e0f7ff', paper: '#071525', accent: '#57dfbd', rule: '#1f536e',
+  })
   screen.position.copy(point(centre, 32.6, top + 5.2))
-  screen.renderOrder = 1
-  screen.userData.control = 'oled'
   group.add(screen)
-
-  function drawFittedLine(rawText, x, y, maxWidth, baseSize = 26, minSize = 13) {
-    const text = String(rawText ?? '')
-    let size = baseSize
-    oledCtx.font = `bold ${size}px monospace`
-    const measured = oledCtx.measureText(text).width
-    if (measured > maxWidth) {
-      size = Math.max(minSize, Math.floor(size * (maxWidth / measured)))
-      oledCtx.font = `bold ${size}px monospace`
-      while (size > minSize && oledCtx.measureText(text).width > maxWidth) {
-        size -= 1
-        oledCtx.font = `bold ${size}px monospace`
-      }
-    }
-    oledCtx.fillText(text, x, y, maxWidth)
-  }
-
-  function drawOled(lines = [], powered = true) {
-    oledCtx.clearRect(0, 0, 512, 256)
-    if (!powered) {
-      oledTexture.needsUpdate = true
-      return
-    }
-    if (isOledFrame(lines)) {
-      drawOledFrame(oledCtx, lines, { ink: '#e0f7ff', paper: '#071525' })
-      oledTexture.needsUpdate = true
-      return
-    }
-    oledCtx.fillStyle = '#071525'
-    oledCtx.fillRect(0, 0, 512, 256)
-    oledCtx.textAlign = 'left'
-    oledCtx.textBaseline = 'middle'
-    oledCtx.fillStyle = '#57dfbd'
-    oledCtx.font = 'bold 30px monospace'
-    oledCtx.fillText('NKP_ONE OLED', 20, 34)
-    oledCtx.strokeStyle = '#1f536e'
-    oledCtx.lineWidth = 3
-    oledCtx.beginPath()
-    oledCtx.moveTo(18, 56)
-    oledCtx.lineTo(494, 56)
-    oledCtx.stroke()
-    oledCtx.fillStyle = '#e0f7ff'
-    const display = lines.length ? lines.slice(-3) : ['USB-C: READY', 'JST A0-A8 OK', 'Press Run']
-    display.forEach((txt, idx) => {
-      drawFittedLine(txt, 20, 102 + idx * 52, 472, 26, 13)
-    })
-    oledTexture.needsUpdate = true
-  }
-  drawOled([], false)
   return drawOled
 }
 
@@ -922,58 +462,14 @@ function addSw1(group) {
 }
 
 function addTerminals(batch) {
-  const green = '#43a066'
-  const [back, front, roof] = [151.4, 172.4, 30]
   for (let block = 0; block < 3; block++) {
-    const left = TERMINAL_X(block * 2) - 7.1
-    const right = TERMINAL_X(block * 2 + 1) + 7.1
-    const middle = (left + right) / 2
-    const wells = [0, 1].map(i => [TERMINAL_X(block * 2 + i), 160.6, 5.5])
-    // Screw wells are real holes through the roof slab.
-    const roofSlab = roundedOutline(left, back, right, front - 2.4, 0.3, wells)
-    batch.add('plastic', green, new THREE.ExtrudeGeometry(roofSlab, { depth: 7, bevelEnabled: false, curveSegments: 14 })
-      .translate(0, 0, roof - 7), BOARD_WIDTH / 2, BOARD_HEIGHT / 2)
-    batch.box('plastic', green, middle, (back + front) / 2, right - left, front - back, 17, 6.2)
-    // Sloped brow above the wire entries
-    const brow = new THREE.Shape([[0, 0], [2.6, 0], [2.6, 6.4], [0.2, 13], [0, 13]].map(([y, z]) => new THREE.Vector2(y, z)))
-    const slope = new THREE.ExtrudeGeometry(brow, { depth: right - left, bevelEnabled: false })
-    slope.applyMatrix4(new THREE.Matrix4().makeBasis(
-      new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0),
-    ))
-    batch.add('plastic', green, slope, right, front - 2.6, 17)
-    batch.box('plastic', green, middle, back + 3.4, right - left, 6.8, TOP - 0.2, 15.4)
-    for (const [i, x] of [left + 0.9, middle, right - 0.9].entries()) {
-      batch.box('plastic', green, x, (back + front) / 2, i === 1 ? 2.6 : 1.8, front - back, TOP - 0.2, 15.4)
-      batch.box('plastic', '#368a56', x + (1 - i) * 1.2, front - 1, i === 1 ? 7 : 4.4, 3.4, TOP - 0.2, 2.2)
-    }
-    for (const i of [0, 1]) {
-      const x = TERMINAL_X(block * 2 + i)
-      batch.box('metal', '#d6d7d3', x, 164.6, 9.6, 11.6, 10.6, 5.8, { r: 0.6 })
-      batch.box('metal', '#b8bab6', x, 164.6, 9.6, 11.6, 3, 2, { r: 0.6 })
-      for (const side of [-1, 1]) batch.box('metal', '#c4c6c2', x + side * 4.3, 164.6, 1, 11.6, 3.4, 8.6)
-      batch.box('matte', '#0c0d0e', x, 163.6, 7.8, 10.6, 4.6, 6.4)
-      batch.lathe('metal', '#eceeeb', x, 160.6, 22.6, [[5, 0], [4.9, 2.6], [3.4, 3.9], [0, 4.3]], 26)
-      const turn = 0.5 + (block * 2 + i) * 0.47
-      for (const angle of [turn, turn + Math.PI / 2]) batch.box('matte', '#6f7775', x, 160.6, 6.4, 0.95, 25.9, 1.2, { rz: angle })
-    }
+    addTerminalBlock(batch, [TERMINAL_X(block * 2), TERMINAL_X(block * 2 + 1)], 160.6, block * 2)
   }
 }
 
 function addPowerInput(group, batch) {
   // Bulk SMD capacitor C1
-  const [cx, cy] = [205.8, 136]
-  batch.box('plastic', '#1a1b1e', cx, cy, 18.4, 18.4, TOP, 3, { r: 0.8 })
-  batch.lathe('metal', '#d3d5d3', cx, cy, TOP + 2.8, [
-    [8.6, 0], [8.9, 0.6], [8.9, 2.2], [8.2, 3], [8.9, 3.8], [8.9, 18], [8.3, 19.2], [7.6, 19.6], [0, 19.6],
-  ], 40)
-  addDecal(group, cx - 8.4, cy - 8.4, cx + 8.4, cy + 8.4, TOP + 22.4, 14, ctx => {
-    disc(ctx, cx, cy, 7.8, '#f0f2f1')
-    ctx.fillStyle = '#1d1e21'
-    ctx.beginPath()
-    ctx.arc(cx, cy, 7.8, Math.PI * 1.17, Math.PI * 1.83)
-    ctx.fill()
-    ;['RVT', '16V', '220'].forEach((value, i) => print(ctx, value, cx - 4.4 + i * 4.3, cy + 1.6, 4.4, { rot: Math.PI / 2, color: '#1d1e21', weight: 600 }))
-  }, { roughness: 0.4, metalness: 0.15 })
+  addSmdCapacitor(group, batch, 205.8, 136, { r: 8.9, height: 19.6, marks: ['RVT', '16V', '220'] })
 
   // Power MOSFET and its bypass header
   addIc(batch, 223.8, 133.6, 12.6, 9.6, TOP, 4, 3.6, 'y')
@@ -1022,39 +518,6 @@ function addSmallParts(group, batch) {
   for (const y of [47.6, 72.4]) batch.box('metal', SILVER, 200.6, y, 6, 5, TOP - 0.1, 5, { r: 0.9 })
 }
 
-const LED_PROFILE = [[5.2, 0], [5.2, 2.6], [4.3, 2.8], [4.2, 9.6], [3.8, 11.6], [2.9, 13], [1.5, 13.8], [0, 14]]
-
-function addUsbCable(group) {
-  const usb = new THREE.Group()
-  const batch = createBatch(usb)
-  const z = MODULE_TOP + 4.7
-  const boot = '#1a1e24'
-  batch.box('metal', '#cfd6dd', 91.8, 184.5, 21.4, 12, z - 2.9, 5.8, { r: 2.6, seg: 3 })
-  batch.box('plastic', boot, 91.8, 201, 26, 24, z - 5.4, 10.8, { r: 3.4, seg: 3 })
-  for (let i = 0; i < 4; i++) {
-    const size = 11.6 - i * 1.3
-    batch.box('plastic', boot, 91.8, 214.6 + i * 3.2, size, 2.2, z - size / 2 + 0.6, size - 1.2, { r: 0.8 })
-  }
-  const curve = new THREE.CatmullRomCurve3([
-    point(91.8, 212, z), point(92, 222, z - 3), point(94, 234, z - 17), point(98, 243, 11), point(103, 252, 3),
-  ])
-  batch.add('plastic', '#16191f', new THREE.TubeGeometry(curve, 36, 2.9, 12, false), BOARD_WIDTH / 2, BOARD_HEIGHT / 2)
-  batch.flush()
-
-  // Shows the active data and power link
-  const linkLed = new THREE.Mesh(
-    new THREE.BoxGeometry(7, 1.8, 0.8),
-    new THREE.MeshStandardMaterial({
-      color: '#57dfbd', emissive: new THREE.Color('#57dfbd'), emissiveIntensity: 1.8, roughness: 0.2,
-    }),
-  )
-  linkLed.position.copy(point(91.8, 201, z + 5.5))
-  usb.add(linkLed)
-  usb.visible = false
-  group.add(usb)
-  return usb
-}
-
 // Footprints that wires have to pass over: x0, y0, x1, y1 and the height they need.
 const TALL_BLOCKS = [
   [ESP.x0, ESP.y0, ESP.x1, ESP.y1, 52],
@@ -1083,6 +546,7 @@ export function buildNkpOneBoard(group) {
   const knob = addPotentiometer(group)
   addDaughterModule(batch)
   const espButtons = addEsp32Module(group, batch)
+  addBulkCapacitor(group, batch)
   const drawOled = addDisplay(group, batch)
   addMotorDriver(group, batch)
   addServoHeader(batch)
