@@ -3,14 +3,18 @@ export const SKETCH_PRESETS = [
     id: 'climate',
     host: 'climate_chamber', sensor: 'dht11', hint: 'แล้วปรับค่าในห้องจำลอง',
     name: 'วัดอุณหภูมิและความชื้น · DHT11',
-    code: `// DHT11 → A0
+    code: `// DHT11 → A5 (GPIO33)
+#include "DHT.h"
+DHT DhtSensor1(33, DHT11);
+
 void setup() {
   Serial.begin(115200);
+  DhtSensor1.begin();
 }
 
 void loop() {
-  float temp = dhtReadTemp(A0);
-  float humid = dhtReadHumid(A0);
+  float temp = DhtSensor1.readTemperature();
+  float humid = DhtSensor1.readHumidity();
   Serial.println("Air C: " + temp + ", Humidity: " + humid + "%");
   oled.clear();
   oled.println("Air: " + temp + " C");
@@ -39,16 +43,19 @@ void loop() {
     id: 'fan', relay: true, host: 'climate_chamber', sensor: 'dht11',
     name: 'Smart Fan · พัดลม',
     hint: 'แล้วปรับอุณหภูมิสูงกว่า 30°C เพื่อเปิดพัดลม หรือต่ำกว่า 28°C เพื่อปิด',
-    code: `// DHT11 → A0, Relay RM01 → A2
+    code: `// DHT11 → A5 (GPIO33), Relay RM01 → A2 (GPIO32)
+#include "DHT.h"
+DHT DhtSensor1(33, DHT11);
 int fanOn = 0;
 
 void setup() {
   Serial.begin(115200);
+  DhtSensor1.begin();
   pinMode(A2, OUTPUT);
 }
 
 void loop() {
-  float temp = dhtReadTemp(A0);
+  float temp = DhtSensor1.readTemperature();
   Serial.println("Air C: " + temp);
   oled.clear();
   oled.println("Air C: " + temp);
@@ -128,18 +135,21 @@ void loop() {
     id: 'home', relay: true,
     name: 'Smart Home · ไฟและพัดลมอัตโนมัติ',
     hint: 'แล้วปรับอุณหภูมิและแสงในแท็บวงจรของบ้าน',
-    code: `// DHT11 → A0, Relay RM01 → A2
-// LDR01 → A1, LED → A4
+    code: `// DHT11 → A5 (GPIO33), Relay RM01 → A2 (GPIO32)
+// LDR01 → A1 (GPIO34), LED → A4 (GPIO25)
+#include "DHT.h"
+DHT DhtSensor1(33, DHT11);
 int fanOn = 0;
 
 void setup() {
   Serial.begin(115200);
+  DhtSensor1.begin();
   pinMode(A2, OUTPUT);
   pinMode(A4, OUTPUT);
 }
 
 void loop() {
-  float temp = dhtReadTemp(A0);
+  float temp = DhtSensor1.readTemperature();
   Serial.println("Air C: " + temp);
   oled.clear();
   oled.println("Air C: " + temp);

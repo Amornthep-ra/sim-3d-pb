@@ -5,7 +5,24 @@ const typeModifiers = new Set(['unsigned', 'signed', 'static'])
 const unsignedTypes = new Set(['int', 'long', 'short', 'char'])
 const modes = new Set(['OUTPUT', 'INPUT', 'INPUT_PULLUP'])
 const levels = new Map([['HIGH', 1], ['LOW', 0], ['true', 1], ['false', 0]])
-const allowedIncludes = new Set(['Servo', 'NKP_ONE', 'NKP_V2', 'DHT', 'DallasTemperature', 'OneWire', 'Arduino'])
+const dhtTypes = new Map([
+  ['DHT11', 11],
+  ['DHT12', 12],
+  ['DHT21', 21],
+  ['DHT22', 22],
+  ['AM2301', 21],
+  ['AM2302', 22],
+  ['RHT03', 22],
+])
+const dhtReadMethods = new Map([
+  ['readTemperature', [0, 2]],
+  ['readHumidity', [0, 1]],
+  ['read', [0, 1]],
+  ['convertCtoF', [1, 1]],
+  ['convertFtoC', [1, 1]],
+  ['computeHeatIndex', [0, 3]],
+])
+const allowedIncludes = new Set(['Servo', 'NKP_ONE', 'NKP_V2', 'DHT', 'DHT_U', 'Adafruit_Sensor', 'DallasTemperature', 'OneWire', 'Arduino'])
 const serialReadMethods = new Map([
   ['available', 0],
   ['read', 0],
@@ -26,6 +43,7 @@ const builtinArities = new Map([
   ['sqrt', [1, 1]],
   ['pow', [2, 2]],
   ['round', [1, 1]],
+  ['isnan', [1, 1]],
   ['random', [1, 2]],
   ['String', [1, 1]],
   ['int', [1, 1]],
@@ -106,6 +124,7 @@ export function compile(code, board = nkpBoard) {
   const program = { globals: [], functions: new Map() }
   const scopes = [new Map()]
   const servos = new Set()
+  const dhts = new Set()
   const defines = new Map()
   let index = 0
   let loopDepth = 0
@@ -143,14 +162,14 @@ export function compile(code, board = nkpBoard) {
   function freshName() {
     const { line } = peek()
     const name = id()
-    if (defines.has(name) || scopes.at(-1).has(name) || servos.has(name) ||
+    if (defines.has(name) || scopes.at(-1).has(name) || servos.has(name) || dhts.has(name) ||
         (scopes.length === 1 && program.functions.has(name))) {
       fail(line, 'ประกาศชื่อซ้ำ ' + name)
     }
-    if (pinValue(name) !== undefined || levels.has(name) || modes.has(name) || dataTypes.has(name) ||
-        typeModifiers.has(name) ||
+    if (pinValue(name) !== undefined || levels.has(name) || dhtTypes.has(name) || modes.has(name) ||
+        dataTypes.has(name) || typeModifiers.has(name) ||
         ['void', 'setup', 'loop', 'if', 'else', 'while', 'for', 'do', 'break', 'continue', 'return',
-          'const', 'Servo', 'Serial', 'OLED', 'oled'].includes(name)) {
+          'const', 'Servo', 'DHT', 'Serial', 'OLED', 'oled'].includes(name)) {
       fail(line, 'ไม่สามารถใช้ชื่อนี้เป็นตัวแปร ' + name)
     }
     return name
@@ -278,6 +297,14 @@ export function compile(code, board = nkpBoard) {
       return { kind: 'callExpr', name, args, line }
     }
     if (take('.')) {
+      if (dhts.has(name)) {
+        const method = id()
+        const args = argumentsList()
+        if (!dhtReadMethods.has(method)) fail(line, 'ไม่รองรับ DHT.' + method + ' ในนิพจน์')
+        const [min, max] = dhtReadMethods.get(method)
+        arityRange(name + '.' + method, args, min, max, line)
+        return { kind: 'dhtMethod', name, method, args, line }
+      }
       lookup(name, line)
       const method = id()
       const args = argumentsList()
@@ -293,6 +320,7 @@ export function compile(code, board = nkpBoard) {
     }
     if (defines.has(name)) return { kind: 'lit', ...defines.get(name), line }
     if (levels.has(name)) return { kind: 'lit', value: levels.get(name), line }
+    if (dhtTypes.has(name)) return { kind: 'lit', value: dhtTypes.get(name), type: 'int', line }
     const pin = pinValue(name)
     if (pin !== undefined) return { kind: 'lit', value: pin, line }
     lookup(name, line)
@@ -456,12 +484,24 @@ export function compile(code, board = nkpBoard) {
       if (method === 'write') return { kind: 'servoWrite', name, expr: args[0], line }
       fail(line, 'ไม่รองรับ Servo.' + method)
     }
+    if (dhts.has(name)) {
+      if (method === 'begin') {
+        arityRange(name + '.begin', args, 0, 1, line)
+        return { kind: 'dhtBegin', name, args, line }
+      }
+      if (dhtReadMethods.has(method)) {
+        const [min, max] = dhtReadMethods.get(method)
+        arityRange(name + '.' + method, args, min, max, line)
+        return { kind: 'exprStmt', expr: { kind: 'dhtMethod', name, method, args, line }, line }
+      }
+      fail(line, 'ไม่รองรับ DHT.' + method)
+    }
     if (method === 'trim') {
       ensureMutable(name, line)
       arity(name + '.trim', args, 0, line)
       return { kind: 'assign', name, expr: { kind: 'strMethod', target: name, method: 'trim', args: [], line }, line }
     }
-    fail(line, 'ยังไม่ได้ประกาศ Servo ' + name)
+    fail(line, 'ยังไม่ได้ประกาศออบเจกต์ ' + name)
   }
 
   function call(fn, line) {
@@ -711,7 +751,7 @@ export function compile(code, board = nkpBoard) {
       program[name] = block()
       return
     }
-    if (program.functions.has(name) || defines.has(name) || scopes[0].has(name) || servos.has(name)) {
+    if (program.functions.has(name) || defines.has(name) || scopes[0].has(name) || servos.has(name) || dhts.has(name)) {
       fail(line, 'ประกาศฟังก์ชันซ้ำ ' + name)
     }
     expect('(')
@@ -747,6 +787,17 @@ export function compile(code, board = nkpBoard) {
       const name = freshName()
       expect(';')
       servos.add(name)
+    } else if (take('DHT')) {
+      const name = freshName()
+      const args = argumentsList()
+      expect(';')
+      arityRange('DHT', args, 2, 3, line)
+      const pin = pinFor(args[0], 'DHT', line)
+      if (typeof pin === 'string' && board.pins[pin]?.startsWith('อินพุตเท่านั้น')) {
+        fail(line, `DHT ใช้ขา ${pin} ไม่ได้ (${pin} เป็นอินพุตเท่านั้น ต้องใช้ขา GPIO ที่เป็น I/O ได้ เช่น A5/33, A2/32, A4/25, A6/27, A7/26, A8/13)`)
+      }
+      dhts.add(name)
+      program.globals.push({ kind: 'dhtDecl', name, pin, sensorType: args[1], line })
     } else if (isFunctionHeader()) {
       parseFunction(line)
     } else {

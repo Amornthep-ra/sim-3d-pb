@@ -54,7 +54,7 @@ function commonType(...types) {
 
 const BUILTIN_TYPES = {
   millis: 'unsigned long', micros: 'unsigned long', map: 'long', random: 'long',
-  sqrt: 'double', pow: 'double', String: 'String', int: 'int', float: 'float',
+  sqrt: 'double', pow: 'double', isnan: 'int', String: 'String', int: 'int', float: 'float',
 }
 const READ_TYPES = {
   dhtReadTemp: 'float', dhtReadHumid: 'float', ds18b20Read: 'float',
@@ -69,6 +69,7 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
   const globals = { locals: new Map(), parent: null }
   let scope = globals
   const modes = new Map()
+  const dhtInstances = new Map()
   const startTime = performance.now()
   let done = false
   let line = 1
@@ -116,6 +117,7 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         const x = numeric(vals[0])
         return Math.sign(x) * Math.round(Math.abs(x))
       }
+      case 'isnan': return Number(Number.isNaN(Number(vals[0])))
       case 'random': {
         if (vals.length === 1) return Math.floor(Math.random() * Math.max(1, numeric(vals[0])))
         const lo = numeric(vals[0])
@@ -164,6 +166,7 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
       case 'index': return lookup(expr.name).type
       case 'callExpr': return program.functions.get(expr.name).returnType
       case 'hwRead': return READ_TYPES[expr.fn] ?? 'int'
+      case 'dhtMethod': return expr.method === 'read' ? 'int' : 'float'
       case 'serialRead':
       case 'strMethod': return READ_TYPES[expr.method] ?? 'int'
       case 'unary': return expr.op === '!' ? 'int' : commonType(expr.arg.type)
@@ -207,6 +210,58 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         return hardware.read('knobRead', '36')
       }
       return hardware.read(expr.fn, pin)
+    }
+    if (expr.kind === 'dhtMethod') {
+      const inst = dhtInstances.get(expr.name)
+      if (!inst) throw Error('ยังไม่ได้ประกาศ DHT ' + expr.name)
+      const vals = yield* argumentsOf(expr.args, depth)
+      const cToF = c => c * 1.8 + 32
+      const fToC = f => (f - 32) * 0.55555
+      const calcHeatIndex = (temperature, percentHumidity, isFahrenheit) => {
+        let t = isFahrenheit ? temperature : cToF(temperature)
+        let hi = 0.5 * (t + 61.0 + ((t - 68.0) * 1.2) + (percentHumidity * 0.094))
+        if (hi > 79) {
+          hi = -42.379 + 2.04901523 * t + 10.14333127 * percentHumidity +
+            -0.22475541 * t * percentHumidity +
+            -0.00683783 * Math.pow(t, 2) +
+            -0.05481717 * Math.pow(percentHumidity, 2) +
+            0.00122874 * Math.pow(t, 2) * percentHumidity +
+            0.00085282 * t * Math.pow(percentHumidity, 2) +
+            -0.00000199 * Math.pow(t, 2) * Math.pow(percentHumidity, 2)
+          if (percentHumidity < 13 && t >= 80.0 && t <= 112.0) {
+            hi -= ((13.0 - percentHumidity) * 0.25) * Math.sqrt((17.0 - Math.abs(t - 95.0)) * 0.05882)
+          } else if (percentHumidity > 85.0 && t >= 80.0 && t <= 87.0) {
+            hi += ((percentHumidity - 85.0) * 0.1) * ((87.0 - t) * 0.2)
+          }
+        }
+        return isFahrenheit ? hi : fToC(hi)
+      }
+      switch (expr.method) {
+        case 'readTemperature': {
+          const tempC = numeric(hardware.read('dhtReadTemp', inst.pin))
+          return vals.length >= 1 && Boolean(vals[0]) ? cToF(tempC) : tempC
+        }
+        case 'readHumidity':
+          return numeric(hardware.read('dhtReadHumid', inst.pin))
+        case 'read':
+          hardware.read('dhtReadTemp', inst.pin)
+          return 1
+        case 'convertCtoF':
+          return cToF(numeric(vals[0]))
+        case 'convertFtoC':
+          return fToC(numeric(vals[0]))
+        case 'computeHeatIndex': {
+          if (vals.length <= 1) {
+            const isF = vals.length === 1 ? Boolean(vals[0]) : true
+            const t = numeric(hardware.read('dhtReadTemp', inst.pin))
+            const h = numeric(hardware.read('dhtReadHumid', inst.pin))
+            return calcHeatIndex(isF ? cToF(t) : t, h, isF)
+          }
+          const isF = vals.length >= 3 ? Boolean(vals[2]) : true
+          return calcHeatIndex(numeric(vals[0]), numeric(vals[1]), isF)
+        }
+      }
+      throw Error('ไม่รองรับ DHT.' + expr.method)
     }
     if (expr.kind === 'nkpKnob') {
       const args = yield* argumentsOf(expr.args, depth)
@@ -443,6 +498,25 @@ export function createInterpreter(program, hardware, board = nkpBoard) {
         hardware.servoWrite(stmt.name, Math.max(0, Math.min(180, convert('int', yield* evaluate(stmt.expr)))))
         hardware.render?.()
         break
+      case 'dhtDecl': {
+        const pin = yield* pinName(stmt.pin, 0, 'DHT')
+        if (board.pins[pin]?.startsWith('อินพุตเท่านั้น')) {
+          throw Error(`DHT ใช้ขา ${pin} ไม่ได้ (${pin} เป็นอินพุตเท่านั้น ต้องใช้ขา GPIO ที่เป็น I/O ได้ เช่น A5/33, A2/32, A4/25, A6/27, A7/26, A8/13)`)
+        }
+        const sensorType = convert('int', yield* evaluate(stmt.sensorType), stmt.sensorType.type)
+        dhtInstances.set(stmt.name, { pin, sensorType, began: false })
+        break
+      }
+      case 'dhtBegin': {
+        const inst = dhtInstances.get(stmt.name)
+        if (!inst) throw Error('ยังไม่ได้ประกาศ DHT ' + stmt.name)
+        if (stmt.args?.length) yield* argumentsOf(stmt.args, 0)
+        inst.began = true
+        modes.set(inst.pin, 'INPUT_PULLUP')
+        hardware.mode(inst.pin, 'INPUT_PULLUP')
+        hardware.render?.()
+        break
+      }
       case 'nkpServo': {
         const ch = Math.round(numeric(yield* evaluate(stmt.channelExpr)))
         if (ch < 1 || ch > servoPins.size) throw Error(`servo() รองรับช่อง 1 ถึง ${servoPins.size} เท่านั้น`)

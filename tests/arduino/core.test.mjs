@@ -80,13 +80,13 @@ test('Smart Farm switches A2 at the A0 moisture threshold and reports pump statu
   assert.ok(sim.output('serial').includes('Soil ADC: 1799'))
 })
 
-test('climate and water examples display A0 readings on Serial and OLED', () => {
-  for (const [id, readings, serial, oled] of [
-    ['climate', { dhtReadTemp: 29, dhtReadHumid: 71 }, 'Air C: 29.00, Humidity: 71.00%', ['Air: 29.00 C', 'Humidity: 71.00%']],
-    ['water', { ds18b20Read: 26.5 }, 'Water C: 26.50', ['Water: 26.50 C']],
+test('climate (A5/GPIO33) and water (A0/GPIO39) examples display readings on Serial and OLED', () => {
+  for (const [id, expectedPin, readings, serial, oled] of [
+    ['climate', 'GPIO33', { dhtReadTemp: 29, dhtReadHumid: 71 }, 'Air C: 29.00, Humidity: 71.00%', ['Air: 29.00 C', 'Humidity: 71.00%']],
+    ['water', 'GPIO39', { ds18b20Read: 26.5 }, 'Water C: 26.50', ['Water: 26.50 C']],
   ]) {
     const sim = simulate(SKETCH_PRESETS.find(p => p.id === id).code, (fn, pin) => {
-      assert.equal(pin, 'GPIO39')
+      assert.equal(pin, expectedPin)
       assert.ok(Object.hasOwn(readings, fn))
       return readings[fn]
     })
@@ -263,7 +263,7 @@ test('relay lessons drive RM01 on A2 from A0 in both editors, including fan hyst
     for (const code of [preset.code, compileBlocksToCode(BLOCK_TEMPLATES.find(t => t.id === id))]) {
       let i = 0
       const sim = simulate(code, (fn, pin) => {
-        assert.equal(pin, 'GPIO39')
+        assert.equal(pin, id === 'fan' ? 'GPIO33' : 'GPIO39')
         assert.equal(fn, id === 'fan' ? 'dhtReadTemp' : 'analogRead')
         return values[i++] ?? values.at(-1)
       })
@@ -282,7 +282,7 @@ test('Smart Home uses independent temperature and light inputs with fan hysteres
     const sim = simulate(code, (fn,pin) => {
       const row = samples[i] ?? samples.at(-1)
       if (fn === 'dhtReadTemp') {
-        assert.equal(pin,'GPIO39')
+        assert.equal(pin, 'GPIO33')
         return row[0]
       }
       assert.equal(pin,'GPIO34')
