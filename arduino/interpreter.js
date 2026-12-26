@@ -58,6 +58,7 @@ const BUILTIN_TYPES = {
 }
 const READ_TYPES = {
   dhtReadTemp: 'float', dhtReadHumid: 'float', ds18b20Read: 'float',
+  bh1750ReadLux: 'float', sht31ReadTemp: 'float', sht31ReadHumid: 'float',
   parseFloat: 'float', toFloat: 'float',
   readString: 'String', readStringUntil: 'String', trim: 'String', toUpperCase: 'String', toLowerCase: 'String',
 }

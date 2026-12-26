@@ -327,3 +327,33 @@ test('DHT_ESP32 Blockly blocks generate DHT.h code and execute end-to-end', asyn
   assert.deepEqual(sim.output('mode'), [['GPIO32', 'INPUT_PULLUP']])
   assert.equal(sim.output('serial').flat()[0], '28.50/64.20')
 })
+
+test('Smart_Farm-KBIDE compatibility blocks generate runnable NKP_ONE code', async () => {
+  const { buildTemplateWorkspaceState, compileBlocklyStateToCode } = await import('../../arduino/blockly-defs.js')
+  const state = buildTemplateWorkspaceState({
+    setup: [
+      { type: 'Relay_module', inputs: { pin: { block: { type: 'nkp_number', fields: { NUM: 32 } } }, status: { block: { type: 'nkp_number', fields: { NUM: 1 } } } } },
+      { type: 'BH1750FVI_init' },
+      { type: 'SHT31_Setup', fields: { instance: 'SHT31Sensor1' } },
+      { type: 'ds18b20_init', fields: { pin: '32' } },
+    ],
+    loop: [
+      { type: 'nkp_var_decl', fields: { TYPE: 'float', NAME: 'lux' }, inputs: { VALUE: { block: { type: 'BH1750FVI_GetLightIntensity' } } } },
+      { type: 'nkp_var_decl', fields: { TYPE: 'float', NAME: 'temp' }, inputs: { VALUE: { block: { type: 'SHT31_readTemp', fields: { instance: 'SHT31Sensor1' } } } } },
+      { type: 'nkp_var_decl', fields: { TYPE: 'float', NAME: 'water' }, inputs: { VALUE: { block: { type: 'ds18b20_get_temperature', inputs: { device: { block: { type: 'nkp_number', fields: { NUM: 0 } } } } } } } },
+      { type: 'Relay_module', inputs: { pin: { block: { type: 'nkp_number', fields: { NUM: 32 } } }, status: { block: { type: 'nkp_number', fields: { NUM: 0 } } } } },
+    ],
+  })
+  const code = compileBlocklyStateToCode(state)
+  assert.match(code, /pinMode\(32, OUTPUT\)/)
+  assert.match(code, /bh1750Begin\(\)/)
+  assert.match(code, /sht31ReadTemp\(\)/)
+  assert.match(code, /ds18b20Read\(32\)/)
+  const sim = simulate(code, {
+    read(fn) {
+      return ({ bh1750Begin: 1, sht31Begin: 1, bh1750ReadLux: 700, sht31ReadTemp: 27.5, ds18b20Read: 24.25 })[fn] ?? 0
+    },
+  })
+  sim.step(5)
+  assert.ok(sim.output('write').some(event => event[0] === 'GPIO32' && event[1] === 0))
+})

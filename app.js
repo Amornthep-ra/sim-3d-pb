@@ -5794,6 +5794,27 @@ function start() {
 
   function read(fn, pin) {
     if (fn === 'SW1' || fn === 'sw1' || fn === 'buttonRead') return sw1Pressed ? 1 : 0
+    // I2C Smart Farm sensors share the existing environmental rigs.  This
+    // keeps generated blocks runnable until a dedicated I2C wiring model is
+    // added: BH1750 follows the powered LDR, SHT31 follows a powered DHT.
+    if (fn === 'bh1750Begin' || fn === 'sht31Begin') return 1
+    if (fn === 'bh1750ReadLux') {
+      const sensor = units.find(unit => unit.type === 'ldr01' && isJstUnitPowered(unit))
+      if (!sensor) {
+        warnSensorOnce('bh1750ReadLux', 'ต่อและจ่ายไฟ LDR01 เพื่อจำลองค่าแสงของ BH1750')
+        return 0
+      }
+      return Math.round(((sensor.sim.light ?? 50) / 100) * 1000)
+    }
+    if (fn === 'sht31ReadTemp' || fn === 'sht31ReadHumid') {
+      const sensor = units.find(unit => (unit.type === 'dht11' || unit.type === 'sensor') &&
+        (unit.type === 'dht11' ? isJstUnitPowered(unit) : (() => { const level = signalNetwork(); return level(unit.pins.VCC) === 1 && level(unit.pins.GND) === 0 })()))
+      if (!sensor) {
+        warnSensorOnce(fn, 'ต่อและจ่ายไฟ DHT11/DHT22 เพื่อจำลองค่า SHT31')
+        return 0
+      }
+      return fn === 'sht31ReadTemp' ? sensor.sim.temp : sensor.sim.humid
+    }
     if (fn === 'knobRead' || (fn === 'analogRead' && pin === 'GPIO36')) return knobValue
     if (fn === 'analogRead') {
       const analogSensor = findJstSensorOnPin(pin)
