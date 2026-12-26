@@ -3,6 +3,7 @@
 
 const COMPLETED_STORAGE_KEY = 'sim3d-missions-completed'
 
+const MOTOR_PORTS = ['M1', 'M2', 'M3', 'M4', 'M5', 'M6']
 const MOTOR_PORT_HINT = 'ถ้าใช้ช่อง M1 ต้องพิมพ์ motor(1, 100); ใน loop() แล้วบันทึกโค้ดก่อนกด Run เพราะ M1 จ่ายไฟเมื่อโค้ดสั่งเท่านั้น ส่วนช่อง 5V จ่ายไฟตลอด ไม่ต้องเขียนโค้ด'
 
 function hasUnit(ctx, type) {
@@ -103,8 +104,8 @@ export const MISSIONS = [
       {
         label: 'ต่อสายขั้ว + และ - เข้ากับบอร์ด NKP_ONE',
         check: ctx =>
-          (isPinConnectedToBoardPin(ctx, 'mini_fan', '+', ['5V', 'M1', 'M2']) && isPinConnectedToBoardPin(ctx, 'mini_fan', '-', ['GND'])) ||
-          (isPinConnectedToBoardPin(ctx, 'dc_motor', '+', ['5V', 'M1', 'M2']) && isPinConnectedToBoardPin(ctx, 'dc_motor', '-', ['GND'])),
+          (isPinConnectedToBoardPin(ctx, 'mini_fan', '+', ['5V', ...MOTOR_PORTS]) && isPinConnectedToBoardPin(ctx, 'mini_fan', '-', ['GND', ...MOTOR_PORTS.map(port => port + '-')])) ||
+          (isPinConnectedToBoardPin(ctx, 'dc_motor', '+', ['5V', ...MOTOR_PORTS]) && isPinConnectedToBoardPin(ctx, 'dc_motor', '-', ['GND', ...MOTOR_PORTS.map(port => port + '-')])),
       },
       {
         label: 'กด Run ให้พัดลมหรือมอเตอร์ทำงานหมุนได้จริง',

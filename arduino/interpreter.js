@@ -39,7 +39,7 @@ function convert(type, value, from) {
   if (type === 'bool' || type === 'boolean') return Number(Boolean(value))
   if (Object.hasOwn(INTEGERS, type)) {
     // The motor channels on PrinceBot boards have symbolic addresses rather than GPIO numbers.
-    if (value === 'M1' || value === 'M2' || value === 'M3' || value === 'M4') return value
+    if (typeof value === 'string' && /^M[1-6]$/.test(value)) return value
     if (type === 'char' && typeof value === 'string') return value
     return INTEGERS[type](numeric(value))
   }

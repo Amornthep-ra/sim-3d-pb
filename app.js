@@ -32,7 +32,7 @@ import {
   resetCamera, fitView, zoomOutCamera, selectMode, handActive,
 } from './camera.js'
 import {initFold} from './fold.js'
-import { ALL_BOARDS, getBoardAliases, getBoardSockets } from './nkp-board.js'
+import { ALL_BOARDS, getBoardAliases, getBoardSockets, motorOutputs } from './nkp-board.js'
 import { drawBoardPreview } from './nkp-model.js'
 import { createNkp3d } from './nkp-three.js'
 import {
@@ -701,7 +701,7 @@ function drawOledToCanvas(canvas) {
   ctx.lineTo(w - 18, 56)
   ctx.stroke()
   ctx.fillStyle = '#e0f7ff'
-  const lines = oledBuffer.length ? oledBuffer.slice(-3) : ['USB-C: READY', isV2 ? 'M1-M4 · S1-S5' : 'JST A0-A8 OK', 'Press Run']
+  const lines = oledBuffer.length ? oledBuffer.slice(-3) : ['USB-C: READY', isV2 ? 'M1-M6 · S1-S5' : 'JST A0-A8 OK', 'Press Run']
   const maxWidth = w - 40
   lines.forEach((text, index) => {
     drawFittedOledLine(ctx, text, 20, 102 + index * 52, maxWidth, 26, 13)
@@ -5066,6 +5066,19 @@ function diagnoseCircuit(level) {
           unit,
         })
       }
+    } else if (unit.type === 'dc_motor') {
+      // Reversing powers the (−) terminal, so a motor returned to GND gets nothing.
+      const reversed = (boards[openedBoard]?.motorChannels ?? []).find(ch =>
+        outputs[ch + '-'] && directlyConnected(board?.pins[ch], unit.pins['+']))
+      if (reversed && level(unit.pins['-']) === 0) {
+        unit.element.classList.add('diag-warn-unit')
+        issues.push({
+          severity: 'warn',
+          title: `⚠ มอเตอร์ถอยหลังไม่ได้ เพราะขั้ว - ต่อกับ GND`,
+          detail: `ย้ายสายขั้ว - ของมอเตอร์จาก GND ไปที่ช่อง ${reversed}- บนบอร์ด`,
+          unit,
+        })
+      }
     } else if (['ldr01', 'soil01', 'dht11', 'ds18b20', 'relay01', 'line_sensor', 'color_sensor', 'imu_sensor'].includes(unit.type)) {
       const hasJst = connections.some(c => c.kind === 'jst' && (c.a.unit === unit || c.b.unit === unit))
       if (!hasJst) {
@@ -5321,8 +5334,8 @@ function renderSignals() {
     const motorStates = {}
     for (const ch of activeBoardDef?.motorChannels ?? ['M1', 'M2']) {
       motorStates[ch] = {
-        active: Boolean(running && modes[ch] === 'OUTPUT' && outputs[ch]),
-        dir: motorDirs[ch] ?? 1,
+        active: Boolean(running && modes[ch] === 'OUTPUT' && (outputs[ch] || outputs[ch + '-'])),
+        dir: outputs[ch + '-'] ? -1 : motorDirs[ch] ?? 1,
       }
     }
     units[0].model.setSimState?.({ motorStates })
@@ -5975,17 +5988,28 @@ function start() {
     updateOledPopup()
   }
 
+  function driveMotor(channel, speed) {
+    for (const { pin, duty, dir } of motorOutputs(board, channel, speed)) {
+      modes[pin] = 'OUTPUT'
+      outputs[pin] = duty > 0 ? 1 : 0
+      pwmOutputs[pin] = duty
+      motorDirs[pin] = dir
+    }
+  }
+
   const hardware = {
     read, ultrasonicRead, serialRead, servoWrite, oledClear, oledDraw,
     isRunning: () => running,
     render: renderSignals,
     mode(pin, value) { modes[pin] = value },
     write(pin, value) {
+      if (MOTOR_CHANNELS.includes(pin)) return driveMotor(pin, value ? 100 : 0)
       outputs[pin] = value
       pwmOutputs[pin] = value ? 1 : 0
       motorDirs[pin] = 1
     },
     pwmWrite(pin, duty) {
+      if (MOTOR_CHANNELS.includes(pin)) return driveMotor(pin, duty / 2.55)
       modes[pin] = 'OUTPUT'
       outputs[pin] = duty > 0 ? 1 : 0
       pwmOutputs[pin] = duty / 255
@@ -5998,20 +6022,11 @@ function start() {
     },
     nkpMotor(ch, spd) {
       const pin = MOTOR_CHANNELS[ch - 1]
-      if (!pin) return
-      modes[pin] = 'OUTPUT'
-      outputs[pin] = spd !== 0 ? 1 : 0
-      pwmOutputs[pin] = Math.abs(spd) / 100
-      motorDirs[pin] = spd < 0 ? -1 : 1
+      if (pin) driveMotor(pin, spd)
     },
     nkpMotorStop(ch) {
       const targets = ch >= 1 && ch <= MOTOR_CHANNELS.length ? [MOTOR_CHANNELS[ch - 1]] : MOTOR_CHANNELS
-      for (const pin of targets) {
-        modes[pin] = 'OUTPUT'
-        outputs[pin] = 0
-        pwmOutputs[pin] = 0
-        motorDirs[pin] = 1
-      }
+      for (const pin of targets) driveMotor(pin, 0)
     },
     beep(freq, dur) { playBeepSound(freq, dur) },
     printRaw(chunk) { serialLineBuf += chunk },

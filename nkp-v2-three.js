@@ -452,7 +452,7 @@ function addDisplay(group, batch) {
 
   const { screen, drawOled } = createOledPanel(62, 31, {
     title: 'NKP_V2 OLED',
-    idle: ['USB-C: READY', 'M1-M4 · S1-S5', 'Press Run'],
+    idle: ['USB-C: READY', 'M1-M6 · S1-S5', 'Press Run'],
     ink: '#e0f2fe', paper: '#07152a', accent: '#60a5fa', rule: '#1d4ed8',
   })
   screen.position.copy(point(GLASS.x, 68.3, surface + 0.3))
