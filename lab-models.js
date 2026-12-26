@@ -277,18 +277,19 @@ export function buildLabModel(type, boardId = 'nkp_one') {
   const board = type === 'board' ? buildBoardById(group, boardId) : null
   const pins = new Map()
   const pinMetas = new Map()
+  const isV2 = boardId === 'nkp_v2'
+  const jstMeta = { exitDir: [0, 0, 1], rowAxis: [0, 1, 0], sideEntry: false, pinPitch: isV2 ? 3.6 : 5.4 }
   if (board) {
-    const isV2 = boardId === 'nkp_v2'
     for (const { name, port, isJst, isServo, x, y, z } of getBoardSockets(boardId)) {
       const point = board.point(x, y, z)
       const meta = isJst
-        ? { exitDir: [0, 0, 1], rowAxis: [0, 1, 0], sideEntry: false, pinPitch: 3.6 }
+        ? jstMeta
         : isServo
           ? {
               exitDir: [0, 0, 1],
               rowAxis: isV2 ? [0, -1, 0] : [1, 0, 0],
               sideEntry: false,
-              pinPitch: isV2 ? 4.8 : 7.0,
+              pinPitch: isV2 ? 4.8 : 7.2,
               isServoHeader: true,
             }
           : { exitDir: [0, 0, 1], rowAxis: [1, 0, 0], sideEntry: false, pinPitch: 0 }
@@ -318,6 +319,7 @@ export function buildLabModel(type, boardId = 'nkp_one') {
   }
   return {
     group,
+    tallBlocks: board?.tallBlocks,
     pinPoint(pin) {
       if (board && Number.isFinite(pin.x) && Number.isFinite(pin.y)) {
         return board.point(pin.x, pin.y, pin.z ?? 7.4)
@@ -326,9 +328,7 @@ export function buildLabModel(type, boardId = 'nkp_one') {
       return pins.get(name)?.clone() ?? new THREE.Vector3()
     },
     pinMeta(pin) {
-      if (board && pin?.isJst) {
-        return { exitDir: [0, 0, 1], rowAxis: [0, 1, 0], sideEntry: false, pinPitch: 3.6 }
-      }
+      if (board && pin?.isJst) return jstMeta
       const name = typeof pin === 'string' ? pin : (pin?.port || pin?.name)
       return pinMetas.get(name) ?? pinMetas.get(pin?.name) ?? { exitDir: [0, 0, 1], rowAxis: [1, 0, 0], sideEntry: false, pinPitch: 2.0 }
     },
@@ -337,6 +337,7 @@ export function buildLabModel(type, boardId = 'nkp_one') {
     setOledLines: lines => board?.setOledLines(lines),
     setUsbConnected: connected => board?.setUsbConnected(connected),
     setBoardCallbacks: callbacks => board?.setBoardCallbacks(callbacks),
+    setKnobValue: value => board?.setKnobValue(value),
     getHardwareState: () => board?.getHardwareState() ?? null,
     hitControl: ray => board?.hitControl(ray) ?? null,
     pressControl: (name, ray) => board?.pressControl(name, ray),

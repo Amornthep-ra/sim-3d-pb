@@ -15,7 +15,9 @@ Run `npm run build` to build both pages.
 
 ## NKP_ONE board model
 
-- `nkp-three.js` — rotatable, zoomable Three.js model used in the NKP_ONE preview and circuit lab
+- `nkp-one-three.js` — detailed Three.js model of the board, measured from product photos
+- `nkp-three.js` — rotatable, zoomable preview that shows the NKP_ONE or NKP_V2 model
+- `nkp-board.js` — pin and control positions, which must match the model
 - `nkp-model.js` — 2D board-library thumbnail
 
 ## React scene structure

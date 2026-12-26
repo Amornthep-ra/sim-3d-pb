@@ -720,6 +720,7 @@ export function createLabScene(world) {
       setUsbConnected(value) { model.setUsbConnected(value); invalidate() },
       setOledLines(lines) { model.setOledLines(lines); invalidate() },
       setBoardCallbacks(callbacks) { model.setBoardCallbacks(callbacks); invalidate() },
+      setKnobValue(value) { model.setKnobValue?.(value); invalidate() },
       getHardwareState() { return model.getHardwareState() },
       pressControl(name, ray) { model.pressControl(name, ray); invalidate() },
       releaseControl(name) { model.releaseControl(name); invalidate() },
@@ -749,7 +750,10 @@ export function createLabScene(world) {
     // A saved sensor may precede its pot in insertion order.
     for (const [unit, entry] of models) if (isEnvironment(unit)) entry.layout()
     for (const [unit, entry] of models) if (!isEnvironment(unit)) entry.layout()
-    wires.update(connections, selected, pinSocket, preview && {...preview, b:waypoint(preview.b)}, shorts)
+    const obstacles = [...models.values()]
+      .filter(({ model }) => model.tallBlocks?.length)
+      .map(({ model }) => ({ matrix: model.group.matrixWorld, blocks: model.tallBlocks }))
+    wires.update(connections, selected, pinSocket, preview && {...preview, b:waypoint(preview.b)}, shorts, obstacles)
     syncPumpStreams()
     // Camera, pins and hotspots are now projected in this same frame.
     render()

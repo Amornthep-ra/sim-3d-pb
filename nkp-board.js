@@ -1,21 +1,21 @@
 // Carrier coordinates in the reference top view, with USB at the bottom.
 export const sensorPorts = [
-  { port: 'A0', gpio: 39, x: 43, y: 44 },
-  { port: 'A1', gpio: 34, x: 13, y: 44 },
-  { port: 'A2', gpio: 32, x: 43, y: 68 },
-  { port: 'A3', gpio: 35, x: 13, y: 68 },
-  { port: 'A4', gpio: 25, x: 43, y: 92 },
-  { port: 'A5', gpio: 33, x: 13, y: 92 },
-  { port: 'A6', gpio: 27, x: 43, y: 116 },
-  { port: 'A7', gpio: 26, x: 13, y: 116 },
-  { port: 'A8', gpio: 13, x: 43, y: 144 },
+  { port: 'A0', gpio: 39, x: 40, y: 55 },
+  { port: 'A1', gpio: 34, x: 18, y: 55 },
+  { port: 'A2', gpio: 32, x: 40, y: 79.5 },
+  { port: 'A3', gpio: 35, x: 18, y: 79.5 },
+  { port: 'A4', gpio: 25, x: 40, y: 104 },
+  { port: 'A5', gpio: 33, x: 18, y: 104 },
+  { port: 'A6', gpio: 27, x: 40, y: 128.5 },
+  { port: 'A7', gpio: 26, x: 18, y: 128.5 },
+  { port: 'A8', gpio: 13, x: 40, y: 153 },
 ]
 const servoGpios = [23, 19, 18, 5]
 
 // TODO: Replace these temporary names with the actual PCB pin assignments when verified.
 export const extPorts = [
-  { name: 'EXT1', x: 61, y: 11, z: 7.4 },
-  { name: 'EXT2', x: 77, y: 11, z: 7.4 },
+  { name: 'EXT1', x: 64, y: 24.5, z: 20.5 },
+  { name: 'EXT2', x: 79, y: 24.5, z: 20.5 },
 ]
 
 // NKP_V2 sensor ports (direct ESP32 GPIO JST 2.0 channels from NKP_V2.h)
@@ -70,12 +70,12 @@ export const nkpBoard = {
   buttonLabel: 'SW1 (IO15)',
   hasKnob: true,
   controls: {
-    sw1: { x: 229, y: 97, z: 21.3, label: 'SW1 (IO15) — กดปุ่ม' },
-    power: { x: 236.5, y: 142, z: 10.9, horizontal: false },
-    en: { x: 76.5, y: 142, z: 9.6, label: 'EN (Reset) — กดรีเซ็ตบอร์ด' },
-    boot: { x: 108.5, y: 142, z: 9.6, label: 'BOOT (IO0) — กดปุ่ม BOOT' },
-    oled: { tl: { x: 145.5, y: 18.5, z: 9.92 }, br: { x: 203.5, y: 51.5, z: 9.92 } },
-    knob: { x: 35, y: 9, z: 17.5 },
+    sw1: { x: 227, y: 101, z: 36.6, label: 'SW1 (IO15) — กดปุ่ม' },
+    power: { x: 239.2, y: 145, z: 30, horizontal: false },
+    en: { x: 69.2, y: 169.7, z: 43, label: 'EN (Reset) — กดรีเซ็ตบอร์ด' },
+    boot: { x: 112, y: 169.7, z: 43, label: 'BOOT (IO0) — กดปุ่ม BOOT' },
+    oled: { tl: { x: 138.6, y: 16.9, z: 43 }, br: { x: 201.6, y: 48.3, z: 43 } },
+    knob: { x: 35.2, y: 16, z: 57 },
   },
   motorChannels: ['M1', 'M2'],
   servoPins: servoGpios.map(gpio => 'GPIO' + gpio),
@@ -160,20 +160,20 @@ export function nkpSockets() {
       isJst: true,
       x,
       y,
-      z: 7.4,
+      z: 20.5,
     })),
     ...servoGpios.map((gpio, i) => ({
       name: 'GPIO' + gpio,
       port: 'SERVO' + (i + 1),
       isServo: true,
       x: 228,
-      y: 29 + 7 * i,
-      z: 9.6,
+      y: 31.5 + 7.2 * i,
+      z: 20,
     })),
-    { name: 'M1', x: 143, y: 158, z: 12.6 },
-    { name: 'M2', x: 156, y: 158, z: 12.6 },
-    { name: 'GND', x: 169, y: 158, z: 12.6 },
-    { name: '5V', x: 195, y: 158, z: 12.6 },
+    { name: 'M1', x: 139.4, y: 160.6, z: 27 },
+    { name: 'M2', x: 168.2, y: 160.6, z: 27 },
+    { name: 'GND', x: 197.1, y: 160.6, z: 27 },
+    { name: '5V', x: 211.5, y: 160.6, z: 27 },
   ]
 }
 

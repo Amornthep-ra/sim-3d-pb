@@ -6415,6 +6415,7 @@ function createModel(item, unit) {
     setUsbConnected: connected => sceneModel?.setUsbConnected?.(connected),
     setOledLines: lines => sceneModel?.setOledLines?.(lines),
     setBoardCallbacks: callbacks => sceneModel?.setBoardCallbacks?.(callbacks),
+    setKnobValue: value => sceneModel?.setKnobValue?.(value),
     getHardwareState: () => sceneModel?.getHardwareState?.() ?? null,
     pressControl: (name, ray) => sceneModel?.pressControl?.(name, ray),
     releaseControl: name => sceneModel?.releaseControl?.(name),
