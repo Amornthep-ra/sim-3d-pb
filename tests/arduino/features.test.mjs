@@ -27,6 +27,7 @@ function simulate(code, opts = {}) {
       lineBuf = ''
     },
     oledPrint: record('oled'),
+    oledDraw(frame) { for (const { op, text } of frame) if (op === 'text') events.push(['oled', text]) },
     oledClear: record('clear'),
     nkpInit: record('init'),
     ioWait: opts.ioWait ?? (() => true),
@@ -346,14 +347,21 @@ test('Smart_Farm-KBIDE compatibility blocks generate runnable NKP_ONE code', asy
   })
   const code = compileBlocklyStateToCode(state)
   assert.match(code, /pinMode\(32, OUTPUT\)/)
-  assert.match(code, /bh1750Begin\(\)/)
-  assert.match(code, /sht31ReadTemp\(\)/)
-  assert.match(code, /ds18b20Read\(32\)/)
+  assert.match(code, /BH1750FVI LightSensor\(BH1750FVI::k_DevModeContLowRes\);/)
+  assert.match(code, /LightSensor\.begin\(\);/)
+  assert.match(code, /float lux = LightSensor\.GetLightIntensity\(\);/)
+  assert.match(code, /SHT31Sensor1\.begin\(0x44\);/)
+  assert.match(code, /float temp = SHT31Sensor1\.readTemperature\(\);/)
+  assert.match(code, /OneWire oneWire_DS18B20\(32\);\nDallasTemperature sensors_ds18b20\(&oneWire_DS18B20\);/)
+  assert.match(code, /float water = sensors_ds18b20\.getTemperatureC\(0\);/)
+  const reads = []
   const sim = simulate(code, {
-    read(fn) {
-      return ({ bh1750Begin: 1, sht31Begin: 1, bh1750ReadLux: 700, sht31ReadTemp: 27.5, ds18b20Read: 24.25 })[fn] ?? 0
+    read(fn, pin) {
+      reads.push(fn + ':' + pin)
+      return ({ bh1750ReadLux: 700, sht31ReadTemp: 27.5, ds18b20Read: 24.25 })[fn] ?? 0
     },
   })
   sim.step(5)
+  assert.deepEqual(reads.slice(0, 3), ['bh1750ReadLux:', 'sht31ReadTemp:', 'ds18b20Read:GPIO32'])
   assert.ok(sim.output('write').some(event => event[0] === 'GPIO32' && event[1] === 0))
 })

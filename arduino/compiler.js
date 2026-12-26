@@ -22,7 +22,34 @@ const dhtReadMethods = new Map([
   ['convertFtoC', [1, 1]],
   ['computeHeatIndex', [0, 3]],
 ])
-const allowedIncludes = new Set(['Servo', 'NKP_ONE', 'NKP_V2', 'DHT', 'DHT_U', 'Adafruit_Sensor', 'DallasTemperature', 'OneWire', 'Arduino'])
+const allowedIncludes = new Set(['Servo', 'NKP_ONE', 'NKP_V2', 'DHT', 'DHT_U', 'Adafruit_Sensor', 'DallasTemperature', 'OneWire', 'Arduino',
+  'BH1750FVI', 'Adafruit_SHT31', 'Wire', 'NKP_ONE_IMU', 'NKP_ONE_TurnPID'])
+// Objects of the libraries PBIDE ships for NKP_ONE: method → [min, max] argument count.
+const objectMethods = {
+  OneWire: {},
+  DallasTemperature: {
+    begin: [0, 0], requestTemperatures: [0, 0], getDeviceCount: [0, 0], setResolution: [1, 1],
+    getTemperatureC: [1, 1], getTemperatureF: [1, 1], getTempCByIndex: [1, 1], getTempFByIndex: [1, 1],
+  },
+  BH1750FVI: { begin: [0, 0], GetLightIntensity: [0, 0] },
+  Adafruit_SHT31: { begin: [0, 1], readTemperature: [0, 0], readHumidity: [0, 0] },
+  // NKP_ONE.h declares the OLED itself: SSD1306Wire display.
+  display: {
+    clear: [0, 0], display: [0, 0], setFont: [1, 1], setTextAlignment: [1, 1], setColor: [1, 1],
+    drawString: [3, 3], setPixel: [2, 2], drawLine: [4, 4], drawHorizontalLine: [3, 3], drawVerticalLine: [3, 3],
+    drawRect: [4, 4], fillRect: [4, 4], drawCircle: [3, 3], fillCircle: [3, 3], drawProgressBar: [5, 5],
+    getStringWidth: [1, 1], getWidth: [0, 0], getHeight: [0, 0],
+  },
+}
+const displayConstants = new Map(Object.entries({
+  ArialMT_Plain_10: 10, ArialMT_Plain_16: 16, ArialMT_Plain_24: 24,
+  BLACK: 0, WHITE: 1, INVERSE: 2,
+  TEXT_ALIGN_LEFT: 0, TEXT_ALIGN_RIGHT: 1, TEXT_ALIGN_CENTER: 2, TEXT_ALIGN_CENTER_BOTH: 3,
+}))
+const imuAxes = new Map([['getPitch', 0], ['getRoll', 1], ['getYaw', 2], ['getContinuousYaw', 2]])
+const imuSetup = new Set(['initIMU', 'updateIMU', 'updateIMU_fine_offset_Yaw', 'resetGyro', 'resetContinuousYaw'])
+// fd/bk/sl/sr(speed): direction of M1 and M2, 1 = forward, 2 = backward.
+const driveCommands = { fd: [1, 1], bk: [2, 2], sl: [2, 1], sr: [1, 2] }
 const serialReadMethods = new Map([
   ['available', 0],
   ['read', 0],
@@ -45,7 +72,7 @@ const builtinArities = new Map([
   ['round', [1, 1]],
   ['isnan', [1, 1]],
   ['random', [1, 2]],
-  ['String', [1, 1]],
+  ['String', [1, 2]],
   ['int', [1, 1]],
   ['float', [1, 1]],
 ])
@@ -70,6 +97,15 @@ export function resolvePinName(raw, board = nkpBoard, fn) {
   return name
 }
 
+const isInputOnly = (pin, board) => board.pins[pin]?.startsWith('อินพุตเท่านั้น')
+
+// DHT and DS18B20 drive the data line themselves, so an input-only GPIO can never work.
+export function checkSensorPin(pin, device, board = nkpBoard) {
+  if (isInputOnly(pin, board)) {
+    throw Error(`${device} ใช้ขา ${pin} ไม่ได้ (${pin} เป็นอินพุตเท่านั้น ต้องใช้ขา GPIO ที่เป็น I/O ได้ เช่น A5/33, A2/32, A4/25, A6/27, A7/26, A8/13)`)
+  }
+}
+
 function fail(line, message) {
   const error = new SyntaxError(`บรรทัด ${line}: ${message}`)
   error.line = line
@@ -80,7 +116,7 @@ function tokenize(code) {
   if (code.length > 20000) fail(1, 'โค้ดต้องมีความยาวไม่เกิน 20,000 ตัวอักษร')
   const source = code.replace(/\r\n?/g, '\n')
   const tokens = []
-  const pattern = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])'|#[ \t]*(?:include|define)\b|\+\+|--|\+=|-=|\*=|\/=|%=|<=|>=|==|!=|&&|\|\||0[xX][\da-fA-F]+|\d+(?:\.\d+)?|[A-Za-z_]\w*|[{}()[\];,=<>!+\-*/%.]/gy
+  const pattern = /\s+|\/\/[^\n]*|\/\*[\s\S]*?\*\/|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])'|#[ \t]*(?:include|define)\b|\+\+|--|\+=|-=|\*=|\/=|%=|<=|>=|==|!=|&&|\|\||::|0[xX][\da-fA-F]+|\d+(?:\.\d+)?|[A-Za-z_]\w*|[{}()[\];,=<>!+\-*/%.&]/gy
   let line = 1
   for (let pos = 0; pos < source.length;) {
     pattern.lastIndex = pos
@@ -121,13 +157,26 @@ function tokenize(code) {
 
 export function compile(code, board = nkpBoard) {
   const tokens = tokenize(code)
-  const program = { globals: [], functions: new Map() }
+  // includes, names and uses are for arduino/pbide.js, which checks the sketch against PBIDE.
+  const program = { globals: [], functions: new Map(), includes: new Map(), names: [], uses: [] }
   const scopes = [new Map()]
   const servos = new Set()
   const dhts = new Set()
+  const objects = new Map() // name → { type, pin? }
   const defines = new Map()
   let index = 0
   let loopDepth = 0
+  // A sketch may define its own helper with the name of a built-in command; C++ calls the helper.
+  const ownFunctions = new Set()
+  for (let i = 0, nesting = 0; i < tokens.length - 2; i++) {
+    if (tokens[i].kind === 'symbol' && tokens[i].value === '{') nesting++
+    else if (tokens[i].kind === 'symbol' && tokens[i].value === '}') nesting--
+    else if (!nesting && tokens[i].kind === 'id' && (tokens[i].value === 'void' || dataTypes.has(tokens[i].value)) &&
+      tokens[i + 1].kind === 'id' && tokens[i + 2].kind === 'symbol' && tokens[i + 2].value === '(') ownFunctions.add(tokens[i + 1].value)
+  }
+  // Built-in names the sketch uses. args is undefined for a name that is not called.
+  const use = (name, line, args) => { program.uses.push({ name, line, args: args?.length }) }
+  const declareName = (name, line, kind = 'variable') => { program.names.push({ name, line, kind }) }
   const peek = (offset = 0) => tokens[index + offset] ?? tokens[tokens.length - 1]
   const at = value => peek().kind !== 'string' && peek().value === value
   function take(value) {
@@ -151,6 +200,7 @@ export function compile(code, board = nkpBoard) {
     }
     fail(line, 'ยังไม่ได้ประกาศตัวแปร ' + name)
   }
+  const declared = name => scopes.some(scope => scope.has(name))
   const aliases = getBoardAliases(board)
   const boardServoPins = new Set(board.servoPins ?? ['GPIO23', 'GPIO19', 'GPIO18', 'GPIO5'])
   const boardMotorPins = new Set(board.motorChannels ?? ['M1', 'M2'])
@@ -162,14 +212,14 @@ export function compile(code, board = nkpBoard) {
   function freshName() {
     const { line } = peek()
     const name = id()
-    if (defines.has(name) || scopes.at(-1).has(name) || servos.has(name) || dhts.has(name) ||
+    if (defines.has(name) || scopes.at(-1).has(name) || servos.has(name) || dhts.has(name) || objects.has(name) ||
         (scopes.length === 1 && program.functions.has(name))) {
       fail(line, 'ประกาศชื่อซ้ำ ' + name)
     }
     if (pinValue(name) !== undefined || levels.has(name) || dhtTypes.has(name) || modes.has(name) ||
         dataTypes.has(name) || typeModifiers.has(name) ||
         ['void', 'setup', 'loop', 'if', 'else', 'while', 'for', 'do', 'break', 'continue', 'return',
-          'const', 'Servo', 'DHT', 'Serial', 'OLED', 'oled'].includes(name)) {
+          'const', 'Servo', 'DHT', 'Serial', 'OLED', 'oled', 'OneWire', 'DallasTemperature', 'BH1750FVI', 'Adafruit_SHT31'].includes(name)) {
       fail(line, 'ไม่สามารถใช้ชื่อนี้เป็นตัวแปร ' + name)
     }
     return name
@@ -183,6 +233,21 @@ export function compile(code, board = nkpBoard) {
     }
     return pin
   }
+  function sensorPin(expr, device, line) {
+    const pin = pinFor(expr, device, line)
+    try { checkSensorPin(pin, device, board) } catch (err) { fail(line, err.message) }
+    return pin
+  }
+  function objectCall(name, line) {
+    const { type, pin } = objects.get(name) ?? { type: 'display' }
+    if (type === 'display') use(name, line)
+    const method = id()
+    const args = argumentsList()
+    if (!Object.hasOwn(objectMethods[type], method)) fail(line, 'ไม่รองรับ ' + name + '.' + method)
+    arityRange(name + '.' + method, args, ...objectMethods[type][method], line)
+    return { kind: 'object', device: type, method, args, pin, line }
+  }
+  const isObject = name => objects.has(name) || (name === 'display' && !declared(name))
   function argumentsList() {
     expect('(')
     const args = []
@@ -227,6 +292,20 @@ export function compile(code, board = nkpBoard) {
   }
 
   function primary() {
+    let node = atom()
+    // A String result can be used directly, e.g. Serial.readString().toInt()
+    while (at('.')) {
+      const { line } = tokens[index++]
+      const method = id()
+      const args = argumentsList()
+      if (!stringMethods.has(method)) fail(line, 'ไม่รองรับเมธอด .' + method)
+      arity(method, args, 0, line)
+      node = { kind: 'strMethod', expr: node, method, args, line }
+    }
+    return node
+  }
+
+  function atom() {
     const { kind, value, type, line } = peek()
     if (kind === 'number' || kind === 'string') {
       index++
@@ -252,6 +331,20 @@ export function compile(code, board = nkpBoard) {
     }
     if (at('(')) {
       const args = argumentsList()
+      if (ownFunctions.has(name)) return { kind: 'callExpr', name, args, line }
+      use(name, line, args)
+      if (name === '_Knob') {
+        arity(name, args, 0, line)
+        return { kind: 'hwRead', fn: 'knobRead', pin: '', line }
+      }
+      if (name === 'in' || name === 'in_pullup') {
+        arity(name, args, 1, line)
+        return { kind: 'hwRead', fn: 'digitalRead', pin: pinFor(args[0], 'digitalRead', line), mode: name === 'in' ? 'INPUT' : 'INPUT_PULLUP', line }
+      }
+      if (imuAxes.has(name)) {
+        arity(name, args, 0, line)
+        return { kind: 'imu', axis: imuAxes.get(name), line }
+      }
       if (['SW1', 'sw1', 'buttonRead', 'knobRead', 'bh1750Begin', 'sht31Begin', 'bh1750ReadLux', 'sht31ReadTemp', 'sht31ReadHumid'].includes(name)) {
         arity(name, args, 0, line)
         return { kind: 'hwRead', fn: name, pin: '', line }
@@ -276,8 +369,8 @@ export function compile(code, board = nkpBoard) {
         arity(name, args, 1, line)
         return { kind: 'nkpAngle', arg: args[0], line }
       }
-      if (name === 'ultrasonicRead') {
-        arityRange(name, args, 1, 2, line)
+      if (name === 'ultrasonicRead' || name === 'readDistance') {
+        arityRange(name, args, name === 'readDistance' ? 2 : 1, 2, line)
         const trigPin = pinFor(args[0], name, line)
         const echoPin = args.length >= 2 ? pinFor(args[1], name, line) : trigPin
         return { kind: 'ultrasonicRead', trigPin, echoPin, line }
@@ -305,6 +398,7 @@ export function compile(code, board = nkpBoard) {
         arityRange(name + '.' + method, args, min, max, line)
         return { kind: 'dhtMethod', name, method, args, line }
       }
+      if (isObject(name)) return objectCall(name, line)
       lookup(name, line)
       const method = id()
       const args = argumentsList()
@@ -320,9 +414,14 @@ export function compile(code, board = nkpBoard) {
     }
     if (defines.has(name)) return { kind: 'lit', ...defines.get(name), line }
     if (levels.has(name)) return { kind: 'lit', value: levels.get(name), line }
+    if (dhtTypes.has(name)) use(name, line)
     if (dhtTypes.has(name)) return { kind: 'lit', value: dhtTypes.get(name), type: 'int', line }
     const pin = pinValue(name)
-    if (pin !== undefined) return { kind: 'lit', value: pin, line }
+    if (pin !== undefined) {
+      use(name, line)
+      return { kind: 'lit', value: pin, line }
+    }
+    if (displayConstants.has(name) && !declared(name)) return { kind: 'lit', value: displayConstants.get(name), type: 'int', line }
     lookup(name, line)
     return { kind: 'var', name, line }
   }
@@ -347,6 +446,7 @@ export function compile(code, board = nkpBoard) {
     const constant = take('const')
     const dataType = readDataType(line)
     const name = freshName()
+    if (scopes.length === 1) declareName(name, line)
     if (take('[')) {
       const sizeExpr = at(']') ? null : expression()
       expect(']')
@@ -451,6 +551,12 @@ export function compile(code, board = nkpBoard) {
   }
 
   function methodCall(name, line) {
+    if (isObject(name)) {
+      const expr = objectCall(name, line)
+      expect(';')
+      return { kind: 'exprStmt', expr, line }
+    }
+    if (name === 'oled' || name === 'OLED') use(name, line)
     const method = id()
     const args = argumentsList()
     expect(';')
@@ -466,6 +572,7 @@ export function compile(code, board = nkpBoard) {
       }
       fail(line, 'ไม่รองรับ Serial.' + method)
     }
+    if (name === 'Wire' && (method === 'begin' || method === 'setClock')) return { kind: 'noop', line }
     if (name === 'oled' || name === 'OLED') {
       if (method === 'clear' || method === 'fill') return { kind: 'oledClear', line }
       if (method === 'show') return { kind: 'noop', line }
@@ -496,10 +603,10 @@ export function compile(code, board = nkpBoard) {
       }
       fail(line, 'ไม่รองรับ DHT.' + method)
     }
-    if (method === 'trim') {
+    if (['trim', 'toUpperCase', 'toLowerCase'].includes(method)) {
       ensureMutable(name, line)
-      arity(name + '.trim', args, 0, line)
-      return { kind: 'assign', name, expr: { kind: 'strMethod', target: name, method: 'trim', args: [], line }, line }
+      arity(name + '.' + method, args, 0, line)
+      return { kind: 'assign', name, inPlace: true, expr: { kind: 'strMethod', target: name, method, args: [], line }, line }
     }
     fail(line, 'ยังไม่ได้ประกาศออบเจกต์ ' + name)
   }
@@ -520,6 +627,19 @@ export function compile(code, board = nkpBoard) {
     }
     const args = argumentsList()
     expect(';')
+    if (ownFunctions.has(fn)) return { kind: 'callStmt', name: fn, args, line }
+    use(fn, line, args)
+    if (fn === 'out') {
+      arity(fn, args, 2, line)
+      return { kind: 'write', pin: pinFor(args[0], fn, line), expr: args[1], setMode: true, line }
+    }
+    if (Object.hasOwn(driveCommands, fn)) {
+      arity(fn, args, 1, line)
+      return { kind: 'sequence', line, body: driveCommands[fn].map((dir, i) => ({
+        kind: 'nkpMotor', line, speedExpr: args[0],
+        channelExpr: { kind: 'lit', value: i + 1, line }, dirExpr: { kind: 'lit', value: dir, line },
+      })) }
+    }
     if (fn === 'digitalWrite') {
       arity(fn, args, 2, line)
       return { kind: 'write', pin: pinFor(args[0], fn, line), expr: args[1], line }
@@ -547,7 +667,7 @@ export function compile(code, board = nkpBoard) {
       arity(fn, args, 0, line)
       return { kind: 'nkpInit', line }
     }
-    if (fn === 'set_IMU' || fn === 'IMU_begin') {
+    if (fn === 'set_IMU' || fn === 'IMU_begin' || imuSetup.has(fn)) {
       arityRange(fn, args, 0, 1, line)
       return { kind: 'noop', line }
     }
@@ -564,12 +684,24 @@ export function compile(code, board = nkpBoard) {
       return { kind: 'nkpServo', channelExpr: args[0], angleExpr: args[1], line }
     }
     if (fn === 'motor') {
-      arity(fn, args, 2, line)
-      return { kind: 'nkpMotor', channelExpr: args[0], speedExpr: args[1], line }
+      arityRange(fn, args, 2, 3, line)
+      return { kind: 'nkpMotor', channelExpr: args[0], dirExpr: args.length === 3 ? args[1] : null, speedExpr: args.at(-1), line }
     }
     if (fn === 'ao' || fn === 'motor_stop') {
       arityRange(fn, args, 0, 1, line)
       return { kind: 'nkpMotorStop', channelExpr: args[0] ?? null, line }
+    }
+    if ((fn === 'beep' && args.length < 2) || fn === 'beep_on') {
+      // The board waits until the sound ends. beep_on() is played as one short beep.
+      return {
+        kind: 'beep', wait: fn === 'beep', line,
+        freqExpr: { kind: 'lit', value: 880, line },
+        durExpr: args[0] ?? { kind: 'lit', value: 200, line },
+      }
+    }
+    if (fn === 'beep_off') {
+      arity(fn, args, 0, line)
+      return { kind: 'noop', line }
     }
     if (fn === 'beep' || fn === 'sound') {
       arityRange(fn, args, 0, 2, line)
@@ -692,8 +824,10 @@ export function compile(code, board = nkpBoard) {
         else if (at('(')) {
           // These simulator-backed Smart Farm setup calls are valid as
           // statements as well as value expressions.
-          if (['bh1750Begin', 'sht31Begin', 'bh1750ReadLux', 'sht31ReadTemp', 'sht31ReadHumid'].includes(name)) {
+          if (!ownFunctions.has(name) &&
+              ['bh1750Begin', 'sht31Begin', 'bh1750ReadLux', 'sht31ReadTemp', 'sht31ReadHumid'].includes(name)) {
             const args = argumentsList()
+            use(name, line, args)
             arity(name, args, 0, line)
             expect(';')
             node = { kind: 'exprStmt', expr: { kind: 'hwRead', fn: name, pin: '', line }, line }
@@ -719,10 +853,12 @@ export function compile(code, board = nkpBoard) {
         expect('h')
         expect('>')
         if (!allowedIncludes.has(library)) fail(line, 'ยังไม่รองรับไลบรารี ' + library + '.h')
+        program.includes.set(library, line)
       } else if (peek().kind === 'string') {
         const raw = tokens[index++].value
         const library = raw.replace(/\.h$/, '')
         if (!allowedIncludes.has(library)) fail(line, 'ยังไม่รองรับไลบรารี ' + raw)
+        program.includes.set(library, line)
       } else {
         fail(line, 'รูปแบบ #include ไม่ถูกต้อง')
       }
@@ -749,6 +885,7 @@ export function compile(code, board = nkpBoard) {
     return peek(i + 1).kind === 'id' && peek(i + 2).kind === 'symbol' && peek(i + 2).value === '('
   }
 
+  const prototypes = new Map()
   function parseFunction(line) {
     const returnType = readTypeName()
     const name = id()
@@ -760,7 +897,7 @@ export function compile(code, board = nkpBoard) {
       program[name] = block()
       return
     }
-    if (program.functions.has(name) || defines.has(name) || scopes[0].has(name) || servos.has(name) || dhts.has(name)) {
+    if (program.functions.has(name) || defines.has(name) || scopes[0].has(name) || servos.has(name) || dhts.has(name) || objects.has(name)) {
       fail(line, 'ประกาศฟังก์ชันซ้ำ ' + name)
     }
     expect('(')
@@ -771,13 +908,17 @@ export function compile(code, board = nkpBoard) {
         const pLine = peek().line
         const constant = take('const')
         const pType = readDataType(pLine)
-        const pName = id()
+        const pName = peek().kind === 'id' ? id() : 'param' + params.length // Prototypes may omit names.
         if (paramNames.has(pName)) fail(pLine, 'ชื่อพารามิเตอร์ซ้ำ ' + pName)
         paramNames.add(pName)
         params.push({ name: pName, dataType: pType, constant })
       } while (take(','))
     }
     expect(')')
+    if (take(';')) { // Prototype: void show(int value);
+      prototypes.set(name, prototypes.get(name) ?? line)
+      return
+    }
     scopes.push(new Map(params.map(p => [p.name, { constant: p.constant }])))
     expect('{')
     const body = []
@@ -786,7 +927,45 @@ export function compile(code, board = nkpBoard) {
       body.push(statement())
     }
     scopes.pop()
-    program.functions.set(name, { name, returnType, params, body, line })
+    declareName(name, line, 'function')
+    program.functions.set(name, { name, returnType, params, body, line, declaredAt: prototypes.get(name) ?? line })
+  }
+
+  function objectDeclaration() {
+    const { line } = peek()
+    const type = id()
+    const name = freshName()
+    let pin
+    if (type === 'OneWire') {
+      const args = argumentsList()
+      arity(type, args, 1, line)
+      pin = sensorPin(args[0], 'DS18B20', line)
+    } else if (type === 'DallasTemperature') {
+      expect('(')
+      expect('&')
+      const bus = objects.get(id())
+      if (bus?.type !== 'OneWire') fail(line, 'ต้องประกาศ OneWire ก่อน เช่น OneWire oneWire(A2);')
+      pin = bus.pin
+      expect(')')
+    } else if (type === 'BH1750FVI') {
+      expect('(')
+      do {
+        if (peek(1).value === '::') {
+          if (id() !== type) fail(line, 'รูปแบบ BH1750FVI ไม่ถูกต้อง')
+          expect('::')
+          id()
+        } else expression()
+      } while (take(','))
+      expect(')')
+    } else if (take('=')) { // Adafruit_SHT31 sensor = Adafruit_SHT31();
+      if (id() !== type) fail(line, 'รูปแบบ ' + type + ' ไม่ถูกต้อง')
+      expect('(')
+      expect(')')
+    }
+    expect(';')
+    objects.set(name, { type, pin })
+    declareName(name, line)
+    program.globals.push({ kind: 'objectDecl', type, name, line })
   }
 
   while (peek().kind !== 'end') {
@@ -796,17 +975,19 @@ export function compile(code, board = nkpBoard) {
       const name = freshName()
       expect(';')
       servos.add(name)
+      use('Servo', line)
+      declareName(name, line)
     } else if (take('DHT')) {
       const name = freshName()
       const args = argumentsList()
       expect(';')
       arityRange('DHT', args, 2, 3, line)
-      const pin = pinFor(args[0], 'DHT', line)
-      if (typeof pin === 'string' && board.pins[pin]?.startsWith('อินพุตเท่านั้น')) {
-        fail(line, `DHT ใช้ขา ${pin} ไม่ได้ (${pin} เป็นอินพุตเท่านั้น ต้องใช้ขา GPIO ที่เป็น I/O ได้ เช่น A5/33, A2/32, A4/25, A6/27, A7/26, A8/13)`)
-      }
+      const pin = sensorPin(args[0], 'DHT', line)
       dhts.add(name)
+      declareName(name, line)
       program.globals.push({ kind: 'dhtDecl', name, pin, sensorType: args[1], line })
+    } else if (peek().kind === 'id' && peek().value !== 'display' && Object.hasOwn(objectMethods, peek().value)) {
+      objectDeclaration()
     } else if (isFunctionHeader()) {
       parseFunction(line)
     } else {

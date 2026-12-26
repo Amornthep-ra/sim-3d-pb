@@ -4,7 +4,7 @@ const lines = document.getElementById('sketch-lines')
 
 // Scan whole comments and strings before identifiers so text inside them keeps its color.
 const tokenPattern = /\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"(?:\\[^\n]|[^"\\\n])*"?|'(?:\\[^\n]|[^'\\\n])*'?|\b(?:0[xX][\da-fA-F]+|0[bB][01]+|\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)[uUlLfF]*\b|\b[A-Za-z_]\w*\b/g
-const types = new Set(['void', 'bool', 'boolean', 'byte', 'char', 'double', 'float', 'int', 'long', 'short', 'signed', 'unsigned', 'const', 'static', 'auto', 'Servo', 'String'])
+const types = new Set(['void', 'bool', 'boolean', 'byte', 'char', 'double', 'float', 'int', 'long', 'short', 'signed', 'unsigned', 'const', 'static', 'auto', 'Servo', 'String', 'DHT', 'OneWire', 'DallasTemperature', 'BH1750FVI', 'Adafruit_SHT31'])
 const keywords = new Set(['if', 'else', 'switch', 'case', 'break', 'continue', 'return', 'for', 'while', 'do', 'default'])
 const constants = new Set(['HIGH', 'LOW', 'INPUT', 'OUTPUT', 'INPUT_PULLUP', 'LED_BUILTIN', 'true', 'false'])
 
@@ -15,7 +15,7 @@ function tokenKind(token, source, end) {
   if (types.has(token)) return 'type'
   if (keywords.has(token)) return 'keyword'
   if (constants.has(token)) return 'constant'
-  if (token === 'Serial' || token === 'oled' || token === 'OLED') return 'object'
+  if (token === 'Serial' || token === 'display' || token === 'oled' || token === 'OLED') return 'object'
   let next = end
   while (next < source.length && /\s/.test(source[next])) next++
   if (source[next] === '(') return 'call'

@@ -1,14 +1,18 @@
 import { compile } from './compiler.js'
+import { checkPbide } from './pbide.js'
 
 // Inspect only saved revisions. The interpreter still owns all hardware effects.
 export function inspectSketch(source, board) {
   const stripped = source.replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '').trim()
   try {
     const program = stripped ? compile(source, board) : null
-    const circuitOnlyMode = !stripped.replace(/\bvoid\s+(setup|loop)\s*\(\s*\)\s*\{\s*\}/g, '').trim()
-    return { program, circuitOnlyMode, error: null }
+    const circuitOnlyMode = !stripped.replace(/^\s*#include[^\n]*/gm, '')
+      .replace(/\bvoid\s+(setup|loop)\s*\(\s*\)\s*\{\s*(NKP_ONE\s*\(\s*\)\s*;)?\s*\}/g, '').trim()
+    // PBIDE has no NKP_V2 board.
+    const pbide = circuitOnlyMode || board?.id === 'nkp_v2' ? [] : checkPbide(program)
+    return { program, circuitOnlyMode, error: null, pbide }
   } catch (error) {
-    return { program: null, circuitOnlyMode: false, error }
+    return { program: null, circuitOnlyMode: false, error, pbide: [] }
   }
 }
 
