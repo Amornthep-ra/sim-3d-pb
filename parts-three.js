@@ -585,6 +585,25 @@ function addSmdLed(group, x, y, baseZ, rotZ = 0, tint = '#f4d35e', scale = 1) {
   return led
 }
 
+function addSmdCapacitor(group, x, y, baseZ, rotZ = 0, scale = 1) {
+  const cap = new THREE.Group()
+  cap.position.set(x, y, baseZ)
+  cap.rotation.z = rotZ
+  cap.scale.setScalar(scale)
+  const batch = createBatch(cap)
+  batch.box('plastic', '#b0906a', 0, 0, 2, 1.3, 0.08, 0.66)
+  addChipEnds(batch, 1.12, 1.36)
+  batch.flush()
+  group.add(cap)
+  return cap
+}
+
+// Solder joint of a through-hole pin, seen from the back of the board.
+function addBackJoint(batch, x, y, thickness, radius = 0.72) {
+  const joint = latheGeometry([[radius, 0], [radius * 0.92, 0.12], [radius * 0.5, 0.42], [0, 0.5]], 12)
+  batch.add('metal', '#d6dce2', joint.rotateX(Math.PI), x, y, -thickness / 2)
+}
+
 function addSot23(group, x, y, baseZ, rotZ = 0) {
   const pkg = new THREE.Group()
   pkg.position.set(x, y, baseZ)
@@ -2617,40 +2636,72 @@ function buildMiniFan() {
 
 function buildLineSensor() {
   const group = new THREE.Group()
-  const W = 54
-  const H = 18
   const T = 1.6
-  const holes = [[-23.5, 0], [23.5, 0]]
+  const [LEFT, RIGHT, TOP, BOTTOM, CUT] = [-27, 27, 9, -10.8, 2]
+  const sensorX = [-16, -8, 0, 8, 16]
+  const sensorY = -3.1
 
-  addChamferedPcb(group, W, H, T, 2.0, '#132138', holes, 1.55)
+  addPcb(group, outlineShape([
+    [LEFT + CUT, BOTTOM], [RIGHT - CUT, BOTTOM], [RIGHT, BOTTOM + CUT], [RIGHT, TOP - CUT],
+    [RIGHT - CUT, TOP], [LEFT + CUT, TOP], [LEFT, TOP - CUT], [LEFT, BOTTOM + CUT],
+  ], [roundHole(-23.5, 0, 1.55), roundHole(23.5, 0, 1.55)]), T, '#132138')
 
-  const frontTex = makeCanvasTexture(768, 256, (ctx, cw, ch) => {
-    ctx.clearRect(0, 0, cw, ch)
-    ctx.fillStyle = '#e2eeff'
-    ctx.font = 'bold 28px Arial, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText('LINE TRACKER 5-CH  ·  NKP_V2', cw * 0.5, 34)
-    ctx.font = 'bold 22px monospace'
-    for (let i = 0; i < 5; i++) {
-      const x = cw * (0.2 + i * 0.15)
-      ctx.fillText(`S${i + 1}`, x, ch - 18)
-    }
-  })
-  addPlane(group, W, H, 0, 0, T / 2 + 0.04, new THREE.MeshBasicMaterial({ map: frontTex, transparent: true }))
+  const face = { y: (TOP + BOTTOM) / 2 }
+  addSilkscreen(group, RIGHT - LEFT, TOP - BOTTOM, T, pen => {
+    pen.text('LINE TRACKER', -14.6, 6.4, 1.65)
+    pen.text('5-CH', -14.6, 3.8, 1.3)
+    pen.text('NKP_V2', 14.6, 6.4, 1.65)
+    pen.text('TCRT5000', 14.6, 3.8, 1.1)
+    pen.text('GND', -4.9, 2.9, 0.7, { align: 'right' })
+    pen.text('VCC', 4.9, 2.9, 0.7, { align: 'left' })
+    sensorX.forEach((x, i) => {
+      pen.frame(x, sensorY, 6.2, 10, 0.16)
+      pen.text(`S${i + 1}`, x - 1.9, -9.4, 1)
+    })
+  }, face)
+  addSilkscreen(group, RIGHT - LEFT, TOP - BOTTOM, T, pen => {
+    pen.text('LINE TRACKER 5-CH', 0, -8.8, 1.3)
+    pen.text('GND', -4.3, 2.85, 0.7)
+    pen.text('S', 0, 1.2, 0.7)
+    pen.text('VCC', 4.3, 2.85, 0.7)
+    sensorX.forEach((x, i) => pen.text(`S${i + 1}`, x, sensorY, 1.1))
+  }, { ...face, side: -1 })
 
-  // 5 reflective TCRT5000 IR emitter/receiver pairs + 5 live green indicator LEDs
-  const irBodyMat = stdMat('#11161d', 0.45, 0.1)
-  const irBlueMat = stdMat('#1d4ed8', 0.25, 0.15)
-  const irBlackMat = stdMat('#070a0f', 0.2, 0.2)
-  const ledMats = []
-  for (let i = 0; i < 5; i++) {
-    const sx = -16 + i * 8
-    addBox(group, 5.4, 7.2, 3.6, sx, -1.6, T / 2 + 1.8, irBodyMat, 0.4)
-    addCyl(group, 1.15, 1.15, 0.9, sx, -3.4, T / 2 + 3.8, irBlueMat, 'z', 14)
-    addCyl(group, 1.15, 1.15, 0.9, sx, 0.2, T / 2 + 3.8, irBlackMat, 'z', 14)
-    const led = addSmdLed(group, sx, 4.8, T / 2, 0, '#4ade80', 0.95)
-    ledMats.push(led.userData.lensMat)
+  // TCRT5000: one housing with two wells, the blue emitter and the black detector
+  const batch = createBatch(group, (x, y, z) => new THREE.Vector3(x, y, z + T / 2))
+  const well = y => new THREE.Path([
+    [-1.95, y - 1.95], [-1.95, y + 1.95], [1.95, y + 1.95], [1.95, y - 1.95],
+  ].map(([px, py]) => new THREE.Vector2(px, py)))
+  const dome = [[1.7, 0], [1.7, 1.7]]
+  for (let i = 1; i <= 8; i++) {
+    const angle = i / 8 * Math.PI / 2
+    dome.push([1.7 * Math.cos(angle), 1.7 + 1.45 * Math.sin(angle)])
   }
+  dome[dome.length - 1][0] = 0
+  const ledMats = []
+  for (const x of sensorX) {
+    batch.add('plastic', '#16191e', new THREE.ExtrudeGeometry(outlineShape([
+      [-2.75, -4.7], [2.75, -4.7], [2.75, -0.5], [2.45, -0.5], [2.45, 0.5], [2.75, 0.5],
+      [2.75, 4.7], [-2.75, 4.7], [-2.75, 0.5], [-2.45, 0.5], [-2.45, -0.5], [-2.75, -0.5],
+    ], [well(-2.3), well(2.3)]), {
+      depth: 5.7, bevelEnabled: true, bevelThickness: 0.15, bevelSize: 0.15, bevelOffset: -0.15, bevelSegments: 2,
+    }), x, sensorY, 0.2)
+    batch.box('matte', '#0a0c0f', x, sensorY, 5, 9, 0.1, 2.6)
+    for (const end of [-1, 1]) batch.box('plastic', '#16191e', x, sensorY + end * 4.8, 1.9, 0.5, 0, 3.2)
+    batch.lathe('gloss', '#2b50d6', x, sensorY - 2.3, 2.6, dome, 24)
+    batch.lathe('gloss', '#101216', x, sensorY + 2.3, 2.6, dome, 24)
+    ledMats.push(addSmdLed(group, x + 1, -9.4, T / 2, 0, '#2f8f58', 0.75).userData.lensMat)
+  }
+  batch.flush()
+
+  const joints = createBatch(group)
+  for (const x of sensorX) {
+    for (const [dx, dy] of [[-1.25, -2.4], [1.25, -2.4], [-1.25, 2.4], [1.25, 2.4]]) {
+      addBackJoint(joints, x + dx, sensorY + dy, T, 0.65)
+    }
+  }
+  for (const x of [-2, 0, 2]) addBackJoint(joints, x, 2.85, T)
+  joints.flush()
 
   // JST 2.0 3-pin connector on top edge
   addJst20Connector(group, 0, 7.6, T / 2, 0)
@@ -2658,13 +2709,14 @@ function buildLineSensor() {
     exitDir: [0, 1, 0], rowAxis: [1, 0, 0], sideEntry: true, pinPitch: 2.0,
   })
 
+  group.userData.frame = { origin: new THREE.Vector3(0, 1.11, 2.7), size: new THREE.Vector3(54.16, 20.38, 7) }
   group.userData.updateSim = ({ linePos = 50, powered = false }) => {
     const norm = THREE.MathUtils.clamp(linePos / 100, 0, 1) * 4
     ledMats.forEach((mat, i) => {
       const dist = Math.abs(norm - i)
       const hit = powered && dist < 0.85
       mat.emissive.set(hit ? '#22c55e' : '#000000')
-      mat.emissiveIntensity = hit ? Math.max(0.8, 2.8 - dist * 2) : 0
+      mat.emissiveIntensity = hit ? Math.max(0.6, 1.7 - dist * 1.2) : 0
     })
   }
   return group
@@ -2677,60 +2729,108 @@ function buildColorSensor() {
   const W = 26
   const H = 28
   const T = 1.6
-  const holes = [[-9.2, -9.8], [9.2, -9.8]]
+  const eyeY = -2.5
 
-  addChamferedPcb(group, W, H, T, 2.2, '#2d1c5a', holes, 1.5)
+  addChamferedPcb(group, W, H, T, 2.2, '#2d1c5a', [[-9.2, -9.8], [9.2, -9.8]], 1.5)
 
-  const frontTex = makeCanvasTexture(512, 550, (ctx, cw, ch) => {
-    ctx.clearRect(0, 0, cw, ch)
-    ctx.fillStyle = '#f3e8ff'
-    ctx.font = 'bold 34px Arial, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText('TCS34725', cw * 0.5, ch * 0.16)
-    ctx.font = 'bold 24px monospace'
-    ctx.fillText('RGB COLOR', cw * 0.5, ch * 0.88)
+  addSilkscreen(group, W, H, T, pen => {
+    pen.text('TCS34725', 0, -9.6, 1.55)
+    pen.text('RGB COLOR', 0, -12, 0.95)
+    pen.text('GND', -3, 3.3, 0.75)
+    pen.text('S', 0, 3.3, 0.75)
+    pen.text('VCC', 3, 3.3, 0.75)
+    pen.frame(8.8, eyeY, 2.6, 5.2, 0.16)
+    pen.text('LED', 8.8, eyeY - 3.6, 0.8)
+    pen.frame(-8.8, eyeY, 2.5, 4.9, 0.16)
+    pen.text('R1', -8.8, eyeY - 3.5, 0.8)
+    pen.text('C1', -8.8, 1.6, 0.8)
+    pen.text('U2', 8.8, 1.6, 0.8)
   })
-  addPlane(group, W, H, 0, 0, T / 2 + 0.04, new THREE.MeshBasicMaterial({ map: frontTex, transparent: true }))
+  addSilkscreen(group, W, H, T, pen => {
+    pen.text('TCS34725', 0, -1, 1.7)
+    pen.text('RGB COLOR', 0, -3.6, 0.95)
+    pen.text('GND', -2.8, 7, 0.8)
+    pen.text('S', 0, 7, 0.8)
+    pen.text('VCC', 2.8, 7, 0.8)
+  }, { side: -1 })
 
-  // Optical glass RGB photodiode package in center
-  addBox(group, 5.4, 5.4, 1.4, 0, -2.5, T / 2 + 0.7, stdMat('#1b1f27', 0.35, 0.25), 0.35)
-  addBox(group, 3.6, 3.6, 0.5, 0, -2.5, T / 2 + 1.5, physMat('#7dd3fc', {
-    roughness: 0.08, metalness: 0.15, clearcoat: 1,
-  }), 0.15)
+  // Clear package: gold pads along two sides and the filtered photodiodes in the middle
+  addBox(group, 3.6, 3, 0.9, 0, eyeY, T / 2 + 0.5, stdMat('#76766f', 0.3), 0.1)
+  const chipTex = makeCanvasTexture(180, 150, (ctx, cw, ch) => {
+    ctx.fillStyle = '#8b8a80'
+    ctx.fillRect(0, 0, cw, ch)
+    ctx.fillStyle = '#d8b65a'
+    for (let i = 0; i < 3; i++) {
+      ctx.fillRect(0, 14 + i * 46, 34, 28)
+      ctx.fillRect(cw - 34, 14 + i * 46, 34, 28)
+    }
+    ctx.fillStyle = '#17151d'
+    ctx.fillRect(46, 27, 88, 96)
+    const filters = ['#b8323a', '#2f9b57', '#2c5fc4', '#a9adb3']
+    for (let row = 0; row < 4; row++) {
+      for (let column = 0; column < 4; column++) {
+        ctx.fillStyle = filters[(row * 2 + column) % 4]
+        ctx.fillRect(56 + column * 17.5, 41 + row * 17.5, 14.5, 14.5)
+      }
+    }
+  })
+  addPlane(group, 3.4, 2.8, 0, eyeY, T / 2 + 0.96, physMat('#ffffff', {
+    map: chipTex, roughness: 0.25, clearcoat: 1, clearcoatRoughness: 0.05,
+  }))
 
+  addSmdResistor(group, -8.8, eyeY, T / 2, Math.PI / 2, '103', 1.1)
+  addSmdCapacitor(group, -8.8, 3.6, T / 2, 0, 1.05)
+  addSot23(group, 8.8, 4.2, T / 2)
   // Warm-white illumination LED beside optical sensor
-  const whiteLed = addSmdLed(group, 6.2, -2.5, T / 2, 0, '#fef9c3', 1.25)
+  const whiteLed = addSmdLed(group, 8.8, eyeY, T / 2, Math.PI / 2, '#fef9c3', 1.2)
 
-  // Live sensed-color optical preview ring around the sensor
-  const haloMat = new THREE.MeshStandardMaterial({
-    color: '#ef4444',
-    emissive: new THREE.Color('#ef4444'),
-    emissiveIntensity: 0.35,
-    roughness: 0.25,
-    transparent: true,
-    opacity: 0.88,
+  // Live sensed colour: a thin ring around the sensor and its light on the board
+  const haloMat = stdMat('#ef4444', 0.25, 0, {
+    emissive: new THREE.Color('#ef4444'), emissiveIntensity: 0.35, transparent: true, opacity: 0.92,
   })
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(4.6, 0.75, 12, 28), haloMat)
-  ring.position.set(0, -2.5, T / 2 + 1.4)
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(4.5, 0.32, 14, 56), haloMat)
+  ring.position.set(0, eyeY, T / 2 + 1.1)
   group.add(ring)
+  const glowMat = new THREE.MeshBasicMaterial({
+    map: makeCanvasTexture(128, 128, (ctx, cw) => {
+      const light = ctx.createRadialGradient(cw / 2, cw / 2, 0, cw / 2, cw / 2, cw / 2)
+      light.addColorStop(0, 'rgba(255, 255, 255, 0.75)')
+      light.addColorStop(0.6, 'rgba(255, 255, 255, 0.4)')
+      light.addColorStop(1, 'rgba(255, 255, 255, 0)')
+      ctx.fillStyle = light
+      ctx.fillRect(0, 0, cw, cw)
+    }),
+    color: '#ef4444',
+    transparent: true,
+    toneMapped: false,
+  })
+  addPlane(group, 13, 13, 0, eyeY, T / 2 + 0.07, glowMat)
 
   addJst20Connector(group, 0, 9.6, T / 2, 0)
+  const joints = createBatch(group)
+  for (const x of [-2, 0, 2]) addBackJoint(joints, x, 4.85, T)
+  joints.flush()
   addPinAnchor(group, 'JST 2.0', 0, 12.2, T / 2 + 2.55, {
     exitDir: [0, 1, 0], rowAxis: [1, 0, 0], sideEntry: true, pinPitch: 2.0,
   })
 
+  group.userData.frame = { origin: new THREE.Vector3(0, 0, 2.7), size: new THREE.Vector3(26.16, 28.16, 7) }
   group.userData.updateSim = ({ r = 220, g = 60, b = 60, powered = false }) => {
-    const hex = new THREE.Color(
+    const sensed = new THREE.Color().setRGB(
       THREE.MathUtils.clamp(r / 255, 0, 1),
       THREE.MathUtils.clamp(g / 255, 0, 1),
       THREE.MathUtils.clamp(b / 255, 0, 1),
+      THREE.SRGBColorSpace,
     )
-    haloMat.color.copy(hex)
-    haloMat.emissive.copy(hex)
-    haloMat.emissiveIntensity = powered ? 1.8 : 0.25
+    haloMat.color.copy(sensed)
+    haloMat.emissive.copy(sensed)
+    haloMat.emissiveIntensity = powered ? 0.9 : 0.15
+    glowMat.color.copy(sensed)
+    glowMat.opacity = powered ? 1 : 0.25
     whiteLed.userData.lensMat.emissive.set(powered ? '#fef08a' : '#000000')
     whiteLed.userData.lensMat.emissiveIntensity = powered ? 2.4 : 0
   }
+  group.userData.updateSim({})
   return group
 }
 
@@ -2741,53 +2841,89 @@ function buildImuSensor() {
   const W = 28
   const H = 30
   const T = 1.6
-  const holes = [[-10.2, -10.8], [10.2, -10.8]]
+  const chipY = -2.5
 
-  addChamferedPcb(group, W, H, T, 2.2, '#144fa6', holes, 1.55)
+  addChamferedPcb(group, W, H, T, 2.2, '#144fa6', [[-10.2, -10.8], [10.2, -10.8]], 1.55)
 
-  const frontTex = makeCanvasTexture(512, 550, (ctx, cw, ch) => {
-    ctx.clearRect(0, 0, cw, ch)
-    ctx.fillStyle = '#eff6ff'
-    ctx.strokeStyle = '#eff6ff'
-    ctx.font = 'bold 34px Arial, sans-serif'
-    ctx.textAlign = 'center'
-    ctx.fillText('MPU6050', cw * 0.5, ch * 0.16)
-    ctx.font = 'bold 22px monospace'
-    ctx.fillText('IMU GYRO 6-AXIS', cw * 0.5, ch * 0.89)
-    // X / Y axis arrows on silkscreen
-    ctx.lineWidth = 6
-    ctx.beginPath()
-    ctx.moveTo(cw * 0.24, ch * 0.64)
-    ctx.lineTo(cw * 0.44, ch * 0.64)
-    ctx.moveTo(cw * 0.24, ch * 0.64)
-    ctx.lineTo(cw * 0.24, ch * 0.44)
-    ctx.stroke()
-    ctx.font = 'bold 26px monospace'
-    ctx.fillText('X', cw * 0.48, ch * 0.66)
-    ctx.fillText('Y', cw * 0.24, ch * 0.40)
+  addSilkscreen(group, W, H, T, pen => {
+    pen.text('MPU6050', 0, -10.3, 1.7)
+    pen.text('IMU GYRO 6-AXIS', 0, -13, 0.9)
+    pen.text('GND', -3, 4.2, 0.75)
+    pen.text('S', 0, 4.2, 0.75)
+    pen.text('VCC', 3, 4.2, 0.75)
+    // Measuring axes
+    pen.line([[-11.4, -2.6], [-11.4, -6.8], [-7.2, -6.8]], 0.3)
+    pen.line([[-12.1, -3.5], [-11.4, -2.6], [-10.7, -3.5]], 0.3)
+    pen.line([[-8.1, -6.1], [-7.2, -6.8], [-8.1, -7.5]], 0.3)
+    pen.text('Y', -11.4, -1.5, 1)
+    pen.text('X', -6.2, -6.8, 1)
+    pen.text('R1', -9.8, 6.4, 0.8)
+    pen.text('R2', -9.8, 0.8, 0.8)
+    pen.text('U2', 9.8, 5.4, 0.8)
+    pen.text('C1', 9.8, -0.2, 0.8)
+    pen.text('PWR', 9.8, -7.5, 0.8)
   })
-  addPlane(group, W, H, 0, 0, T / 2 + 0.04, new THREE.MeshBasicMaterial({ map: frontTex, transparent: true }))
+  addSilkscreen(group, W, H, T, pen => {
+    pen.text('MPU6050', 0, -1, 1.8)
+    pen.text('IMU GYRO 6-AXIS', 0, -3.8, 0.95)
+    pen.text('GND', -2.8, 8, 0.8)
+    pen.text('S', 0, 8, 0.8)
+    pen.text('VCC', 2.8, 8, 0.8)
+  }, { side: -1 })
 
-  // Center QFN-24 MEMS Gyro IC
-  addBox(group, 6.2, 6.2, 1.4, 0, -2.5, T / 2 + 0.7, stdMat('#161b22', 0.4, 0.22), 0.3)
-  const pwrLed = addSmdLed(group, 7.6, -2.5, T / 2, 0, '#4ade80', 1.0)
+  // 4 x 4 mm QFN package with six pads on each side
+  const batch = createBatch(group, (x, y, z) => new THREE.Vector3(x, y, z + T / 2))
+  batch.box('plastic', '#17191d', 0, chipY, 4.6, 4.6, 0.08, 1, { r: 0.08 })
+  for (let i = 0; i < 6; i++) {
+    const along = (i - 2.5) * 0.62
+    for (const side of [-1, 1]) {
+      batch.box('metal', '#d5d9da', along, chipY + side * 2.42, 0.34, 0.5, 0, 0.24)
+      batch.box('metal', '#d5d9da', side * 2.42, chipY + along, 0.5, 0.34, 0, 0.24)
+    }
+  }
+  batch.flush()
+  const markTex = makeCanvasTexture(220, 220, (ctx, cw, ch) => {
+    ctx.clearRect(0, 0, cw, ch)
+    ctx.fillStyle = '#b9bec4'
+    ctx.font = 'bold 40px Arial, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.fillText('MPU-6050', cw / 2, ch * 0.56)
+    ctx.beginPath()
+    ctx.arc(32, 32, 11, 0, Math.PI * 2)
+    ctx.fill()
+  })
+  addPlane(group, 4.4, 4.4, 0, chipY, T / 2 + 1.12, new THREE.MeshBasicMaterial({ map: markTex, transparent: true }))
+
+  addSmdResistor(group, -9.8, 4.8, T / 2, 0, '472', 1.05)
+  addSmdResistor(group, -9.8, 2.4, T / 2, 0, '472', 1.05)
+  addSot23(group, 9.8, 2.8, T / 2)
+  addSmdCapacitor(group, 9.8, -1.9, T / 2, 0, 1.05)
+  const pwrLed = addSmdLed(group, 9.8, -5.8, T / 2, 0, '#2f8f58', 1.05)
 
   // Floating 3D attitude indicator gimbal tilting live with Pitch/Roll/Yaw
   const gimbal = new THREE.Group()
-  gimbal.position.set(0, -2.5, T / 2 + 4.4)
-  const ringMat = stdMat('#38bdf8', 0.25, 0.5, { emissive: new THREE.Color('#0284c7'), emissiveIntensity: 0.7 })
-  const needleMat = stdMat('#f97316', 0.25, 0.3, { emissive: new THREE.Color('#ea580c'), emissiveIntensity: 0.6 })
-  const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(4.4, 0.45, 10, 28), ringMat)
-  const arrowMesh = new THREE.Mesh(new THREE.ConeGeometry(1.2, 3.6, 12), needleMat)
-  arrowMesh.position.set(0, 3.2, 0)
-  gimbal.add(ringMesh, arrowMesh)
+  gimbal.position.set(0, chipY, T / 2 + 4.4)
+  const ringMat = stdMat('#38bdf8', 0.25, 0.2, { emissive: new THREE.Color('#0284c7'), emissiveIntensity: 0.7 })
+  const needleMat = stdMat('#f97316', 0.3, 0.1, { emissive: new THREE.Color('#ea580c'), emissiveIntensity: 0.6 })
+  gimbal.add(new THREE.Mesh(mergeGeometries([
+    new THREE.TorusGeometry(4.4, 0.26, 12, 56),
+    new THREE.CylinderGeometry(0.16, 0.16, 1.6, 10).rotateZ(Math.PI / 2).translate(-3.5, 0, 0),
+    new THREE.CylinderGeometry(0.16, 0.16, 1.6, 10).rotateZ(Math.PI / 2).translate(3.5, 0, 0),
+  ]), ringMat))
+  const pointer = new THREE.Mesh(new THREE.ConeGeometry(1.15, 2.7, 24).scale(1, 1, 0.45), needleMat)
+  pointer.position.set(0, 3.7, 0)
+  gimbal.add(pointer)
   group.add(gimbal)
 
   addJst20Connector(group, 0, 10.6, T / 2, 0)
+  const joints = createBatch(group)
+  for (const x of [-2, 0, 2]) addBackJoint(joints, x, 5.85, T)
+  joints.flush()
   addPinAnchor(group, 'JST 2.0', 0, 13.2, T / 2 + 2.55, {
     exitDir: [0, 1, 0], rowAxis: [1, 0, 0], sideEntry: true, pinPitch: 2.0,
   })
 
+  group.userData.frame = { origin: new THREE.Vector3(0, 0, 2.8), size: new THREE.Vector3(28.16, 30.16, 7.2) }
   group.userData.updateSim = ({ pitch = 0, roll = 0, yaw = 0, powered = false }) => {
     gimbal.rotation.set(
       THREE.MathUtils.degToRad(pitch),
@@ -2796,7 +2932,7 @@ function buildImuSensor() {
       'YXZ',
     )
     pwrLed.userData.lensMat.emissive.set(powered ? '#22c55e' : '#000000')
-    pwrLed.userData.lensMat.emissiveIntensity = powered ? 2.4 : 0
+    pwrLed.userData.lensMat.emissiveIntensity = powered ? 1.6 : 0
     ringMat.emissiveIntensity = powered ? 1.2 : 0.25
   }
   return group
