@@ -16,6 +16,8 @@ Run `npm run build` to build both pages.
 ## NKP_ONE board model
 
 - `nkp-one-three.js` — detailed Three.js model of the board, measured from product photos
+- `basic-parts.js` — Three.js models of the LED, resistor, switch, DHT22, 74HC00 and servo
+- `mesh-batch.js` — merges the small static pieces of a model into one mesh per finish
 - `nkp-three.js` — rotatable, zoomable preview that shows the NKP_ONE or NKP_V2 model
 - `nkp-board.js` — pin and control positions, which must match the model
 - `nkp-model.js` — 2D board-library thumbnail
