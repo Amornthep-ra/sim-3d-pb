@@ -4,6 +4,10 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 const colors = ['#38bdf8', '#34d399', '#f8a960', '#bc9cfc']
 const strands = ['#ef4444', '#f1f5f9', '#1e293b']
 const selectedStrands = ['#fca5a5', '#ffffff', '#cbd5e1']
+// Red, white and black sit at VCC, signal and GND. On every JST socket VCC is on the
+// positive side of the row axis, which is where the modules print it.
+const strandSides = [1, 0, -1]
+const ribbonGap = 2.5
 const servoStrands = ['#eab308', '#ef4444', '#1e293b']
 const selectedServoStrands = ['#fef08a', '#fca5a5', '#cbd5e1']
 
@@ -118,6 +122,25 @@ function cablePath(anchors) {
     addLine(current, anchors[anchors.length - 1])
   }
   return curve
+}
+
+// Points between both ends of a flat cable, each with the ribbon's turn in radians.
+// Sockets that face opposite ways get half a twist on the longest span, so the strands
+// pass over each other instead of swapping pins.
+function ribbonSteps(centers, startTurn, endTurn) {
+  const steps = centers.map(point => ({ point, turn: startTurn }))
+  if (startTurn !== endTurn) {
+    const spans = centers.slice(1).map((point, i) => point.distanceTo(centers[i]))
+    const longest = spans.indexOf(Math.max(...spans))
+    const reach = Math.min(0.3, 16 / Math.max(spans[longest], 1))
+    const twist = [-1, -1 / 3, 1 / 3, 1].map((along, i) => ({
+      point: centers[longest].clone().lerp(centers[longest + 1], 0.5 + along * reach),
+      turn: THREE.MathUtils.lerp(startTurn, endTurn, i / 3),
+    }))
+    steps.forEach((step, i) => { if (i > longest) step.turn = endTurn })
+    steps.splice(longest + 1, 0, ...twist)
+  }
+  return steps.slice(1, -1)
 }
 
 function cableGeometry(path, radius, preview) {
@@ -345,21 +368,25 @@ export function createLabWires(scene) {
         const endCenter = sockB.pos.clone().addScaledVector(plugB.exitDir, plugB.exitOffset)
         centerCurve = cablePath([startCenter, ...via, endCenter])
 
-        // Keep the 3-wire ribbon untwisted along the span while entering each exact pin hole.
+        // Every strand enters its own pin hole at both ends.
         const chord = endCenter.clone().sub(startCenter)
         const ribbonPerp = new THREE.Vector3(-chord.y, chord.x, 0)
         if (ribbonPerp.lengthSq() < 1e-4) ribbonPerp.set(0, 1, 0)
         else ribbonPerp.normalize()
-        const signA = plugA.rowAxis.dot(ribbonPerp) >= 0 ? 1 : -1
-        const signB = plugB.rowAxis.dot(ribbonPerp) >= 0 ? 1 : -1
+        const turnOf = plug => plug.rowAxis.dot(ribbonPerp) >= 0 ? 0 : Math.PI
+        const steps = ribbonSteps([startCenter, ...via, endCenter], turnOf(plugA), turnOf(plugB))
 
         const palette = selected ? selectedStrands : strands
         const wireRadius = selected ? 1.55 : 1.1
         palette.forEach((color, idx) => {
-          const offsetIdx = idx - 1
-          const strandStart = startCenter.clone().addScaledVector(plugA.rowAxis, offsetIdx * signA * plugA.pinPitch)
-          const strandEnd = endCenter.clone().addScaledVector(plugB.rowAxis, offsetIdx * signB * plugB.pinPitch)
-          const strandWaypoints = via.map(wp => wp.clone().addScaledVector(ribbonPerp, offsetIdx * 2.5))
+          const side = strandSides[idx]
+          const strandStart = startCenter.clone().addScaledVector(plugA.rowAxis, side * plugA.pinPitch)
+          const strandEnd = endCenter.clone().addScaledVector(plugB.rowAxis, side * plugB.pinPitch)
+          const strandWaypoints = steps.map(({ point, turn }) => {
+            const strand = point.clone().addScaledVector(ribbonPerp, side * ribbonGap * Math.cos(turn))
+            strand.z += side * ribbonGap * Math.sin(turn)
+            return strand
+          })
           const strandAnchors = [strandStart, ...strandWaypoints, strandEnd]
           const strandPath = cablePath(strandAnchors)
           const geo = cableGeometry(strandPath, wireRadius, false)
