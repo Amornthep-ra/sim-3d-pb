@@ -253,3 +253,77 @@ test('Blockly jigsaw NKP_ONE & Smart Farm blocks compile and run end-to-end', as
   assert.deepEqual(sim.output('write')[0], ['GPIO32', 1])
   assert.ok(sim.output('oled').flat().includes('S=777'))
 })
+
+test('DHT_ESP32 library (#include "DHT.h", DHT class, methods, constants, and isnan) works', () => {
+  const sim = simulate(`
+    #include "DHT.h"
+    #define DHTPIN 33
+    #define DHTTYPE DHT11
+    DHT DhtSensor1(DHTPIN, DHTTYPE);
+    DHT DhtSensor2(32, AM2302);
+
+    void setup() {
+      Serial.begin(115200);
+      DhtSensor1.begin();
+      DhtSensor2.begin(55);
+      float tC = DhtSensor1.readTemperature();
+      float tF = DhtSensor1.readTemperature(true);
+      float h = DhtSensor1.readHumidity();
+      float t2 = DhtSensor2.readTemperature();
+      float hiC = DhtSensor1.computeHeatIndex(tC, h, false);
+      if (!isnan(tC) && DhtSensor1.read()) {
+        Serial.println("T1=" + tC + ",F1=" + tF + ",H1=" + h);
+        Serial.println("T2=" + t2 + ",C2F=" + DhtSensor1.convertCtoF(25) + ",F2C=" + DhtSensor1.convertFtoC(77));
+        Serial.println("HI=" + hiC);
+      }
+    }
+    void loop() {}
+  `, {
+    read(fn, pin) {
+      if (fn === 'dhtReadTemp' && pin === 'GPIO33') return 30
+      if (fn === 'dhtReadHumid' && pin === 'GPIO33') return 70
+      if (fn === 'dhtReadTemp' && pin === 'GPIO32') return 24.5
+      return 0
+    },
+  })
+  sim.step(6)
+  assert.deepEqual(sim.output('mode'), [['GPIO33', 'INPUT_PULLUP'], ['GPIO32', 'INPUT_PULLUP']])
+  const lines = sim.output('serial').flat()
+  assert.equal(lines[0], 'T1=30.00,F1=86.00,H1=70.00')
+  assert.equal(lines[1], 'T2=24.50,C2F=77.00,F2C=25.00')
+  assert.ok(lines[2].startsWith('HI=35.'))
+  // Real ESP32 input-only pins (GPIO34/35/39 = A1/A3/A0) cannot drive DHT start pulse
+  assert.throws(() => compile('#include "DHT.h"\nDHT d(A0, DHT11);\nvoid setup(){d.begin();}\nvoid loop(){}'), /อินพุตเท่านั้น/)
+  assert.throws(() => compile('#include "DHT.h"\nDHT d(39, DHT11);\nvoid setup(){d.begin();}\nvoid loop(){}'), /อินพุตเท่านั้น/)
+})
+
+test('DHT_ESP32 Blockly blocks generate DHT.h code and execute end-to-end', async () => {
+  const { buildTemplateWorkspaceState, compileBlocklyStateToCode } = await import('../../arduino/blockly-defs.js')
+  const state = buildTemplateWorkspaceState({
+    setup: [
+      { type: 'DHT_ESP32_Setup', fields: { instance: 'DhtSensor1', dht_type: 'DHT22', pin: '32' } },
+    ],
+    loop: [
+      { type: 'nkp_var_decl', fields: { TYPE: 'float', NAME: 't' }, inputs: { VALUE: { block: { type: 'DHT_ESP32_readTemp', fields: { instance: 'DhtSensor1' } } } } },
+      { type: 'nkp_var_decl', fields: { TYPE: 'float', NAME: 'h' }, inputs: { VALUE: { block: { type: 'DHT_ESP32_readHumid', fields: { instance: 'DhtSensor1' } } } } },
+      { type: 'serial_println', inputs: { TEXT: { block: { type: 'nkp_text_join', inputs: { A: { block: { type: 'nkp_var_get', fields: { NAME: 't' } } }, B: { block: { type: 'nkp_text_join', inputs: { A: { block: { type: 'nkp_text', fields: { TEXT: '/' } } }, B: { block: { type: 'nkp_var_get', fields: { NAME: 'h' } } } } } } } } } } },
+      { type: 'nkp_delay', inputs: { MS: { block: { type: 'nkp_number', fields: { NUM: 1000 } } } } },
+    ],
+  })
+  const code = compileBlocklyStateToCode(state)
+  assert.match(code, /#include "DHT\.h"/)
+  assert.match(code, /DHT DhtSensor1\(32, DHT22\);/)
+  assert.match(code, /DhtSensor1\.begin\(\);/)
+  assert.match(code, /DhtSensor1\.readTemperature\(\)/)
+  assert.match(code, /DhtSensor1\.readHumidity\(\)/)
+
+  const sim = simulate(code, {
+    read(fn, pin) {
+      assert.equal(pin, 'GPIO32')
+      return fn === 'dhtReadTemp' ? 28.5 : 64.2
+    },
+  })
+  sim.step(6)
+  assert.deepEqual(sim.output('mode'), [['GPIO32', 'INPUT_PULLUP']])
+  assert.equal(sim.output('serial').flat()[0], '28.50/64.20')
+})

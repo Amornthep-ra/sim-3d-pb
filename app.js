@@ -498,7 +498,7 @@ function loadExample(preset) {
       const fan = place('mini_fan', center, left - 225)
       const resistor = place('resistor', center + 175)
       const lamp = place('led', center + 175, left - 225)
-      wire(temp.pins['JST 2.0'], board.pins.A0, 'jst')
+      wire(temp.pins['JST 2.0'], board.pins.A5, 'jst')
       wire(light.pins['JST 2.0'], board.pins.A1, 'jst')
       wire(relay.pins['JST 2.0'], board.pins.A2, 'jst')
       wire(board.pins['5V'], relay.pins.C)
@@ -519,7 +519,8 @@ function loadExample(preset) {
         ? mountOnStorageTank(sensor, host, { silent: true })
         : bindSensorToEnvironment(sensor, host)
       if (!paired) throw Error('จับคู่เซ็นเซอร์ไม่ได้')
-      wire(sensor.pins['JST 2.0'], board.pins.A0, 'jst')
+      const sensorPort = preset.sensor === 'dht11' ? board.pins.A5 : board.pins.A0
+      wire(sensor.pins['JST 2.0'], sensorPort, 'jst')
       let supply = board.pins.M1
       if (preset.relay) {
         const relay = place('relay01', center + 130)
@@ -2005,9 +2006,8 @@ $('kit-ds18b20').onclick = () => addProbeLab('tank', true)
 $('add-pot').onclick = () => addProbeLab('pot', false)
 $('add-soil-kit').onclick = () => addProbeLab('pot', true)
 
-function findAvailableAnalogPort() {
-  for (let index = 0; index <= 8; index++) {
-    const portName = 'A' + index
+function findAvailableAnalogPort(preferredPorts = ['A0', 'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8']) {
+  for (const portName of preferredPorts) {
     const port = units[0]?.pins[portName]
     if (port && !connections.some(connection => connection.a === port || connection.b === port)) return port
   }
@@ -2049,9 +2049,10 @@ function addClimateChamber(withSensor) {
   cancelPin()
   const chamber = addUnit('climate_chamber')
   if (withSensor) {
-    const port = findAvailableAnalogPort()
+    // DHT_ESP32 requires a bidirectional ESP32 GPIO (exclude input-only A0/39, A1/34, A3/35).
+    const port = findAvailableAnalogPort(['A5', 'A2', 'A4', 'A6', 'A7', 'A8'])
     if (!port) {
-      $('dht-help').textContent = 'ทุกพอร์ต A0–A8 ถูกใช้งานอยู่ เพิ่มเฉพาะห้องจำลอง แล้วต่อ DHT11/DHT22 ที่พอร์ตว่าง'
+      $('dht-help').textContent = 'ทุกพอร์ต I/O สำหรับ DHT (A2, A4–A8) ถูกใช้งานอยู่ เพิ่มเฉพาะห้องจำลอง แล้วต่อ DHT11/DHT22 ที่พอร์ตว่าง'
       setDrawerTab('controls')
       chamber.controlCard?.scrollIntoView({block:'nearest'})
       return

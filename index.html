@@ -260,7 +260,7 @@
             <tbody id="manual-wiring-tbody">
               <tr data-wire="jst"><td>LDR01 (แสง)</td><td>A0–A8 (เช่น 35)</td><td><span class="wire-badge is-jst">JST 2.0</span></td><td>อ่านค่า Analog ยิ่งสว่างค่ายิ่งเปลี่ยน</td></tr>
               <tr data-wire="jst"><td>Soil01 (ความชื้นดิน)</td><td>A0–A8 (เช่น 34)</td><td><span class="wire-badge is-jst">JST 2.0</span></td><td>ใช้คู่กับกระถางจำลองเพื่อทดสอบรดน้ำ</td></tr>
-              <tr data-wire="jst jumper"><td>DHT11 (อุณหภูมิ/ความชื้น)</td><td>GPIO (เช่น 4)</td><td><span class="wire-badge is-jst">JST 2.0</span> <span class="wire-badge is-jumper">จัมเปอร์</span></td><td>ตั้งค่า <code>dhtSetup(pin, DHT11)</code></td></tr>
+              <tr data-wire="jst jumper"><td>DHT11 (อุณหภูมิ/ความชื้น)</td><td>A5 (33), A2 (32), A4 (25), A6–A8</td><td><span class="wire-badge is-jst">JST 2.0</span> <span class="wire-badge is-jumper">จัมเปอร์</span></td><td>ใช้ไลบรารี <code>#include "DHT.h"</code> → <code>DHT DhtSensor1(33, DHT11);</code> และ <code>DhtSensor1.begin();</code> (ไม่ใช้ขาอินพุตอย่างเดียว A0/A1/A3)</td></tr>
               <tr data-wire="jst jumper"><td>DS18B20 (อุณหภูมิน้ำ)</td><td>GPIO (เช่น 15)</td><td><span class="wire-badge is-jst">JST 2.0</span> <span class="wire-badge is-jumper">จัมเปอร์</span></td><td>ใช้วัดอุณหภูมิน้ำในถังจำลอง</td></tr>
               <tr data-wire="jumper"><td>IR Sensor (ตรวจจับวัตถุ)</td><td>GPIO / A0–A8</td><td><span class="wire-badge is-jumper">จัมเปอร์</span></td><td>ปรับระยะและ Trimpot ในแผงอุปกรณ์</td></tr>
               <tr data-wire="jumper"><td>ปั๊มน้ำ 3–6V</td><td>M1 / M2 และ GND</td><td><span class="wire-badge is-jumper">จัมเปอร์</span></td><td>ขั้ว + เข้า M1/M2, ขั้ว - เข้า GND สั่งงานด้วย <code>motor(ch, speed)</code></td></tr>

@@ -38,6 +38,20 @@ const ULTRASONIC_PINS = [
   ['A6 (27)', '27'], ['A7 (26)', '26'], ['A8 (13)', '13'],
 ]
 
+const DHT_PINS = [
+  ['33 (A5)', '33'], ['32 (A2)', '32'], ['25 (A4)', '25'],
+  ['27 (A6)', '27'], ['26 (A7)', '26'], ['13 (A8)', '13'],
+  ['23 (SERVO1)', '23'], ['19 (SERVO2)', '19'],
+  ['18 (SERVO3)', '18'], ['5 (SERVO4)', '5'],
+]
+
+const DHT_TYPES = [
+  ['DHT11', 'DHT11'],
+  ['DHT22', 'DHT22'],
+  ['AM2302', 'AM2302'],
+  ['RHT03', 'RHT03'],
+]
+
 // Colors tuned to match the PuppyBot / NKP_ONE dark Blockly reference palette
 export const CATEGORY_COLORS = {
   nkp: '#d97706',
@@ -247,6 +261,63 @@ export function registerNkpBlocks() {
     },
   }
   arduinoGenerator.forBlock['sf_ldr_read'] = block => [`analogRead(${block.getFieldValue('PIN')})`, ORDER_ATOMIC]
+
+  // ── 3b. DHT_ESP32 Library (from PrinceBot-Ratthanin/DHT_ESP32) ──
+  Blockly.Blocks['DHT_ESP32_Setup'] = {
+    init() {
+      this.appendDummyInput()
+        .appendField(new Blockly.FieldTextInput('DhtSensor1'), 'instance')
+        .appendField('Setup')
+        .appendField(new Blockly.FieldDropdown(DHT_TYPES), 'dht_type')
+        .appendField('pin')
+        .appendField(new Blockly.FieldDropdown(DHT_PINS), 'pin')
+      this.setInputsInline(true)
+      this.setPreviousStatement(true, null)
+      this.setNextStatement(true, null)
+      this.setColour(CATEGORY_COLORS.smartfarm)
+      this.setTooltip('ตั้งค่าเซนเซอร์ DHT11 / DHT22 ด้วยไลบรารี DHT_ESP32 (#include "DHT.h")')
+    },
+  }
+  arduinoGenerator.forBlock['DHT_ESP32_Setup'] = block => {
+    const inst = sanitizeVarName(block.getFieldValue('instance'), 'DhtSensor1')
+    const dhtType = block.getFieldValue('dht_type') || 'DHT11'
+    const pin = block.getFieldValue('pin') || '33'
+    arduinoGenerator._includes?.add('#include "DHT.h"')
+    arduinoGenerator._dhtDecls?.set(inst, `DHT ${inst}(${pin}, ${dhtType});`)
+    return `${inst}.begin();\n`
+  }
+
+  Blockly.Blocks['DHT_ESP32_readTemp'] = {
+    init() {
+      this.appendDummyInput()
+        .appendField(new Blockly.FieldTextInput('DhtSensor1'), 'instance')
+        .appendField('read temperature °C')
+      this.setInputsInline(true)
+      this.setOutput(true, 'Number')
+      this.setColour(CATEGORY_COLORS.smartfarm)
+      this.setTooltip('อ่านอุณหภูมิ (°C) จาก DHT_ESP32 (.readTemperature())')
+    },
+  }
+  arduinoGenerator.forBlock['DHT_ESP32_readTemp'] = block => {
+    const inst = sanitizeVarName(block.getFieldValue('instance'), 'DhtSensor1')
+    return [`${inst}.readTemperature()`, ORDER_ATOMIC]
+  }
+
+  Blockly.Blocks['DHT_ESP32_readHumid'] = {
+    init() {
+      this.appendDummyInput()
+        .appendField(new Blockly.FieldTextInput('DhtSensor1'), 'instance')
+        .appendField('read humidity %')
+      this.setInputsInline(true)
+      this.setOutput(true, 'Number')
+      this.setColour(CATEGORY_COLORS.smartfarm)
+      this.setTooltip('อ่านความชื้นสัมพัทธ์ (%) จาก DHT_ESP32 (.readHumidity())')
+    },
+  }
+  arduinoGenerator.forBlock['DHT_ESP32_readHumid'] = block => {
+    const inst = sanitizeVarName(block.getFieldValue('instance'), 'DhtSensor1')
+    return [`${inst}.readHumidity()`, ORDER_ATOMIC]
+  }
 
   Blockly.Blocks['sf_dht_temp'] = {
     init() {
@@ -1079,7 +1150,7 @@ export const EMPTY_BLOCKLY_STATE = buildTemplateWorkspaceState({})
 function actuatorWorkspace(pin, variable, home = false) {
   const fan = variable === 'temp'
   const [reader, label, device] = {
-    temp: ['sf_dht_temp', 'Air C: ', 'Fan'],
+    temp: ['DHT_ESP32_readTemp', 'Air C: ', 'Fan'],
     soil: ['sf_soil_read', 'Soil ADC: ', 'Pump'],
     light: ['sf_ldr_read', 'Light ADC: ', 'LED'],
   }[variable]
@@ -1107,13 +1178,20 @@ function actuatorWorkspace(pin, variable, home = false) {
     globals: fan ? [{ type: 'nkp_global_var', fields: { TYPE: 'int', NAME: 'fanOn' }, inputs: { VALUE: blkNum(0) } }] : [],
     setup: [
       { type: 'serial_begin', fields: { BAUD: '115200' } },
+      ...(fan ? [{ type: 'DHT_ESP32_Setup', fields: { instance: 'DhtSensor1', dht_type: 'DHT11', pin: '33' } }] : []),
       { type: 'nkp_pin_mode', fields: { PIN: pin, MODE: 'OUTPUT' } },
       ...(home ? [{ type: 'nkp_pin_mode', fields: { PIN: 'A4', MODE: 'OUTPUT' } }] : []),
     ],
     loop: [
       {
         type: 'nkp_var_decl', fields: { TYPE: fan ? 'float' : 'int', NAME: variable },
-        inputs: { VALUE: { block: { type: reader, fields: { PIN: 'A0' } } } },
+        inputs: {
+          VALUE: {
+            block: fan
+              ? { type: reader, fields: { instance: 'DhtSensor1' } }
+              : { type: reader, fields: { PIN: 'A0' } },
+          },
+        },
       },
       { type: 'serial_println', inputs: { TEXT: blkJoin(blkText(label), blkVar(variable)) } },
       { type: 'oled_clear' },
@@ -1146,10 +1224,11 @@ export const BLOCK_TEMPLATES = [
     blockly: buildTemplateWorkspaceState({
       setup: [
         { type: 'serial_begin', fields: { BAUD: '115200' } },
+        { type: 'DHT_ESP32_Setup', fields: { instance: 'DhtSensor1', dht_type: 'DHT11', pin: '33' } },
       ],
       loop: [
-        { type: 'nkp_var_decl', fields: { TYPE: 'float', NAME: 'temp' }, inputs: { VALUE: { block: { type: 'sf_dht_temp', fields: { PIN: 'A0' } } } } },
-        { type: 'nkp_var_decl', fields: { TYPE: 'float', NAME: 'humid' }, inputs: { VALUE: { block: { type: 'sf_dht_humid', fields: { PIN: 'A0' } } } } },
+        { type: 'nkp_var_decl', fields: { TYPE: 'float', NAME: 'temp' }, inputs: { VALUE: { block: { type: 'DHT_ESP32_readTemp', fields: { instance: 'DhtSensor1' } } } } },
+        { type: 'nkp_var_decl', fields: { TYPE: 'float', NAME: 'humid' }, inputs: { VALUE: { block: { type: 'DHT_ESP32_readHumid', fields: { instance: 'DhtSensor1' } } } } },
         {
           type: 'serial_println',
           inputs: {
@@ -1190,6 +1269,8 @@ export const BLOCK_TEMPLATES = [
 export function compileWorkspaceToCode(workspace) {
   registerNkpBlocks()
   arduinoGenerator._resetLoopSeq?.()
+  arduinoGenerator._includes = new Set()
+  arduinoGenerator._dhtDecls = new Map()
   const tops = workspace.getTopBlocks(true)
   const globals = []
   let setupBody = ''
@@ -1207,12 +1288,16 @@ export function compileWorkspaceToCode(workspace) {
     }
   }
 
+  const includes = [...arduinoGenerator._includes]
+  const dhtDecls = [...arduinoGenerator._dhtDecls.values()]
   const cleanSetup = setupBody.replace(/\n+$/, '')
   const cleanLoop = loopBody.replace(/\n+$/, '')
-  if (!globals.length && !cleanSetup.trim() && !cleanLoop.trim()) return EMPTY_SKETCH
+  if (!includes.length && !dhtDecls.length && !globals.length && !cleanSetup.trim() && !cleanLoop.trim()) return EMPTY_SKETCH
 
   return [
     '// Generated by Block Code (NKP_ONE & Smart_Farm)',
+    ...includes,
+    ...dhtDecls,
     ...globals,
     'void setup() {',
     cleanSetup || '  // ลากบล็อกมาวางใน Setup',
@@ -1270,8 +1355,9 @@ export const TOOLBOX = {
       contents: [
         { kind: 'block', type: 'sf_soil_read' },
         { kind: 'block', type: 'sf_ldr_read' },
-        { kind: 'block', type: 'sf_dht_temp' },
-        { kind: 'block', type: 'sf_dht_humid' },
+        { kind: 'block', type: 'DHT_ESP32_Setup' },
+        { kind: 'block', type: 'DHT_ESP32_readTemp' },
+        { kind: 'block', type: 'DHT_ESP32_readHumid' },
         { kind: 'block', type: 'sf_ds18_temp' },
         { kind: 'block', type: 'sf_relay_module' },
         { kind: 'block', type: 'sf_led_module' },
