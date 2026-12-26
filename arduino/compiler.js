@@ -252,7 +252,7 @@ export function compile(code, board = nkpBoard) {
     }
     if (at('(')) {
       const args = argumentsList()
-      if (['SW1', 'sw1', 'buttonRead', 'knobRead'].includes(name)) {
+      if (['SW1', 'sw1', 'buttonRead', 'knobRead', 'bh1750Begin', 'sht31Begin', 'bh1750ReadLux', 'sht31ReadTemp', 'sht31ReadHumid'].includes(name)) {
         arity(name, args, 0, line)
         return { kind: 'hwRead', fn: name, pin: '', line }
       }
@@ -689,7 +689,16 @@ export function compile(code, board = nkpBoard) {
       } else {
         const name = id()
         if (take('.')) node = methodCall(name, line)
-        else if (at('(')) node = call(name, line)
+        else if (at('(')) {
+          // These simulator-backed Smart Farm setup calls are valid as
+          // statements as well as value expressions.
+          if (['bh1750Begin', 'sht31Begin', 'bh1750ReadLux', 'sht31ReadTemp', 'sht31ReadHumid'].includes(name)) {
+            const args = argumentsList()
+            arity(name, args, 0, line)
+            expect(';')
+            node = { kind: 'exprStmt', expr: { kind: 'hwRead', fn: name, pin: '', line }, line }
+          } else node = call(name, line)
+        }
         else fail(line, 'คำสั่งที่ยังไม่รองรับ ' + name)
       }
     } else {

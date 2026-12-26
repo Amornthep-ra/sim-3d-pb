@@ -52,6 +52,15 @@ const DHT_TYPES = [
   ['RHT03', 'RHT03'],
 ]
 
+// Smart Farm-KBIDE exposes these blocks with numeric GPIO fields.  Keep the
+// choices constrained to pins that actually exist on NKP_ONE.
+const SMART_FARM_GPIO_PINS = [
+  ['GPIO32 (A2)', '32'], ['GPIO33 (A5)', '33'], ['GPIO27 (A6)', '27'],
+  ['GPIO26 (A7)', '26'], ['GPIO25 (A4)', '25'], ['GPIO23 (SERVO1)', '23'],
+  ['GPIO19 (SERVO2)', '19'], ['GPIO18 (SERVO3)', '18'], ['GPIO5 (SERVO4)', '5'],
+  ['GPIO15 (SW1)', '15'], ['GPIO13 (A8)', '13'],
+]
+
 // Colors tuned to match the PuppyBot / NKP_ONE dark Blockly reference palette
 export const CATEGORY_COLORS = {
   nkp: '#d97706',
@@ -391,6 +400,101 @@ export function registerNkpBlocks() {
   }
   arduinoGenerator.forBlock['sf_led_module'] = block =>
     `digitalWrite(${block.getFieldValue('PIN')}, ${block.getFieldValue('STATUS')});\n`
+
+  // Smart_Farm-KBIDE compatibility.  These names and input names are kept so
+  // exported KBIDE workspaces can be loaded without rewriting their blocks.
+  // Relay/LED use value inputs in the original extension; a literal pin also
+  // receives its required pinMode automatically in generated setup code.
+  const smartFarmOutput = (block, kind) => {
+    const pin = numVal(block, 'pin', '0')
+    const status = numVal(block, 'status', 'LOW')
+    if (/^(?:[0-9]+|A[0-8]|M[12])$/.test(pin)) arduinoGenerator._smartFarmOutputPins?.add(pin)
+    return `digitalWrite(${pin}, ${status});\n`
+  }
+  for (const [type, label] of [['Relay_module', 'Relay_module'], ['LED_module', 'LED_module']]) {
+    Blockly.Blocks[type] = {
+      init() {
+        this.appendValueInput('pin').setCheck('Number').appendField(label + ' pin:')
+        this.appendValueInput('status').setCheck(['Number', 'Boolean']).appendField('Status:')
+        this.setInputsInline(true)
+        this.setPreviousStatement(true, null)
+        this.setNextStatement(true, null)
+        this.setColour(CATEGORY_COLORS.smartfarm)
+        this.setTooltip('บล็อกที่เข้ากันได้กับ Smart_Farm-KBIDE; ตั้ง pinMode ให้อัตโนมัติเมื่อระบุพินเป็นตัวเลข')
+      },
+    }
+    arduinoGenerator.forBlock[type] = block => smartFarmOutput(block, type)
+  }
+
+  const registerLegacyAnalog = (type, label) => {
+    Blockly.Blocks[type] = {
+      init() {
+        this.appendDummyInput().appendField(label).appendField('pin:')
+          .appendField(new Blockly.FieldDropdown(SMART_FARM_GPIO_PINS), 'pin')
+        this.setInputsInline(true)
+        this.setOutput(true, ['Number', 'float'])
+        this.setColour(CATEGORY_COLORS.smartfarm)
+      },
+    }
+    arduinoGenerator.forBlock[type] = block => [`analogRead(${block.getFieldValue('pin')})`, ORDER_ATOMIC]
+  }
+  registerLegacyAnalog('soil_Read_analog', 'Read Soil (Analog)')
+  registerLegacyAnalog('LDR_Read_analog', 'Light LDR (Analog)')
+
+  // DS18B20 in the imported package uses a global sensor object.  NKP_ONE's
+  // simulator already has a pin-aware ds18b20Read API, so retain the KBIDE
+  // block contract while generating the API the board and simulator share.
+  Blockly.Blocks['ds18b20_init'] = {
+    init() {
+      this.appendDummyInput().appendField('DS18B20 Init pin')
+        .appendField(new Blockly.FieldDropdown(SMART_FARM_GPIO_PINS), 'pin')
+      this.setPreviousStatement(true, null); this.setNextStatement(true, null)
+      this.setColour(CATEGORY_COLORS.smartfarm)
+    },
+  }
+  arduinoGenerator.forBlock['ds18b20_init'] = block => {
+    arduinoGenerator._ds18Pin = block.getFieldValue('pin') || '32'
+    return ''
+  }
+  const registerDs18Read = (type, fahrenheit) => {
+    Blockly.Blocks[type] = {
+      init() {
+        this.appendValueInput('device').setCheck('Number').appendField(`DS18B20 get temperature (${fahrenheit ? 'F' : 'C'}) of device`)
+        this.setInputsInline(true); this.setOutput(true, ['Number', 'float']); this.setColour(CATEGORY_COLORS.smartfarm)
+        this.setTooltip('รองรับ device 0 ใน simulator; ค่าอื่นใช้หัววัดเดียวกันของ NKP_ONE')
+      },
+    }
+    arduinoGenerator.forBlock[type] = () => {
+      const c = `ds18b20Read(${arduinoGenerator._ds18Pin || '32'})`
+      return [fahrenheit ? `(${c} * 9 / 5 + 32)` : c, ORDER_ATOMIC]
+    }
+  }
+  registerDs18Read('ds18b20_get_temperature', false)
+  registerDs18Read('ds18b20_get_temperature_f', true)
+
+  // The package's BH1750 and SHT31 C++ drivers are hardware libraries.  This
+  // browser simulator has no I2C bus model, therefore these blocks generate
+  // clear project APIs which can be simulated from the existing LDR/DHT rigs.
+  Blockly.Blocks['BH1750FVI_init'] = { init() {
+    this.appendDummyInput().appendField('Setup BH1750FVI I2C0'); this.setPreviousStatement(true, null); this.setNextStatement(true, null); this.setColour(CATEGORY_COLORS.smartfarm)
+  } }
+  arduinoGenerator.forBlock['BH1750FVI_init'] = () => 'bh1750Begin();\n'
+  Blockly.Blocks['BH1750FVI_GetLightIntensity'] = { init() {
+    this.appendDummyInput().appendField('BH1750FVI Get Light Intensity (lux)'); this.setOutput(true, 'Number'); this.setColour(CATEGORY_COLORS.smartfarm)
+  } }
+  arduinoGenerator.forBlock['BH1750FVI_GetLightIntensity'] = () => ['bh1750ReadLux()', ORDER_ATOMIC]
+  Blockly.Blocks['SHT31_Setup'] = { init() {
+    this.appendDummyInput().appendField(new Blockly.FieldTextInput('SHT31Sensor1'), 'instance').appendField('Setup SHT31 Temp/Hum Sensor')
+    this.setPreviousStatement(true, null); this.setNextStatement(true, null); this.setColour(CATEGORY_COLORS.smartfarm)
+  } }
+  arduinoGenerator.forBlock['SHT31_Setup'] = () => 'sht31Begin();\n'
+  for (const [type, label, fn] of [['SHT31_readTemp', 'read temperature °C', 'sht31ReadTemp'], ['SHT31_readHumid', 'read humidity %', 'sht31ReadHumid']]) {
+    Blockly.Blocks[type] = { init() {
+      this.appendDummyInput().appendField(new Blockly.FieldTextInput('SHT31Sensor1'), 'instance').appendField(label)
+      this.setOutput(true, ['Number', 'float']); this.setColour(CATEGORY_COLORS.smartfarm)
+    } }
+    arduinoGenerator.forBlock[type] = () => [`${fn}()`, ORDER_ATOMIC]
+  }
 
   // ── 4. Display & Serial (from NKP_ONE.zip) ──
   Blockly.Blocks['oled_clear'] = {
@@ -1271,6 +1375,8 @@ export function compileWorkspaceToCode(workspace) {
   arduinoGenerator._resetLoopSeq?.()
   arduinoGenerator._includes = new Set()
   arduinoGenerator._dhtDecls = new Map()
+  arduinoGenerator._smartFarmOutputPins = new Set()
+  arduinoGenerator._ds18Pin = null
   const tops = workspace.getTopBlocks(true)
   const globals = []
   let setupBody = ''
@@ -1290,7 +1396,8 @@ export function compileWorkspaceToCode(workspace) {
 
   const includes = [...arduinoGenerator._includes]
   const dhtDecls = [...arduinoGenerator._dhtDecls.values()]
-  const cleanSetup = setupBody.replace(/\n+$/, '')
+  const autoModes = [...arduinoGenerator._smartFarmOutputPins].map(pin => `pinMode(${pin}, OUTPUT);`)
+  const cleanSetup = [...autoModes, setupBody.replace(/\n+$/, '')].filter(Boolean).join('\n')
   const cleanLoop = loopBody.replace(/\n+$/, '')
   if (!includes.length && !dhtDecls.length && !globals.length && !cleanSetup.trim() && !cleanLoop.trim()) return EMPTY_SKETCH
 
@@ -1361,6 +1468,19 @@ export const TOOLBOX = {
         { kind: 'block', type: 'sf_ds18_temp' },
         { kind: 'block', type: 'sf_relay_module' },
         { kind: 'block', type: 'sf_led_module' },
+        { kind: 'label', text: 'Smart_Farm-KBIDE compatibility' },
+        { kind: 'block', type: 'Relay_module', inputs: { pin: shadowNum(32), status: shadowNum(1) } },
+        { kind: 'block', type: 'LED_module', inputs: { pin: shadowNum(25), status: shadowNum(1) } },
+        { kind: 'block', type: 'soil_Read_analog' },
+        { kind: 'block', type: 'LDR_Read_analog' },
+        { kind: 'block', type: 'BH1750FVI_init' },
+        { kind: 'block', type: 'BH1750FVI_GetLightIntensity' },
+        { kind: 'block', type: 'ds18b20_init' },
+        { kind: 'block', type: 'ds18b20_get_temperature', inputs: { device: shadowNum(0) } },
+        { kind: 'block', type: 'ds18b20_get_temperature_f', inputs: { device: shadowNum(0) } },
+        { kind: 'block', type: 'SHT31_Setup' },
+        { kind: 'block', type: 'SHT31_readTemp' },
+        { kind: 'block', type: 'SHT31_readHumid' },
       ],
     },
     {
