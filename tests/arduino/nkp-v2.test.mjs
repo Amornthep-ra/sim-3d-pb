@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as THREE from 'three'
-import { ALL_BOARDS, nkpBoard, nkpV2Board, getBoardSockets, getBoardAliases } from '../../nkp-board.js'
+import { ALL_BOARDS, nkpBoard, nkpV2Board, getBoardSockets, getBoardAliases, motorOutputs } from '../../nkp-board.js'
 import { buildNkpV2Board } from '../../nkp-v2-three.js'
 import { buildPartGroup, isPrinceBotPart } from '../../parts-three.js'
 import { devices, emptyPlan, install, packPlan, readPlan } from '../../house-plan.js'
 import { makeProp } from '../../house-props.js'
+import { createSignalNetwork } from '../../circuit-power.js'
 import { compile } from '../../arduino/compiler.js'
 import { createInterpreter } from '../../arduino/interpreter.js'
 
@@ -48,7 +49,7 @@ function mockCanvasDocument() {
   }
 }
 
-test('NKP_V2 board registers alongside NKP_ONE with full JST, 5 servo, and 4 motor sockets', () => {
+test('NKP_V2 board registers alongside NKP_ONE with full JST, 5 servo, and 6 two-terminal motor sockets', () => {
   assert.equal(ALL_BOARDS.length, 2)
   assert.equal(ALL_BOARDS[0].id, 'nkp_one')
   assert.equal(ALL_BOARDS[1].id, 'nkp_v2')
@@ -60,7 +61,9 @@ test('NKP_V2 board registers alongside NKP_ONE with full JST, 5 servo, and 4 mot
 
   assert.deepEqual(jstPorts, ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A12', 'A13', 'A14'])
   assert.deepEqual(servoPorts, ['SERVO1', 'SERVO2', 'SERVO3', 'SERVO4', 'SERVO5'])
-  assert.deepEqual(powerAndMotors, ['M4', 'M3', 'M2', 'M1', '5V', 'GND'])
+  assert.deepEqual(powerAndMotors, [
+    'M1', 'M1-', 'M2', 'M2-', 'M3', 'M3-', 'M4', 'M4-', 'M5', 'M5-', 'M6', 'M6-', '5V', 'GND',
+  ])
 
   const aliases = getBoardAliases(nkpV2Board)
   assert.equal(aliases.A1, 'GPIO36')
@@ -134,6 +137,59 @@ void loop() {}
   assert.ok(events.some(e => e[0] === 'nkpMotorStop' && e[1] === 0))
 })
 
+test('NKP_V2 motors turn both ways between their two terminals', () => {
+  const unit = (type, names) => {
+    const made = { type, pins: {}, sockets: [] }
+    for (const name of names) made.pins[name] = { name, unit: made }
+    return made
+  }
+  // Which way a motor between two board pins turns: 1, -1, or 0 when it stands still.
+  function turn(def, channel, speed, plus, minus) {
+    const board = unit('board', Object.keys(def.pins))
+    const motor = unit('dc_motor', ['+', '-'])
+    const modes = {}
+    const outputs = {}
+    let direction = 1
+    for (const { pin, duty, dir } of motorOutputs(def, channel, speed)) {
+      modes[pin] = 'OUTPUT'
+      outputs[pin] = duty > 0 ? 1 : 0
+      direction *= dir
+    }
+    const level = createSignalNetwork({
+      units: [board, motor], powered: true, modes, outputs, isRelayEnergized: () => false,
+      connections: [
+        { kind: 'wire', a: board.pins[plus], b: motor.pins['+'] },
+        { kind: 'wire', a: board.pins[minus], b: motor.pins['-'] },
+      ],
+    })
+    return (level(motor.pins['+']) - level(motor.pins['-'])) * direction || 0
+  }
+
+  for (const channel of nkpV2Board.motorChannels) {
+    const other = channel + '-'
+    assert.equal(turn(nkpV2Board, channel, 60, channel, other), 1)
+    assert.equal(turn(nkpV2Board, channel, -60, channel, other), -1)
+    assert.equal(turn(nkpV2Board, channel, 0, channel, other), 0)
+    assert.equal(turn(nkpV2Board, channel, 60, other, channel), -1, 'swapped wires')
+    assert.equal(turn(nkpV2Board, channel, 60, channel, 'GND'), 1)
+    assert.equal(turn(nkpV2Board, channel, -60, channel, 'GND'), 0, 'no reverse through GND')
+  }
+  assert.equal(turn(nkpBoard, 'M1', 60, 'M1', 'GND'), 1)
+  assert.equal(turn(nkpBoard, 'M1', -60, 'M1', 'GND'), -1)
+})
+
+test('NKP_V2 motor() reaches M6 and rejects M7', () => {
+  const run = channel => {
+    const calls = []
+    const program = compile(`void setup() { NKP_V2(); motor(${channel}, -40); }\nvoid loop() {}`, nkpV2Board)
+    const interp = createInterpreter(program, { mode() {}, nkpInit() {}, nkpMotor: (...args) => calls.push(args) }, nkpV2Board)
+    while (interp.advance() !== null) {}
+    return calls
+  }
+  assert.deepEqual(run(6), [[6, -40]])
+  assert.throws(() => run(7), /M6/)
+})
+
 test('NKP_V2 3D board builds geometry, controls, OLED, and 4-channel motor LEDs cleanly', () => {
   globalThis.document = mockCanvasDocument()
   const group = new THREE.Group()
@@ -203,10 +259,24 @@ test('NKP_V2 sockets and controls sit on the modelled connectors', () => {
   const near = (value, wanted, slack, label) =>
     assert.ok(Math.abs(value - wanted) <= slack, `${label}: ${value.toFixed(1)} is not within ${slack} of ${wanted}`)
 
-  for (const { name, port, isJst, x, y, z, rowAxis } of getBoardSockets('nkp_v2')) {
+  for (const { name, port, isJst, x, y, z, rowAxis, entry } of getBoardSockets('nkp_v2')) {
     const at = board.point(x, y, z)
+    if (entry) {
+      // The wire goes in from the side: nothing in front of the opening, clamp and housing around it.
+      const out = new THREE.Vector3(...entry)
+      const along = new THREE.Vector3(-out.y, out.x, 0)
+      const depth = (side, up) => {
+        const from = at.clone().addScaledVector(out, 40).addScaledVector(along, side)
+        from.z += up
+        ray.set(from, out.clone().negate())
+        return 40 - (ray.intersectObject(group, true).find(hit => hit.object.visible)?.distance ?? Infinity)
+      }
+      near(depth(0, 0), 0.9, 0.3, `${name} opening`)
+      assert.ok(depth(0, 11) > -5, `${name} has its housing above the opening`)
+      continue
+    }
     if (!isJst) {
-      // Header pins and terminal screws lie just under the plug or in it.
+      // Header pins lie just under the plug or in it.
       near(surface(at.clone()), z, 5.5, port ?? name)
       continue
     }

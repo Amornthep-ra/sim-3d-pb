@@ -2,7 +2,8 @@ import { getPartMeta } from './parts-three.js'
 
 const POWER_POS_PINS = new Set(['5V', '3V3', 'VCC', 'VIN', 'VBUS', 'VSYS', '+'])
 const POWER_NEG_PINS = new Set(['GND', 'AGND', '-'])
-const MOTOR_OUT_PINS = new Set(['M1', 'M2', 'M3', 'M4'])
+const MOTOR_OUT_PIN = /^M[1-6]$/
+const MOTOR_RETURN_PIN = /^M[1-6]-$/
 
 const BASIC_PIN_HINTS = {
   led: {
@@ -40,7 +41,8 @@ export function classifyPinRole(pin) {
   if (pin.isServo) return 'servo'
   if (POWER_POS_PINS.has(name)) return 'power'
   if (POWER_NEG_PINS.has(name)) return 'gnd'
-  if (MOTOR_OUT_PINS.has(name)) return 'motor'
+  if (MOTOR_OUT_PIN.test(name)) return 'motor'
+  if (MOTOR_RETURN_PIN.test(name)) return 'motor-return'
   if (pin.unit?.type === 'led' && name === 'K') return 'gnd'
   if (pin.unit?.type === 'led' && name === 'A') return 'signal'
   return 'signal'
@@ -63,6 +65,7 @@ export function describePin(pin, { board, componentLabel } = {}) {
       power: 'ไฟเลี้ยง 5V (+)',
       gnd: 'กราวด์ (GND)',
       motor: 'ขับมอเตอร์ / ปั๊ม (+)',
+      'motor-return': 'ขับมอเตอร์ / ปั๊ม (−)',
       signal: 'GPIO สัญญาณ',
     }
     const tipMap = {
@@ -71,13 +74,14 @@ export function describePin(pin, { board, componentLabel } = {}) {
       power: 'จ่ายไฟ +5V ให้เซนเซอร์, ปั๊มน้ำ, มอเตอร์ หรือรีเลย์ (ห้ามต่อตรงเข้า GND)',
       gnd: 'ต่อเข้าขั้วลบ (-) หรือ GND ของอุปกรณ์ทุกตัวให้ครบวงจร',
       motor: 'ต่อเข้าขั้วบวก (+) ของปั๊มน้ำ, พัดลม 5V, DC Motor หรือ Buzzer',
+      'motor-return': 'ต่อเข้าขั้วลบ (-) ของมอเตอร์ตัวเดียวกัน เพื่อให้สั่งเดินหน้าและถอยหลังได้',
       signal: 'ใช้รับส่งสัญญาณดิจิทัลหรือ PWM กับอุปกรณ์ภายนอก',
     }
     return {
       title,
       owner,
       badge: badgeMap[role] ?? 'พินบอร์ด',
-      tone: role,
+      tone: role === 'motor-return' ? 'motor' : role,
       desc,
       tip: tipMap[role] ?? '',
     }
@@ -234,6 +238,10 @@ export function evaluatePinCompatibility(sourcePin, targetPin, {
   // Smart recommendations for matching electrical roles
   if (srcRole === 'gnd' && dstRole === 'gnd') {
     return { status: 'recommended', reason: 'แนะนำ — ต่อขั้วลบ / GND เข้าด้วยกันให้ครบวงจร' }
+  }
+  if ((srcRole === 'motor-return' && dstRole === 'gnd') ||
+      (srcRole === 'gnd' && dstRole === 'motor-return')) {
+    return { status: 'recommended', reason: 'แนะนำ — ขั้วลบ (-) ของช่องมอเตอร์ตรงกัน' }
   }
   if ((srcRole === 'power' && dstRole === 'power') ||
       (srcRole === 'motor' && dstRole === 'power') ||

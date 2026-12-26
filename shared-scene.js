@@ -425,6 +425,9 @@ export function createLabScene(world) {
       sideEntry: Boolean(meta.sideEntry),
       isServoHeader: Boolean(meta.isServoHeader),
       pinPitch: (meta.pinPitch ?? 2.0) * scale,
+      plug: meta.plug && Object.fromEntries(Object.entries(meta.plug).map(([key, value]) => [key, value * scale])),
+      lead: (meta.lead ?? 0) * scale,
+      bareWire: Boolean(meta.bareWire),
       scale,
     }
   }

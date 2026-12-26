@@ -1,21 +1,22 @@
 // Carrier coordinates in the reference top view, with USB at the bottom.
+// JST ports are placed at their middle pin.
 export const sensorPorts = [
-  { port: 'A0', gpio: 39, x: 40, y: 55 },
-  { port: 'A1', gpio: 34, x: 18, y: 55 },
-  { port: 'A2', gpio: 32, x: 40, y: 79.5 },
-  { port: 'A3', gpio: 35, x: 18, y: 79.5 },
-  { port: 'A4', gpio: 25, x: 40, y: 104 },
-  { port: 'A5', gpio: 33, x: 18, y: 104 },
-  { port: 'A6', gpio: 27, x: 40, y: 128.5 },
-  { port: 'A7', gpio: 26, x: 18, y: 128.5 },
-  { port: 'A8', gpio: 13, x: 40, y: 153 },
+  { port: 'A0', gpio: 39, x: 39.9, y: 55 },
+  { port: 'A1', gpio: 34, x: 17.9, y: 55 },
+  { port: 'A2', gpio: 32, x: 39.9, y: 79.5 },
+  { port: 'A3', gpio: 35, x: 17.9, y: 79.5 },
+  { port: 'A4', gpio: 25, x: 39.9, y: 104 },
+  { port: 'A5', gpio: 33, x: 17.9, y: 104 },
+  { port: 'A6', gpio: 27, x: 39.9, y: 128.5 },
+  { port: 'A7', gpio: 26, x: 17.9, y: 128.5 },
+  { port: 'A8', gpio: 13, x: 39.9, y: 153 },
 ]
 const servoGpios = [23, 19, 18, 5]
 
 // TODO: Replace these temporary names with the actual PCB pin assignments when verified.
 export const extPorts = [
-  { name: 'EXT1', x: 64, y: 24.5, z: 20.5 },
-  { name: 'EXT2', x: 79, y: 24.5, z: 20.5 },
+  { name: 'EXT1', x: 63.8, y: 24.5, z: 20.5 },
+  { name: 'EXT2', x: 78.9, y: 24.5, z: 20.5 },
 ]
 
 // NKP_V2 sensor ports (direct ESP32 GPIO JST 2.0 channels from NKP_V2.h).
@@ -36,6 +37,16 @@ export const nkpV2SensorPorts = [
   { port: 'A14', gpio: 27, x: 12.7, y: 78.7, rowAxis: alongBoard },
 ]
 const nkpV2ServoGpios = [2, 4, 5, 18, 19]
+// Each motor channel is an H-bridge with two terminals: `y` is the (+) one and `returnY` the (−) one.
+// The photos do not show which of the two drives forwards, so (+) is taken to be the square pad.
+const nkpV2Motors = [
+  { name: 'M1', y: 133.1, returnY: 122.9 },
+  { name: 'M2', y: 112.8, returnY: 103.1 },
+  { name: 'M3', y: 93.2, returnY: 83.4 },
+  { name: 'M4', y: 73.4, returnY: 63.6 },
+  { name: 'M5', y: 53.7, returnY: 43.9 },
+  { name: 'M6', y: 34, returnY: 24.1 },
+]
 
 export const portAliases = {
   ...Object.fromEntries(sensorPorts.map(({ port, gpio }) => [port, 'GPIO' + gpio])),
@@ -55,10 +66,7 @@ export const nkpV2PortAliases = {
   SERVO3: 'GPIO5',
   SERVO4: 'GPIO18',
   SERVO5: 'GPIO19',
-  M1: 'M1',
-  M2: 'M2',
-  M3: 'M3',
-  M4: 'M4',
+  ...Object.fromEntries(nkpV2Motors.map(({ name }) => [name, name])),
 }
 
 export const nkpBoard = {
@@ -122,10 +130,10 @@ export const nkpV2Board = {
     oled: { tl: { x: 138.1, y: 52.8, z: 43 }, br: { x: 200.1, y: 83.8, z: 43 } },
     knob: null,
   },
-  motorChannels: ['M1', 'M2', 'M3', 'M4'],
+  motorChannels: nkpV2Motors.map(({ name }) => name),
   servoPins: nkpV2ServoGpios.map(gpio => 'GPIO' + gpio),
   portAliases: nkpV2PortAliases,
-  about: 'บอร์ดควบคุมหุ่นยนต์ PrinceBot NKP_V2 สีน้ำเงิน พร้อมจอ OLED 0.96", ช่องต่อเซนเซอร์ JST 2.0 (A1–A7, A12–A14), เซอร์โว 5 ช่อง (S1–S5), ขับมอเตอร์ 4 ช่อง (M1–M4) พร้อมไฟสถานะ, ปุ่ม SW OK (IO13) และ USB Type-C',
+  about: 'บอร์ดควบคุมหุ่นยนต์ PrinceBot NKP_V2 สีน้ำเงิน พร้อมจอ OLED 0.96", ช่องต่อเซนเซอร์ JST 2.0 (A1–A7, A12–A14), เซอร์โว 5 ช่อง (S1–S5), ขับมอเตอร์ 6 ช่อง (M1–M6) ช่องละ 2 ขั้ว พร้อมไฟสถานะ, ปุ่ม SW OK (IO13) และ USB Type-C',
   source: 'http://www.shop.princebot.co.th/',
   pins: {
     ...Object.fromEntries(nkpV2SensorPorts.map(({ port, gpio }) => [
@@ -135,10 +143,10 @@ export const nkpV2Board = {
     ...Object.fromEntries(nkpV2ServoGpios.map((gpio, i) => [
       'GPIO' + gpio, 'ขาสัญญาณ Servo' + (i + 1) + ' · ดิจิทัล I/O',
     ])),
-    M1: 'ช่องเอาต์พุตมอเตอร์ M1 (+) · ขับมอเตอร์ 4WD / ปั๊มน้ำ 3–12V',
-    M2: 'ช่องเอาต์พุตมอเตอร์ M2 (+) · ขับมอเตอร์ 4WD / ปั๊มน้ำ 3–12V',
-    M3: 'ช่องเอาต์พุตมอเตอร์ M3 (+) · ขับมอเตอร์ 4WD / ปั๊มน้ำ 3–12V',
-    M4: 'ช่องเอาต์พุตมอเตอร์ M4 (+) · ขับมอเตอร์ 4WD / ปั๊มน้ำ 3–12V',
+    ...Object.fromEntries(nkpV2Motors.flatMap(({ name }) => [
+      [name, `ช่องมอเตอร์ ${name} ขั้ว (+) · ต่อคู่กับ ${name}- · ขับมอเตอร์ 4WD / ปั๊มน้ำ 3–12V`],
+      [name + '-', `ช่องมอเตอร์ ${name} ขั้ว (−) · ต่อคู่กับ ${name} · จ่ายไฟแทนขั้ว (+) เมื่อสั่งถอยหลัง`],
+    ])),
     '5V': 'ไฟเลี้ยง 5V DC (VCC สำหรับเซนเซอร์/อุปกรณ์)',
     GND: 'กราวด์ร่วม · ขั้วลบของช่องจ่ายไฟ',
   },
@@ -153,6 +161,19 @@ export function getBoardById(boardOrId) {
 
 export function getBoardAliases(board = nkpBoard) {
   return board?.portAliases ?? portAliases
+}
+
+// What each terminal of a motor channel puts out for a speed of -100 to 100.
+// A channel with a (−) terminal reverses by swapping which side is powered. On NKP_ONE only
+// the (+) terminal is modelled, so the direction comes along as `dir`.
+export function motorOutputs(board, channel, speed) {
+  const duty = Math.abs(speed) / 100
+  const other = channel + '-'
+  if (!Object.hasOwn(board.pins, other)) return [{ pin: channel, duty, dir: speed < 0 ? -1 : 1 }]
+  return [
+    { pin: channel, duty: speed > 0 ? duty : 0, dir: 1 },
+    { pin: other, duty: speed < 0 ? duty : 0, dir: 1 },
+  ]
 }
 
 export function nkpSockets() {
@@ -174,13 +195,14 @@ export function nkpSockets() {
       y: 31.5 + 7.2 * i,
       z: 20,
     })),
-    { name: 'M1', x: 139.4, y: 160.6, z: 27 },
-    { name: 'M2', x: 168.2, y: 160.6, z: 27 },
-    { name: 'GND', x: 197.1, y: 160.6, z: 27 },
-    { name: '5V', x: 211.5, y: 160.6, z: 27 },
+    { name: 'M1', x: 139.4, y: 169.8, z: 7.8, entry: [0, -1, 0] },
+    { name: 'M2', x: 168.2, y: 169.8, z: 7.8, entry: [0, -1, 0] },
+    { name: 'GND', x: 197.1, y: 169.8, z: 7.8, entry: [0, -1, 0] },
+    { name: '5V', x: 211.5, y: 169.8, z: 7.8, entry: [0, -1, 0] },
   ]
 }
 
+// Screw terminals take the wire from the side: `entry` points out of the opening.
 export function nkpV2Sockets() {
   return [
     ...nkpV2SensorPorts.map(({ port, gpio, x, y, rowAxis }) => ({
@@ -200,12 +222,12 @@ export function nkpV2Sockets() {
       y: 18.7,
       z: 19,
     })),
-    { name: 'M4', x: 241, y: 73.4, z: 24.5 },
-    { name: 'M3', x: 241, y: 93.2, z: 24.5 },
-    { name: 'M2', x: 241, y: 112.8, z: 24.5 },
-    { name: 'M1', x: 241, y: 133.1, z: 24.5 },
-    { name: '5V', x: 207.9, y: 167, z: 27 },
-    { name: 'GND', x: 222.3, y: 167, z: 27 },
+    ...nkpV2Motors.flatMap(({ name, y, returnY }) => [
+      { name, x: 249, y, z: 7.5, entry: [1, 0, 0] },
+      { name: name + '-', x: 249, y: returnY, z: 7.5, entry: [1, 0, 0] },
+    ]),
+    { name: '5V', x: 207.9, y: 174.5, z: 7.8, entry: [0, -1, 0] },
+    { name: 'GND', x: 222.3, y: 174.5, z: 7.8, entry: [0, -1, 0] },
   ]
 }
 

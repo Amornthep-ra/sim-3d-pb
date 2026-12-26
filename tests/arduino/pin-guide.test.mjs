@@ -42,4 +42,7 @@ test('evaluatePinCompatibility highlights valid JST, Servo, Power/GND, and flags
   assert.equal(evaluatePinCompatibility(pinM1, pinPumpPos).status, 'recommended')
   assert.equal(evaluatePinCompatibility(pinGnd, pinPumpNeg).status, 'recommended')
   assert.equal(classifyPinRole(pinM1), 'motor')
+  const pinM6Return = { unit: board, name: 'M6-' }
+  assert.equal(classifyPinRole(pinM6Return), 'motor-return')
+  assert.equal(evaluatePinCompatibility(pinM6Return, pinPumpNeg).status, 'recommended')
 })
