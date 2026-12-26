@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="phase4.css">
 <link rel="stylesheet" href="house.css">
 <link rel="stylesheet" href="water.css">
+<link rel="stylesheet" href="visual-guide.css">
 <script type="module" src="./app.js"></script>
 <script type="module" src="./editor.js"></script>
 </head>
@@ -53,10 +54,29 @@
     <div class="cards part-cards" id="part-cards"></div>
   </section>
 </main>
+<main id="guide-chooser" class="guide-chooser" hidden>
+  <div class="guide-chooser-inner">
+    <button id="guide-chooser-close" class="outline" type="button">‹ กลับ</button>
+    <div class="eyebrow">VISUAL GETTING STARTED</div>
+    <h1>เริ่มต้นใช้งาน</h1>
+    <p>เลือกพื้นที่ที่อยากเรียนรู้ แล้วทำตามภาพทีละขั้น</p>
+    <div class="guide-choice-grid">
+      <button class="guide-choice" type="button" data-guide-choice="lab">
+        <span class="guide-choice-art guide-choice-board" aria-hidden="true"><canvas id="guide-choice-board"></canvas></span>
+        <span class="guide-choice-copy"><strong>ห้องทดลอง NKP_ONE</strong><small>รู้จักบอร์ด ต่อสาย และเขียนโค้ด</small><span>เริ่มเรียนรู้ →</span></span>
+      </button>
+      <button class="guide-choice" type="button" data-guide-choice="house">
+        <span class="guide-choice-art guide-choice-home" aria-hidden="true"><span>⌂</span><i></i><b>☀</b></span>
+        <span class="guide-choice-copy"><strong>Smart Home</strong><small>สร้างห้อง วางอุปกรณ์ และทดลอง</small><span>เริ่มเรียนรู้ →</span></span>
+      </button>
+    </div>
+  </div>
+</main>
 <main id="manual" hidden>
   <header class="manual-topbar">
     <div class="manual-topbar-left">
-      <button id="back-to-lab" class="outline manual-back-btn" type="button">‹ กลับหน้า Lab</button>
+      <button id="back-to-lab" class="outline manual-back-btn" type="button">‹ กลับหน้าก่อนหน้า</button>
+      <button class="outline guide-change" type="button">เลือกคู่มือ</button>
       <div class="manual-topbar-title">
         <span class="eyebrow">DOCUMENTATION</span>
         <strong>คู่มือเริ่มต้น NKP_ONE</strong>
@@ -332,7 +352,8 @@
 <main id="house-manual" hidden>
   <header class="manual-topbar">
     <div class="manual-topbar-left">
-      <button id="back-to-house" class="outline manual-back-btn" type="button">‹ กลับหน้า Smart Home</button>
+      <button id="back-to-house" class="outline manual-back-btn" type="button">‹ กลับหน้าก่อนหน้า</button>
+      <button class="outline guide-change" type="button">เลือกคู่มือ</button>
       <div class="manual-topbar-title"><span class="eyebrow">SMART HOME GUIDE</span><strong>คู่มือสร้างบ้านอัจฉริยะ</strong></div>
     </div>
   </header>
