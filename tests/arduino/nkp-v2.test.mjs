@@ -259,10 +259,24 @@ test('NKP_V2 sockets and controls sit on the modelled connectors', () => {
   const near = (value, wanted, slack, label) =>
     assert.ok(Math.abs(value - wanted) <= slack, `${label}: ${value.toFixed(1)} is not within ${slack} of ${wanted}`)
 
-  for (const { name, port, isJst, x, y, z, rowAxis } of getBoardSockets('nkp_v2')) {
+  for (const { name, port, isJst, x, y, z, rowAxis, entry } of getBoardSockets('nkp_v2')) {
     const at = board.point(x, y, z)
+    if (entry) {
+      // The wire goes in from the side: nothing in front of the opening, clamp and housing around it.
+      const out = new THREE.Vector3(...entry)
+      const along = new THREE.Vector3(-out.y, out.x, 0)
+      const depth = (side, up) => {
+        const from = at.clone().addScaledVector(out, 40).addScaledVector(along, side)
+        from.z += up
+        ray.set(from, out.clone().negate())
+        return 40 - (ray.intersectObject(group, true).find(hit => hit.object.visible)?.distance ?? Infinity)
+      }
+      near(depth(0, 0), 0.9, 0.3, `${name} opening`)
+      assert.ok(depth(0, 11) > -5, `${name} has its housing above the opening`)
+      continue
+    }
     if (!isJst) {
-      // Header pins and terminal screws lie just under the plug or in it.
+      // Header pins lie just under the plug or in it.
       near(surface(at.clone()), z, 5.5, port ?? name)
       continue
     }

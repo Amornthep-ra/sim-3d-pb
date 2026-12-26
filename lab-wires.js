@@ -22,6 +22,9 @@ function makeSocketBasis(rowAxis, exitDir) {
   return { x, y, z }
 }
 
+// Where the straight part of a wire ends. Without a `lead` it bends right at the socket.
+const leaveSocket = socket => socket.pos.clone().addScaledVector(socket.exitDir, socket.lead ?? 0)
+
 // Lift the span a-b over the tall modules of a board, so the wire stays visible.
 function overpass(a, b, { matrix, blocks }) {
   const inverse = matrix.clone().invert()
@@ -179,13 +182,16 @@ export function createLabWires(scene) {
   function addJstPlug(group, socket, selected) {
     const { x, y, z } = makeSocketBasis(socket.rowAxis, socket.exitDir)
     const pinPitch = Math.max(2.6, socket.pinPitch || 4.8)
-    const plugRow = socket.sideEntry ? Math.max(10, pinPitch * 3.5) : Math.max(11.5, pinPitch * 3.35)
-    const plugLen = socket.sideEntry ? Math.max(8.5, pinPitch * 2.8) : Math.max(6.2, pinPitch * 1.65)
-    const plugThick = socket.sideEntry ? Math.max(6.5, pinPitch * 2.0) : Math.max(8.5, pinPitch * 2.55)
-    const seatOffset = plugLen * 0.2
+    // Sockets with a `plug` say how large it is and how deep it sits.
+    const { plug } = socket
+    const plugRow = plug ? plug.row : socket.sideEntry ? Math.max(10, pinPitch * 3.5) : Math.max(11.5, pinPitch * 3.35)
+    const plugLen = plug ? plug.length : socket.sideEntry ? Math.max(8.5, pinPitch * 2.8) : Math.max(6.2, pinPitch * 1.65)
+    const plugThick = plug ? plug.thick : socket.sideEntry ? Math.max(6.5, pinPitch * 2.0) : Math.max(8.5, pinPitch * 2.55)
+    const seatOffset = plug ? plug.seat : plugLen * 0.2
+    const contactSide = Math.sign(plug?.contactSide ?? 1)
 
     const capGroup = new THREE.Group()
-    capGroup.position.copy(socket.pos).addScaledVector(y, seatOffset)
+    capGroup.position.copy(socket.pos).addScaledVector(y, seatOffset).addScaledVector(z, plug?.shift ?? 0)
     capGroup.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z))
 
     const body = new THREE.Mesh(unitPlug, material(selected ? '#57dfbd' : '#f1f1e8'))
@@ -198,7 +204,7 @@ export function createLabWires(scene) {
     for (const i of [-1, 0, 1]) {
       const win = new THREE.Mesh(unitContact, material('#94a3b8'))
       win.scale.set(contactW, contactL, 0.6)
-      win.position.set(i * pinPitch, plugLen * 0.08, plugThick * 0.5 + 0.1)
+      win.position.set(i * pinPitch, plugLen * 0.08, contactSide * (plugThick * 0.5 + 0.1))
       win.userData.shared = true
       capGroup.add(win)
     }
@@ -221,12 +227,13 @@ export function createLabWires(scene) {
       ? socket.pos.clone().addScaledVector(x, pinPitch)
       : socket.pos.clone()
 
-    const plugRow = socket.isServoHeader ? pinPitch * 2.95 : pinPitch * 3.1
+    const { plug } = socket
+    const plugRow = plug ? plug.row : socket.isServoHeader ? pinPitch * 2.95 : pinPitch * 3.1
     // Board headers scale with the board, so the plug has to cover the same pins.
     const size = Math.max(socket.scale ?? 1, 1)
-    const plugLen = socket.isServoHeader ? 9.5 * size : 5.2
-    const plugThick = socket.isServoHeader ? 5.8 * size : 4.6
-    const seatOffset = socket.isServoHeader ? plugLen * 0.25 : plugLen * 0.2
+    const plugLen = plug ? plug.length : socket.isServoHeader ? 9.5 * size : 5.2
+    const plugThick = plug ? plug.thick : socket.isServoHeader ? 5.8 * size : 4.6
+    const seatOffset = plug ? plug.seat : socket.isServoHeader ? plugLen * 0.25 : plugLen * 0.2
 
     const capGroup = new THREE.Group()
     capGroup.position.copy(centerPos).addScaledVector(y, seatOffset)
@@ -251,6 +258,7 @@ export function createLabWires(scene) {
     const exitCenter = centerPos.clone().addScaledVector(y, seatOffset + plugLen * 0.45)
     return {
       exitCenter,
+      exitOffset: seatOffset + plugLen * 0.45,
       rowAxis: x,
       exitDir: y,
       pinPitch,
@@ -258,10 +266,13 @@ export function createLabWires(scene) {
   }
 
   function addJumperBoot(group, socket, selected) {
+    // Screw terminals clamp the wire itself.
+    if (socket.bareWire) return { exitOffset: 0, exitDir: socket.exitDir }
     const { x, y, z } = makeSocketBasis(socket.rowAxis, socket.exitDir)
-    const bootLen = 7.2
-    const bootW = 3.2
-    const seatOffset = bootLen * 0.32
+    const { plug } = socket
+    const bootLen = plug ? plug.length : 7.2
+    const bootW = plug ? 5.4 * socket.scale : 3.2
+    const seatOffset = plug ? plug.seat : bootLen * 0.32
 
     const boot = new THREE.Mesh(unitBoot, material(selected ? '#57dfbd' : '#1e293b'))
     boot.scale.set(bootW, bootLen, bootW)
@@ -298,16 +309,18 @@ export function createLabWires(scene) {
 
       const waypoints = (pending ? wire.waypoints : wire.points) ?? []
       const waypointVecs = waypoints.map(p => new THREE.Vector3(p.x, -p.y, 12))
+      const leaveA = leaveSocket(sockA)
+      const leaveB = leaveSocket(sockB)
       const cleanWaypoints = []
       const spanIndex = []
       for (let wi = 0; wi <= waypointVecs.length; wi++) {
-        const pt = wi < waypointVecs.length ? waypointVecs[wi] : sockB.pos
-        const prev = cleanWaypoints.at(-1) ?? sockA.pos
+        const pt = wi < waypointVecs.length ? waypointVecs[wi] : leaveB
+        const prev = cleanWaypoints.at(-1) ?? leaveA
         const repeated = pt.distanceToSquared(prev) < 1e-4
         spanIndex.push(repeated ? -1 : cleanWaypoints.length)
         if (!repeated && wi < waypointVecs.length) cleanWaypoints.push(pt)
       }
-      const anchors = [sockA.pos.clone(), ...cleanWaypoints, sockB.pos.clone()]
+      const anchors = [leaveA, ...cleanWaypoints, leaveB]
       if (anchors.length < 2) return
       const { via, mids } = routeAround(anchors, obstacles)
 
@@ -317,8 +330,8 @@ export function createLabWires(scene) {
       const servo = wire.kind === 'servo'
       const sigParts = [
         wire.color, selected, shorted, jst, servo,
-        ...sockA.pos.toArray(), ...sockA.exitDir.toArray(), ...sockA.rowAxis.toArray(), sockA.pinPitch, sockA.isServoHeader,
-        ...sockB.pos.toArray(), ...sockB.exitDir.toArray(), ...sockB.rowAxis.toArray(), sockB.pinPitch, sockB.isServoHeader,
+        ...sockA.pos.toArray(), ...sockA.exitDir.toArray(), ...sockA.rowAxis.toArray(), sockA.pinPitch, sockA.isServoHeader, sockA.lead,
+        ...sockB.pos.toArray(), ...sockB.exitDir.toArray(), ...sockB.rowAxis.toArray(), sockB.pinPitch, sockB.isServoHeader, sockB.lead,
         ...waypointVecs.flatMap(p => p.toArray()),
         ...via.flatMap(p => p.toArray()),
       ].map(v => typeof v === 'number' ? Math.round(v * 100) / 100 : v)
@@ -329,9 +342,12 @@ export function createLabWires(scene) {
 
       const group = new THREE.Group()
       let centerCurve = null
+      // The end of the straight part, seen from where a wire leaves its plug
+      const leadFrom = (start, socket, plug) =>
+        socket.lead ? [start.clone().addScaledVector(plug.exitDir, socket.lead - plug.exitOffset)] : []
 
       if (pending) {
-        centerCurve = cablePath([anchors[0], ...via, anchors.at(-1)])
+        centerCurve = cablePath([sockA.pos, ...(sockA.lead ? [leaveA] : []), ...via, leaveB])
         const geo = cableGeometry(centerCurve, (jst || servo) ? 2 : 1.5, true)
         const pendingCol = servo ? '#facc15' : jst ? '#57dfbd' : (wire.color ?? colors[0])
         group.add(new THREE.Mesh(geo, material(pendingCol)))
@@ -340,7 +356,9 @@ export function createLabWires(scene) {
         const plugB = addServoPlug(group, sockB, selected)
         const startCenter = plugA.exitCenter
         const endCenter = plugB.exitCenter
-        centerCurve = cablePath([startCenter, ...via, endCenter])
+        const straightA = leadFrom(startCenter, sockA, plugA)
+        const straightB = leadFrom(endCenter, sockB, plugB)
+        centerCurve = cablePath([startCenter, ...straightA, ...via, ...straightB, endCenter])
 
         const chord = endCenter.clone().sub(startCenter)
         const ribbonPerp = new THREE.Vector3(-chord.y, chord.x, 0)
@@ -356,7 +374,10 @@ export function createLabWires(scene) {
           const strandStart = startCenter.clone().addScaledVector(plugA.rowAxis, offsetIdx * plugA.pinPitch)
           const strandEnd = endCenter.clone().addScaledVector(plugB.rowAxis, offsetIdx * plugB.pinPitch)
           const strandWaypoints = via.map(wp => wp.clone().addScaledVector(ribbonPerp, offsetIdx * midSign * 2.6))
-          const strandAnchors = [strandStart, ...strandWaypoints, strandEnd]
+          const strandAnchors = [
+            strandStart, ...leadFrom(strandStart, sockA, plugA), ...strandWaypoints,
+            ...leadFrom(strandEnd, sockB, plugB), strandEnd,
+          ]
           const strandPath = cablePath(strandAnchors)
           const geo = cableGeometry(strandPath, wireRadius, false)
           group.add(new THREE.Mesh(geo, material(shorted ? '#ff3b5c' : color)))
@@ -366,7 +387,9 @@ export function createLabWires(scene) {
         const plugB = addJstPlug(group, sockB, selected)
         const startCenter = sockA.pos.clone().addScaledVector(plugA.exitDir, plugA.exitOffset)
         const endCenter = sockB.pos.clone().addScaledVector(plugB.exitDir, plugB.exitOffset)
-        centerCurve = cablePath([startCenter, ...via, endCenter])
+        const straightA = leadFrom(startCenter, sockA, plugA)
+        const straightB = leadFrom(endCenter, sockB, plugB)
+        centerCurve = cablePath([startCenter, ...straightA, ...via, ...straightB, endCenter])
 
         // Every strand enters its own pin hole at both ends.
         const chord = endCenter.clone().sub(startCenter)
@@ -374,7 +397,7 @@ export function createLabWires(scene) {
         if (ribbonPerp.lengthSq() < 1e-4) ribbonPerp.set(0, 1, 0)
         else ribbonPerp.normalize()
         const turnOf = plug => plug.rowAxis.dot(ribbonPerp) >= 0 ? 0 : Math.PI
-        const steps = ribbonSteps([startCenter, ...via, endCenter], turnOf(plugA), turnOf(plugB))
+        const steps = ribbonSteps([straightA[0] ?? startCenter, ...via, straightB[0] ?? endCenter], turnOf(plugA), turnOf(plugB))
 
         const palette = selected ? selectedStrands : strands
         const wireRadius = selected ? 1.55 : 1.1
@@ -387,7 +410,10 @@ export function createLabWires(scene) {
             strand.z += side * ribbonGap * Math.sin(turn)
             return strand
           })
-          const strandAnchors = [strandStart, ...strandWaypoints, strandEnd]
+          const strandAnchors = [
+            strandStart, ...leadFrom(strandStart, sockA, plugA), ...strandWaypoints,
+            ...leadFrom(strandEnd, sockB, plugB), strandEnd,
+          ]
           const strandPath = cablePath(strandAnchors)
           const geo = cableGeometry(strandPath, wireRadius, false)
           group.add(new THREE.Mesh(geo, material(shorted ? '#ff3b5c' : color)))
@@ -397,7 +423,9 @@ export function createLabWires(scene) {
         const bootB = addJumperBoot(group, sockB, selected)
         const startPos = sockA.pos.clone().addScaledVector(bootA.exitDir, bootA.exitOffset)
         const endPos = sockB.pos.clone().addScaledVector(bootB.exitDir, bootB.exitOffset)
-        centerCurve = cablePath([startPos, ...via, endPos])
+        centerCurve = cablePath([
+          startPos, ...leadFrom(startPos, sockA, bootA), ...via, ...leadFrom(endPos, sockB, bootB), endPos,
+        ])
         const color = shorted ? '#ff3b5c' : selected ? '#ffffff' : wire.color ?? colors[key % colors.length]
         const geo = cableGeometry(centerCurve, selected || shorted ? 2.2 : 1.5, false)
         group.add(new THREE.Mesh(geo, material(color)))
