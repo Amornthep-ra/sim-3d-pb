@@ -25,10 +25,11 @@ test('Mission 5 (water level ultrasonic) completes when mounted on storage_tank,
     ],
     running: true,
     powerOn: true,
-    usbConnected: true,
+    usbConnected: false,
+    battery: true,
   }
   const res = evaluateMission(m5, ctx)
-  assert.equal(res.completedCount, 3)
+  assert.equal(res.completedCount, 4)
   assert.equal(res.allDone, true)
 })
 

@@ -94,9 +94,13 @@ export const MISSIONS = [
     badge: 'เอาต์พุต',
     title: 'บทที่ 3: ขับพัดลม 5V หรือมอเตอร์ DC',
     summary: 'ต่ออุปกรณ์เอาต์พุตเข้าช่องจ่ายไฟหรือช่องมอเตอร์แล้วสั่งให้หมุน',
-    partsToSpawn: ['mini_fan'],
-    hint: 'ต่อขั้ว + ของพัดลม/มอเตอร์ เข้าช่อง 5V หรือ M1 และต่อขั้ว - เข้าช่อง GND จากนั้นเสียบ USB-C เปิด Power แล้วกด ▷ Run · ' + MOTOR_PORT_HINT,
+    partsToSpawn: ['battery', 'mini_fan'],
+    hint: 'ต่อขั้ว + ของพัดลม/มอเตอร์ เข้าช่อง 5V หรือ M1 และต่อขั้ว - เข้าช่อง GND ต่อแบตเตอรี่ (+ → 5V, − → GND) เปิด Power แล้วกด ▷ Run · ' + MOTOR_PORT_HINT,
     steps: [
+      {
+        label: 'ต่อแบตเตอรี่ (+ เข้า 5V, − เข้า GND) เพราะไฟ USB มีแค่ 3.3V',
+        check: ctx => ctx.battery,
+      },
       {
         label: 'วางพัดลม 5V (Mini Fan) หรือ DC Motor ลงบนโต๊ะ',
         check: ctx => hasAnyUnit(ctx, ['mini_fan', 'dc_motor']),
@@ -118,9 +122,13 @@ export const MISSIONS = [
     badge: 'Smart Farm',
     title: 'บทที่ 4: ระบบปั๊มรดน้ำจากถังเก็บน้ำ',
     summary: 'ประกอบชุดถังเก็บน้ำ + ปั๊มน้ำ + กระถางต้นไม้ เพื่อจำลองการรดน้ำ',
-    partsToSpawn: ['storage_tank', 'pot', 'water_pump'],
-    hint: 'ลากปั๊มน้ำไปวางจุ่มในถังเก็บน้ำ (จะมีวงแหวนสีเขียวขึ้น) แล้วต่อสาย + เข้า 5V/M1 และ - เข้า GND จากนั้นกด ▷ Run เพื่อดูสายยางสูบน้ำรดกระถาง · ' + MOTOR_PORT_HINT,
+    partsToSpawn: ['battery', 'storage_tank', 'pot', 'water_pump'],
+    hint: 'ต่อแบตเตอรี่ก่อน แล้วลากปั๊มน้ำไปวางจุ่มในถังเก็บน้ำ (จะมีวงแหวนสีเขียวขึ้น) แล้วต่อสาย + เข้า 5V/M1 และ - เข้า GND จากนั้นกด ▷ Run เพื่อดูสายยางสูบน้ำรดกระถาง · ' + MOTOR_PORT_HINT,
     steps: [
+      {
+        label: 'ต่อแบตเตอรี่ (+ เข้า 5V, − เข้า GND) เพราะไฟ USB มีแค่ 3.3V',
+        check: ctx => ctx.battery,
+      },
       {
         label: 'วางถังเก็บน้ำ, กระถางต้นไม้ และปั๊มน้ำ',
         check: ctx => hasUnit(ctx, 'storage_tank') && hasUnit(ctx, 'pot') && hasUnit(ctx, 'water_pump'),
@@ -140,9 +148,13 @@ export const MISSIONS = [
     badge: 'IoT ถังน้ำ',
     title: 'บทที่ 5: วัดระดับน้ำด้วย Ultrasonic',
     summary: 'ติดเซนเซอร์ Ultrasonic บนขอบถังเก็บน้ำเพื่อวัดระยะผิวน้ำอัตโนมัติ',
-    partsToSpawn: ['storage_tank', 'ultrasonic'],
-    hint: 'ลาก Ultrasonic HC-SR04 ไปวางเกาะขอบบนของถังเก็บน้ำ ต่อ VCC → 5V และ GND → GND แล้วลองปรับแถบระดับน้ำดูค่าระยะ (cm) เปลี่ยนตามจริง',
+    partsToSpawn: ['battery', 'storage_tank', 'ultrasonic'],
+    hint: 'ต่อแบตเตอรี่ก่อน แล้วลาก Ultrasonic HC-SR04 ไปวางเกาะขอบบนของถังเก็บน้ำ ต่อ VCC → 5V และ GND → GND แล้วลองปรับแถบระดับน้ำดูค่าระยะ (cm) เปลี่ยนตามจริง',
     steps: [
+      {
+        label: 'ต่อแบตเตอรี่ (+ เข้า 5V, − เข้า GND) เพราะไฟ USB มีแค่ 3.3V',
+        check: ctx => ctx.battery,
+      },
       {
         label: 'วางถังเก็บน้ำและ Ultrasonic HC-SR04',
         check: ctx => hasUnit(ctx, 'storage_tank') && hasUnit(ctx, 'ultrasonic'),
@@ -155,7 +167,6 @@ export const MISSIONS = [
         label: 'ต่อไฟเลี้ยง VCC (5V) + GND ให้ Ultrasonic และกด Run',
         check: ctx =>
           ctx.running &&
-          ctx.usbConnected &&
           isPinConnectedToBoardPin(ctx, 'ultrasonic', 'VCC', ['5V']) &&
           isPinConnectedToBoardPin(ctx, 'ultrasonic', 'GND', ['GND']),
       },

@@ -720,6 +720,7 @@ export function createLabScene(world) {
         return { top, bottom }
       },
       setSimState(state) { model.setSimState(state); invalidate() },
+      setSupplied(value) { model.setSupplied(value); invalidate() },
       setUsbConnected(value) { model.setUsbConnected(value); invalidate() },
       setOledLines(lines) { model.setOledLines(lines); invalidate() },
       setBoardCallbacks(callbacks) { model.setBoardCallbacks(callbacks); invalidate() },

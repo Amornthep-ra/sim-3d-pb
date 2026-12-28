@@ -4,7 +4,7 @@ import { nkpBoard } from '../../nkp-board.js'
 import { inspectSketch, runReadiness } from '../../arduino/run-diagnostics.js'
 
 const ready = {
-  usbConnected: true, powerOn: true, issues: [], dirty: false,
+  usbConnected: true, powerOn: true, hasPower: true, needsUpload: false, issues: [], dirty: false,
   running: false, compileError: null, runtimeError: null,
 }
 
@@ -51,8 +51,10 @@ test('drafts supersede an older error and cannot start a new run until saved', (
   assert.notEqual(check({ running: true, dirty: true }, true, 'warn'), running)
 })
 
-test('USB and power failures block Run independently, as does a short circuit', () => {
-  check({ usbConnected: false }, true, 'warn')
+test('no supply or power off blocks Run, missing USB only blocks an upload, shorts always block', () => {
+  check({ hasPower: false }, true, 'warn')
+  check({ usbConnected: false }, false, 'ok')
+  check({ usbConnected: false, needsUpload: true }, true, 'warn')
   check({ powerOn: false }, true, 'warn')
   check({ issues: [{ severity: 'warn' }, { severity: 'error' }] }, true, 'error')
 })
