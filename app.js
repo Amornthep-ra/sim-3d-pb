@@ -302,9 +302,9 @@ const MANUAL_POINT_DETAILS = {
     flow: ['🔌 กดปุ่ม JST', '🔴⚪⚫ เสียบ 3 เส้น'],
   },
   6: {
-    title: 'ขั้วมอเตอร์ & ไฟ',
+    title: 'ขั้วมอเตอร์ & แบตเตอรี่',
     tag: 'M1 · M2 · GND · 5V',
-    img: './guide/nkp-one/05-wire-motor.svg',
+    img: './guide/nkp-one/11-battery-power.svg',
     flow: ['🔋 แบต +→5V / −→GND', '⚙️ ปั๊มเข้า M1/M2'],
   },
   7: {
@@ -371,12 +371,13 @@ document.querySelectorAll('[data-guide]').forEach(element => {
   })
 })
 
-// Tab 1: Interactive 4-Step Visual Storyboard
+// Tab 1: Interactive 5-Step Visual Storyboard
 const QUICK_VISUAL_STEPS = [
-  { img: './guide/nkp-one/01-usb.svg', pill: 'ขั้นที่ 1', title: 'เสียบสาย USB-C / แบตเตอรี่', cue: '🔌 USB 3.3V · 🔋 อุปกรณ์ 5V ต่อแบต' },
-  { img: './guide/nkp-one/02-power.svg', pill: 'ขั้นที่ 2', title: 'เลื่อนสวิตช์ POWER ON', cue: '🔴 ไฟแดง + 📺 OLED ติด' },
-  { img: './guide/nkp-one/03-wire-jst.svg', pill: 'ขั้นที่ 3', title: 'เสียบสายอุปกรณ์', cue: '🟢 Smart Pin Guide สีเขียว' },
-  { img: './guide/nkp-one/07-code-run.svg', pill: 'ขั้นที่ 4', title: 'ต่อบล็อก แล้วกด ▷ Run', cue: '▶ ดูผลสดบน OLED / Serial' },
+  { img: './guide/nkp-one/01-usb.svg', pill: 'ขั้นที่ 1', title: 'เสียบสาย USB-C', cue: '🔌 อัปโหลดโค้ด · ไฟ 3.3V' },
+  { img: './guide/nkp-one/11-battery-power.svg', pill: 'ขั้นที่ 2', title: 'ต่อแบตเตอรี่ 7.4V', cue: '🔋 +→5V · −→GND (สำหรับอุปกรณ์ 5V)' },
+  { img: './guide/nkp-one/02-power.svg', pill: 'ขั้นที่ 3', title: 'เลื่อนสวิตช์ POWER ON', cue: '🔴 ไฟแดง + 📺 OLED ติด' },
+  { img: './guide/nkp-one/03-wire-jst.svg', pill: 'ขั้นที่ 4', title: 'เสียบสายอุปกรณ์', cue: '🟢 Smart Pin Guide สีเขียว' },
+  { img: './guide/nkp-one/07-code-run.svg', pill: 'ขั้นที่ 5', title: 'ต่อบล็อก แล้วกด ▷ Run', cue: '▶ ดูเส้นกระแสไหล 3 สี & OLED' },
 ]
 let quickStepIdx = 0
 function setQuickVisualStep(index) {

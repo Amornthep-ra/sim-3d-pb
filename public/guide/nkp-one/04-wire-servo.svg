@@ -27,15 +27,15 @@
   <rect width="800" height="450" fill="url(#bgGlow)"/>
   <rect width="800" height="450" fill="url(#dotGrid)"/>
 
-  <!-- Badge -->
-  <g transform="translate(32, 28)">
+  <!-- Badge (Cleanly above board) -->
+  <g transform="translate(32, 18)">
     <rect width="146" height="42" rx="21" fill="#10293d" stroke="#fbbf24" stroke-width="2"/>
     <text x="73" y="27" text-anchor="middle" fill="#fbbf24" font-size="16" font-weight="900" font-family="monospace">SERVO 1–4</text>
   </g>
 
   <!-- Left: NKP_ONE Right Edge (OLED + SERVO 1-4 Headers) -->
-  <g transform="translate(54, 56)" filter="url(#cardShadow)">
-    <rect x="0" y="0" width="290" height="338" rx="24" fill="url(#pcbGreen)" stroke="#62c98e" stroke-width="3"/>
+  <g transform="translate(54, 78)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="290" height="332" rx="24" fill="url(#pcbGreen)" stroke="#62c98e" stroke-width="3"/>
     <!-- OLED -->
     <rect x="26" y="34" width="132" height="84" rx="10" fill="#0d1b2a" stroke="#38bdf8" stroke-width="2"/>
     <rect x="36" y="44" width="112" height="64" rx="5" fill="#041120"/>
@@ -71,10 +71,10 @@
 
   <!-- 3-Wire Servo Ribbon (Yellow / Red / Black) -->
   <g fill="none" stroke-linecap="round">
-    <path d="M324 106 C420 106, 440 242, 540 242" stroke="#facc15" stroke-width="8"/>
-    <path d="M324 118 C416 118, 436 254, 540 254" stroke="#ef4444" stroke-width="8"/>
-    <path d="M324 130 C412 130, 432 266, 540 266" stroke="#1e293b" stroke-width="9"/>
-    <path d="M324 130 C412 130, 432 266, 540 266" stroke="#475569" stroke-width="2"/>
+    <path d="M324 128 C420 128, 440 242, 540 242" stroke="#facc15" stroke-width="8"/>
+    <path d="M324 140 C416 140, 436 254, 540 254" stroke="#ef4444" stroke-width="8"/>
+    <path d="M324 152 C412 152, 432 266, 540 266" stroke="#1e293b" stroke-width="9"/>
+    <path d="M324 152 C412 152, 432 266, 540 266" stroke="#475569" stroke-width="2"/>
   </g>
 
   <!-- Right: Blue Micro Servo Motor SG90 -->

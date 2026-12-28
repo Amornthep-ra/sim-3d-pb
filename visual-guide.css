@@ -89,6 +89,14 @@
 #manual-tab-board .manual-point-chip { width: 100%; min-width: 0; padding: 6px 0; text-align: center; }
 .manual-point-detail { min-height: 160px; }
 .guide-change { flex-shrink: 0; }
+#manual .manual-step-count,
+#house-manual .manual-step-count,
+#manual-start-lab,
+#manual-start-house,
+.vguide-step-pill {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
 #manual .manual-sidebar, #house-manual .manual-sidebar { border-radius: 16px; }
 #manual .manual-main, #house-manual .manual-main { min-width: 0; }
 
@@ -172,6 +180,9 @@
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px;
+}
+.vguide-thumb-grid.is-5 {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 .vguide-thumb {
   display: flex;
@@ -293,10 +304,23 @@
 }
 .vguide-port-tag.is-amber { background: #36290e; border-color: #fbbf2477; color: #fde68a; }
 .vguide-port-tag.is-sky { background: #0f2e47; border-color: #38bdf877; color: #7dd3fc; }
+.vguide-port-tag.is-bat { background: #3b1720; border-color: #ef444488; color: #fca5a5; }
+.vguide-bat-pill {
+  margin-left: auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #2f1a12;
+  border: 1px solid #f59e0b80;
+  color: #fde68a;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
 
 .vguide-dots-row {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 7px;
   color: #a9c0d8;
   font-size: 13px;
@@ -399,7 +423,7 @@
 
 @media (max-width: 700px) {
   .guide-choice-grid, .vguide-card-grid, .vguide-fix-grid, .vguide-cmd-strip { grid-template-columns: 1fr; }
-  .vguide-thumb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vguide-thumb-grid, .vguide-thumb-grid.is-5 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .guide-choice-art { min-height: 190px; }
   .guide-visual { padding: 16px; }
   .guide-visual-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }

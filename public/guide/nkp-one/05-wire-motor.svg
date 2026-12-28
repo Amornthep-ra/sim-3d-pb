@@ -27,51 +27,53 @@
   <rect width="800" height="450" fill="url(#bgGlow)"/>
   <rect width="800" height="450" fill="url(#dotGrid)"/>
 
-  <!-- Badge -->
-  <g transform="translate(32, 28)">
+  <!-- Badge (Cleanly above board) -->
+  <g transform="translate(32, 16)">
     <rect width="186" height="42" rx="21" fill="#10293d" stroke="#57dfbd" stroke-width="2"/>
     <text x="93" y="27" text-anchor="middle" fill="#57dfbd" font-size="16" font-weight="900" font-family="monospace">M1 · M2 · GND</text>
   </g>
 
   <!-- Top: NKP_ONE Bottom Terminal Strip -->
-  <g transform="translate(150, 56)" filter="url(#cardShadow)">
-    <rect x="0" y="0" width="500" height="168" rx="22" fill="url(#pcbGreen)" stroke="#62c98e" stroke-width="3"/>
-    <text x="250" y="40" text-anchor="middle" fill="#dcffea" font-size="16" font-weight="900" font-family="monospace">NKP_ONE TERMINAL</text>
+  <g transform="translate(150, 74)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="500" height="170" rx="22" fill="url(#pcbGreen)" stroke="#62c98e" stroke-width="3"/>
+    <text x="250" y="30" text-anchor="middle" fill="#dcffea" font-size="15" font-weight="900" font-family="monospace">NKP_ONE TERMINAL</text>
+
+    <!-- Terminal Labels Cleanly ABOVE Terminal Block -->
+    <g font-size="15" font-weight="900" font-family="monospace">
+      <text x="116" y="58" text-anchor="middle" fill="#ffffff">M1 (+)</text>
+      <text x="206" y="58" text-anchor="middle" fill="#d1fae5">M2</text>
+      <text x="296" y="58" text-anchor="middle" fill="#ffffff">GND (−)</text>
+      <text x="386" y="58" text-anchor="middle" fill="#fde047">5V</text>
+    </g>
 
     <!-- Green Screw Terminal Block -->
-    <rect x="66" y="64" width="368" height="84" rx="12" fill="#2c9959" stroke="#86efac" stroke-width="2.5"/>
+    <rect x="66" y="70" width="368" height="84" rx="12" fill="#2c9959" stroke="#86efac" stroke-width="2.5"/>
     <!-- 4 Terminals: M1, M2, GND, 5V -->
-    <g transform="translate(116, 106)">
+    <g transform="translate(116, 112)">
       <circle cx="0" cy="0" r="24" fill="#d9e3e1" stroke="#185432" stroke-width="3"/>
       <line x1="-14" y1="-8" x2="14" y2="8" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
       <circle cx="0" cy="0" r="29" fill="none" stroke="#ef4444" stroke-width="3" stroke-dasharray="6 4"/>
-      <text x="0" y="-34" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="900" font-family="monospace">M1 (+)</text>
     </g>
-    <g transform="translate(206, 106)">
+    <g transform="translate(206, 112)">
       <circle cx="0" cy="0" r="24" fill="#d9e3e1" stroke="#185432" stroke-width="3"/>
       <line x1="-12" y1="10" x2="12" y2="-10" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
-      <text x="0" y="-34" text-anchor="middle" fill="#d1fae5" font-size="15" font-weight="800" font-family="monospace">M2</text>
     </g>
-    <g transform="translate(296, 106)">
+    <g transform="translate(296, 112)">
       <circle cx="0" cy="0" r="24" fill="#d9e3e1" stroke="#185432" stroke-width="3"/>
       <line x1="-14" y1="-6" x2="14" y2="6" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
       <circle cx="0" cy="0" r="29" fill="none" stroke="#94a3b8" stroke-width="3" stroke-dasharray="6 4"/>
-      <text x="0" y="-34" text-anchor="middle" fill="#ffffff" font-size="15" font-weight="900" font-family="monospace">GND (−)</text>
     </g>
-    <g transform="translate(386, 106)">
+    <g transform="translate(386, 112)">
       <circle cx="0" cy="0" r="24" fill="#d9e3e1" stroke="#185432" stroke-width="3"/>
       <line x1="-8" y1="14" x2="8" y2="-14" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
-      <text x="0" y="-34" text-anchor="middle" fill="#fde047" font-size="15" font-weight="800" font-family="monospace">5V</text>
     </g>
   </g>
 
   <!-- Jumper Wires from M1 (+) and GND (-) down to Motor / Pump -->
   <g fill="none" stroke-linecap="round">
-    <!-- Red (+) Wire from M1 to Motor + -->
-    <path d="M266 204 C266 286, 232 292, 232 332" stroke="#ef4444" stroke-width="9"/>
-    <!-- Black (-) Wire from GND to Motor - -->
-    <path d="M446 204 C446 286, 360 288, 360 332" stroke="#1e293b" stroke-width="10"/>
-    <path d="M446 204 C446 286, 360 288, 360 332" stroke="#64748b" stroke-width="2.5"/>
+    <path d="M266 226 C266 292, 232 296, 232 332" stroke="#ef4444" stroke-width="9"/>
+    <path d="M446 226 C446 292, 360 294, 360 332" stroke="#1e293b" stroke-width="10"/>
+    <path d="M446 226 C446 292, 360 294, 360 332" stroke="#64748b" stroke-width="2.5"/>
   </g>
 
   <!-- Bottom Left: Yellow DC Gear Motor -->

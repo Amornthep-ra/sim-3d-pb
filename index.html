@@ -87,20 +87,20 @@
 
   <div class="manual-doc-layout">
     <aside class="manual-sidebar" aria-label="หมวดหมู่คู่มือภาพ NKP_ONE">
-      <button class="manual-nav-item active" type="button" data-manual-tab="quick">1. เริ่มใน 4 ภาพ</button>
+      <button class="manual-nav-item active" type="button" data-manual-tab="quick">1. เริ่มใน 5 ภาพ</button>
       <button class="manual-nav-item" type="button" data-manual-tab="board">2. จุดบนบอร์ด</button>
       <button class="manual-nav-item" type="button" data-manual-tab="wiring">3. ต่อสายด้วยภาพ</button>
-      <button class="manual-nav-item" type="button" data-manual-tab="coding">4. โค้ด &amp; กด Run</button>
+      <button class="manual-nav-item" type="button" data-manual-tab="coding">4. โค้ด &amp; กระแสไฟ</button>
       <button class="manual-nav-item" type="button" data-manual-tab="camera">5. คุมกล้อง 3D</button>
       <button class="manual-nav-item" type="button" data-manual-tab="faq">6. เช็กอาการ</button>
     </aside>
 
     <div class="manual-main vguide-main">
-      <!-- TAB 1: 4-STEP PICTURE STORYBOARD -->
+      <!-- TAB 1: 5-STEP PICTURE STORYBOARD -->
       <section id="manual-tab-quick" class="manual-tab-panel active" aria-labelledby="pre-run-heading">
         <div class="manual-section-head">
-          <div><div class="eyebrow">4 VISUAL STEPS</div><h2 id="pre-run-heading">เริ่มใช้งาน NKP_ONE ใน 4 ภาพ</h2></div>
-          <span class="manual-step-count" id="vguide-quick-counter">ภาพ 1 / 4</span>
+          <div><div class="eyebrow">5 VISUAL STEPS</div><h2 id="pre-run-heading">เริ่มใช้งาน NKP_ONE ใน 5 ภาพ</h2></div>
+          <span class="manual-step-count" id="vguide-quick-counter">ภาพ 1 / 5</span>
         </div>
         <div class="vguide-hero-stage">
           <button type="button" class="vguide-hero-frame vguide-zoomable" id="vguide-quick-hero-btn" aria-label="ขยายภาพขั้นตอนปัจจุบัน">
@@ -110,8 +110,8 @@
           <div class="vguide-hero-bar">
             <div class="vguide-hero-meta">
               <span class="vguide-step-pill" id="vguide-quick-pill">ขั้นที่ 1</span>
-              <strong id="vguide-quick-title">เสียบสาย USB-C / แบตเตอรี่</strong>
-              <span class="vguide-cue-chip" id="vguide-quick-cue">🔌 USB 3.3V · 🔋 อุปกรณ์ 5V ต่อแบต</span>
+              <strong id="vguide-quick-title">เสียบสาย USB-C</strong>
+              <span class="vguide-cue-chip" id="vguide-quick-cue">🔌 อัปโหลดโค้ด · ไฟ 3.3V</span>
             </div>
             <div class="vguide-hero-nav">
               <button id="vguide-quick-prev" class="outline" type="button">← ภาพก่อน</button>
@@ -120,22 +120,26 @@
           </div>
         </div>
 
-        <div class="vguide-thumb-grid" role="group" aria-label="เลือกดูภาพขั้นตอน 1 ถึง 4">
+        <div class="vguide-thumb-grid is-5" role="group" aria-label="เลือกดูภาพขั้นตอน 1 ถึง 5">
           <button type="button" class="vguide-thumb active" data-quick-step="0" aria-pressed="true">
             <img src="./guide/nkp-one/01-usb.svg" alt="ขั้นที่ 1 เสียบ USB-C">
-            <span class="vguide-thumb-cap"><b>1</b> USB / แบต 7.4V</span>
+            <span class="vguide-thumb-cap"><b>1</b> เสียบ USB-C</span>
           </button>
           <button type="button" class="vguide-thumb" data-quick-step="1" aria-pressed="false">
-            <img src="./guide/nkp-one/02-power.svg" alt="ขั้นที่ 2 เปิดสวิตช์ ON">
-            <span class="vguide-thumb-cap"><b>2</b> เปิดสวิตช์ ON</span>
+            <img src="./guide/nkp-one/11-battery-power.svg" alt="ขั้นที่ 2 ต่อแบตเตอรี่ 7.4V">
+            <span class="vguide-thumb-cap"><b>2</b> ต่อแบต 7.4V</span>
           </button>
           <button type="button" class="vguide-thumb" data-quick-step="2" aria-pressed="false">
-            <img src="./guide/nkp-one/03-wire-jst.svg" alt="ขั้นที่ 3 เสียบสายอุปกรณ์">
-            <span class="vguide-thumb-cap"><b>3</b> เสียบสายอุปกรณ์</span>
+            <img src="./guide/nkp-one/02-power.svg" alt="ขั้นที่ 3 เปิดสวิตช์ ON">
+            <span class="vguide-thumb-cap"><b>3</b> เปิดสวิตช์ ON</span>
           </button>
           <button type="button" class="vguide-thumb" data-quick-step="3" aria-pressed="false">
-            <img src="./guide/nkp-one/07-code-run.svg" alt="ขั้นที่ 4 กด Run">
-            <span class="vguide-thumb-cap"><b>4</b> ต่อบล็อก → กด Run</span>
+            <img src="./guide/nkp-one/03-wire-jst.svg" alt="ขั้นที่ 4 เสียบสายอุปกรณ์">
+            <span class="vguide-thumb-cap"><b>4</b> เสียบสายอุปกรณ์</span>
+          </button>
+          <button type="button" class="vguide-thumb" data-quick-step="4" aria-pressed="false">
+            <img src="./guide/nkp-one/07-code-run.svg" alt="ขั้นที่ 5 กด Run">
+            <span class="vguide-thumb-cap"><b>5</b> กด ▷ Run</span>
           </button>
         </div>
       </section>
@@ -174,12 +178,29 @@
         </div>
         <div class="manual-wire-filters" role="group" aria-label="กรองตามประเภทสาย">
           <button class="manual-filter-btn active" type="button" data-wire-filter="all">ทั้งหมด</button>
+          <button class="manual-filter-btn" type="button" data-wire-filter="battery">แบตเตอรี่ 7.4V</button>
           <button class="manual-filter-btn" type="button" data-wire-filter="jst">JST 2.0</button>
           <button class="manual-filter-btn" type="button" data-wire-filter="servo">Servo</button>
           <button class="manual-filter-btn" type="button" data-wire-filter="jumper">จัมเปอร์</button>
         </div>
 
         <div class="vguide-card-grid" id="vguide-wiring-grid">
+          <article class="vguide-wire-card" data-wire="battery jumper">
+            <button type="button" class="vguide-card-media vguide-zoomable" data-zoom-src="./guide/nkp-one/11-battery-power.svg" data-zoom-title="แบตเตอรี่ 7.4V → + เข้า 5V, − เข้า GND">
+              <img src="./guide/nkp-one/11-battery-power.svg" alt="ต่อแบตเตอรี่ 7.4V เข้าช่อง 5V และ GND ห้ามต่อกลับขั้ว">
+            </button>
+            <div class="vguide-card-foot">
+              <div class="vguide-card-head">
+                <strong>แบตเตอรี่ 7.4V (18650 คู่)</strong>
+                <span class="vguide-port-tag is-bat">5V (+) · GND (−)</span>
+              </div>
+              <div class="vguide-dots-row">
+                <i class="vdot is-red"></i><i class="vdot is-black"></i>
+                <span>Servo · พัดลม · มอเตอร์ · ปั๊ม · Buzzer · HC-SR04</span>
+              </div>
+            </div>
+          </article>
+
           <article class="vguide-wire-card" data-wire="jst">
             <button type="button" class="vguide-card-media vguide-zoomable" data-zoom-src="./guide/nkp-one/03-wire-jst.svg" data-zoom-title="สาย JST 2.0 → ช่อง A0–A8">
               <img src="./guide/nkp-one/03-wire-jst.svg" alt="ต่อสาย JST 2.0 เซนเซอร์เข้าช่อง A0 ถึง A8">
@@ -208,6 +229,7 @@
               <div class="vguide-dots-row">
                 <i class="vdot is-yellow"></i><i class="vdot is-red"></i><i class="vdot is-black"></i>
                 <span><code>servo(1, 90)</code></span>
+                <span class="vguide-bat-pill">🔋 ต้องต่อแบต 7.4V</span>
               </div>
             </div>
           </article>
@@ -224,6 +246,7 @@
               <div class="vguide-dots-row">
                 <i class="vdot is-red"></i><i class="vdot is-black"></i>
                 <span><code>motor(1, 100)</code></span>
+                <span class="vguide-bat-pill">🔋 ต้องต่อแบต 7.4V</span>
               </div>
             </div>
           </article>
@@ -243,12 +266,18 @@
               </div>
             </div>
           </article>
-        </div>
 
-        <div class="vguide-banner-card">
-          <button type="button" class="vguide-card-media vguide-zoomable" data-zoom-src="./guide/nkp-one/10-smart-pin.svg" data-zoom-title="Smart Pin Guide สีเขียวต่อได้ / สีแดงห้ามช็อต">
-            <img src="./guide/nkp-one/10-smart-pin.svg" alt="Smart Pin Guide เรืองแสงสีเขียวต่อได้ สีแดงห้ามต่อ">
-          </button>
+          <article class="vguide-wire-card" data-wire="all">
+            <button type="button" class="vguide-card-media vguide-zoomable" data-zoom-src="./guide/nkp-one/10-smart-pin.svg" data-zoom-title="Smart Pin Guide สีเขียวต่อได้ / สีแดงห้ามช็อต">
+              <img src="./guide/nkp-one/10-smart-pin.svg" alt="Smart Pin Guide เรืองแสงสีเขียวต่อได้ สีแดงห้ามต่อ">
+            </button>
+            <div class="vguide-card-foot">
+              <div class="vguide-card-head">
+                <strong>Smart Pin Guide</strong>
+                <span class="vguide-port-tag">🟢 ต่อได้ · 🔴 ห้ามช็อต</span>
+              </div>
+            </div>
+          </article>
         </div>
       </section>
 
@@ -281,6 +310,12 @@
               </div>
             </div>
           </article>
+        </div>
+
+        <div class="vguide-banner-card" style="margin-bottom:16px">
+          <button type="button" class="vguide-card-media vguide-zoomable" data-zoom-src="./guide/nkp-one/12-wire-flow.svg" data-zoom-title="กระแสไฟไหล 3 สีขณะกด Run และถอด USB รันต่อด้วยแบตเตอรี่">
+            <img src="./guide/nkp-one/12-wire-flow.svg" alt="สีแอนิเมชันกระแสไฟ 3 สี แดงไฟเลี้ยง เหลืองสัญญาณ ฟ้ากราวด์ และถอด USB รันต่อได้">
+          </button>
         </div>
 
         <div class="vguide-cmd-strip" aria-label="คำสั่งหลักที่ใช้บ่อย">
@@ -492,6 +527,9 @@
                 <strong>แท็บต่อวงจร</strong>
                 <span class="vguide-port-tag">A0–A8 · พัดลม</span>
               </div>
+              <div class="vguide-dots-row">
+                <span class="vguide-bat-pill">🔋 พัดลม 5V ต้องต่อแบต 7.4V ที่หน้าต่อวงจร</span>
+              </div>
             </div>
           </article>
 
@@ -536,9 +574,9 @@
             <div class="vguide-fix-side is-solution"><span>💾</span><strong>บันทึกโค้ด + USB/แบต/ON</strong></div>
           </div>
           <div class="vguide-fix-card">
-            <div class="vguide-fix-side is-problem"><span>💡</span><strong>อุปกรณ์ไม่ทำงาน</strong></div>
+            <div class="vguide-fix-side is-problem"><span>💡</span><strong>อุปกรณ์/พัดลมไม่ทำงาน</strong></div>
             <div class="vguide-fix-arrow">➜</div>
-            <div class="vguide-fix-side is-solution"><span>🔧</span><strong>เช็กพอร์ต &amp; แก้สายสีแดง</strong></div>
+            <div class="vguide-fix-side is-solution"><span>🔋</span><strong>ต่อแบต 7.4V + เช็กพอร์ต</strong></div>
           </div>
           <div class="vguide-fix-card">
             <div class="vguide-fix-side is-problem"><span>🔒</span><strong>สไลเดอร์ล็อกอยู่</strong></div>

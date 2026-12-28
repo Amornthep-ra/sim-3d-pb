@@ -18,10 +18,10 @@
   <rect width="800" height="450" fill="url(#bgGlow)"/>
   <rect width="800" height="450" fill="url(#dotGrid)"/>
 
-  <!-- Step Badge -->
+  <!-- Contextual Badge -->
   <g transform="translate(36, 30)">
-    <rect width="54" height="54" rx="16" fill="#57dfbd"/>
-    <text x="27" y="36" text-anchor="middle" fill="#06212c" font-size="28" font-weight="900" font-family="system-ui, sans-serif">4</text>
+    <rect width="118" height="44" rx="22" fill="#10293d" stroke="#57dfbd" stroke-width="2"/>
+    <text x="59" y="28" text-anchor="middle" fill="#57dfbd" font-size="16" font-weight="900" font-family="monospace">▷ RUN</text>
   </g>
 
   <!-- LEFT PANEL: Block Code Stack -->

@@ -106,8 +106,8 @@
   </g>
 
   <!-- Bottom Color-Code Visual Legend (Purely Visual Dots) -->
-  <g transform="translate(226, 368)">
-    <rect width="212" height="46" rx="23" fill="#0e1e33" stroke="#2c4e6b" stroke-width="2"/>
+  <g transform="translate(196, 368)">
+    <rect width="260" height="46" rx="23" fill="#0e1e33" stroke="#2c4e6b" stroke-width="2"/>
     <circle cx="34" cy="23" r="8" fill="#ef4444"/>
     <circle cx="62" cy="23" r="8" fill="#f8fafc"/>
     <circle cx="90" cy="23" r="8" fill="#334155" stroke="#94a3b8" stroke-width="2"/>
