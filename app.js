@@ -17,7 +17,7 @@ import {
   syncActuatorSounds,
   toggleSoundMuted,
 } from './sound-fx.js'
-import { createPinGuide } from './pin-guide.js'
+import { batteryPlugError, createPinGuide } from './pin-guide.js'
 import { createMissionsPanel } from './missions.js'
 import { markSketchError } from './editor.js'
 import { createWaterLab, waterReading } from './water-ui.js'
@@ -4748,19 +4748,13 @@ function connect(pin) {
     return
   }
 
-  const ends = [pendingPin, pin]
-  const batteryPin = ends.find(p => p.unit.type === 'battery')
-  if (batteryPin && ends.some(p => p.unit.type === 'board' && p.isJst)) {
-    $('circuit-tip').textContent = 'สายแบตเตอรี่เสียบพอร์ต JST (A0–A8, EXT) ไม่ได้ ใช้ช่องข้างสวิตช์หรือช่องขันสกรู'
+  const refused = batteryPlugError(pendingPin, pin, movingWire)
+  if (refused) {
+    $('circuit-tip').textContent = refused
     return
   }
-  const usesHeader = ends.some(p => p.isBattery) || (movingWire && isPlugWire(movingWire.wire))
-  if (usesHeader && (movingWire || !batteryPin)) {
-    $('circuit-tip').textContent = movingWire
-      ? 'หัวเสียบแบตย้ายทีละขาไม่ได้ ลบแล้วเสียบใหม่'
-      : 'ช่องข้างสวิตช์เสียบได้เฉพาะหัวแบตเตอรี่'
-    return
-  }
+  const batteryPin = [pendingPin, pin].find(p => p.unit.type === 'battery')
+  const usesHeader = pendingPin.isBattery || pin.isBattery
 
   if (usesHeader) {
     // One plug carries both leads; the header holds only one plug.
@@ -5463,7 +5457,7 @@ function refreshChecks() {
       {
         ok: batteryOk || (usbConnected && !units.some(underPowered)),
         title: 'แบตเตอรี่',
-        detail: batteryOk ? 'จ่ายไฟให้บอร์ดแล้ว' : usbConnected ? 'ใช้ไฟ USB 3.3V อยู่ · อุปกรณ์ 5V ต้องต่อแบต' : 'ต่อ + เข้าช่อง 5V และ − เข้าช่อง GND',
+        detail: batteryOk ? 'จ่ายไฟให้บอร์ดแล้ว' : usbConnected ? 'ใช้ไฟ USB 3.3V อยู่ · อุปกรณ์ 5V ต้องต่อแบต' : boards[openedBoard]?.id === 'nkp_one' ? 'เสียบช่องข้างสวิตช์ หรือต่อ + เข้า 5V และ − เข้า GND' : 'ต่อ + เข้าช่อง 5V และ − เข้าช่อง GND',
         actionLabel: units.some(unit => unit.type === 'battery') ? null : 'เพิ่มแบตเตอรี่',
         action: () => { addUnit('battery'); renderSignals() },
       },
