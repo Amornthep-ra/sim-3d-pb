@@ -78,7 +78,7 @@ const SMART_FARM_GPIO_PINS = [
   ['GPIO32 (A2)', '32'], ['GPIO33 (A5)', '33'], ['GPIO27 (A6)', '27'],
   ['GPIO26 (A7)', '26'], ['GPIO25 (A4)', '25'], ['GPIO23 (SERVO1)', '23'],
   ['GPIO19 (SERVO2)', '19'], ['GPIO18 (SERVO3)', '18'], ['GPIO5 (SERVO4)', '5'],
-  ['GPIO15 (SW1)', '15'], ['GPIO13 (A8)', '13'],
+  ['GPIO13 (A8)', '13'],
 ]
 const SMART_FARM_ANALOG_PINS = [
   ...SMART_FARM_GPIO_PINS, ['GPIO39 (A0)', '39'], ['GPIO34 (A1)', '34'], ['GPIO35 (A3)', '35'],

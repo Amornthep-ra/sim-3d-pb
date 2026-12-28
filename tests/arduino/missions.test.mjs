@@ -33,6 +33,17 @@ test('Mission 5 (water level ultrasonic) completes when mounted on storage_tank,
   assert.equal(res.allDone, true)
 })
 
+test('Mission 2 (light sensor) completes on battery power without USB', () => {
+  const board = { type: 'board' }
+  const ldr = { type: 'ldr01' }
+  const res = evaluateMission(MISSIONS.find(m => m.id === 'm2-ldr'), {
+    units: [board, ldr],
+    connections: [{ a: { unit: ldr }, b: { unit: board }, kind: 'jst' }],
+    running: true, powerOn: true, usbConnected: false, battery: true,
+  })
+  assert.equal(res.allDone, true)
+})
+
 test('hints that offer M1 also explain it needs motor() code', () => {
   for (const { id, hint } of MISSIONS.filter(m => m.hint.includes('M1'))) {
     assert.match(hint, /motor\(1, 100\)/, id)
