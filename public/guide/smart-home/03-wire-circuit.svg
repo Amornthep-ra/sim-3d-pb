@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="ขั้นที่ 3 เชื่อมอุปกรณ์ในบ้านเข้าพอร์ตบอร์ด NKP_ONE">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="50%" r="58%">
+      <stop offset="0%" stop-color="#153c52"/>
+      <stop offset="100%" stop-color="#091322"/>
+    </radialGradient>
+    <pattern id="dotGrid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#2d4c6b" opacity="0.45"/>
+    </pattern>
+    <linearGradient id="pcbGreen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#289459"/>
+      <stop offset="100%" stop-color="#094827"/>
+    </linearGradient>
+    <filter id="mintGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#57dfbd" flood-opacity="0.8"/>
+    </filter>
+    <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#020710" flood-opacity="0.7"/>
+    </filter>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#bgGlow)"/>
+  <rect width="800" height="450" fill="url(#dotGrid)"/>
+
+  <!-- Step Badge -->
+  <g transform="translate(34, 28)">
+    <rect width="54" height="54" rx="16" fill="#57dfbd"/>
+    <text x="27" y="36" text-anchor="middle" fill="#06212c" font-size="28" font-weight="900" font-family="system-ui, sans-serif">3</text>
+  </g>
+
+  <!-- Left: House Devices -->
+  <g transform="translate(48, 108)" filter="url(#cardShadow)">
+    <rect width="236" height="278" rx="22" fill="#102136" stroke="#315473" stroke-width="2.5"/>
+    <text x="118" y="38" text-anchor="middle" fill="#9cece0" font-size="15" font-weight="900" font-family="system-ui, sans-serif">อุปกรณ์ในบ้าน</text>
+
+    <!-- DHT11 Row -->
+    <g transform="translate(22, 62)">
+      <rect width="192" height="58" rx="14" fill="#123047" stroke="#57dfbd" stroke-width="2.5"/>
+      <rect x="14" y="13" width="32" height="32" rx="8" fill="#0ea5e9"/>
+      <text x="58" y="35" fill="#ffffff" font-size="16" font-weight="900" font-family="monospace">DHT11</text>
+      <circle cx="172" cy="29" r="7" fill="#57dfbd"/>
+    </g>
+
+    <!-- LDR01 Row -->
+    <g transform="translate(22, 134)">
+      <rect width="192" height="58" rx="14" fill="#142b40" stroke="#fbbf24" stroke-width="2"/>
+      <circle cx="30" cy="29" r="15" fill="#f59e0b"/>
+      <text x="58" y="35" fill="#fef3c7" font-size="16" font-weight="900" font-family="monospace">LDR01</text>
+      <circle cx="172" cy="29" r="7" fill="#fbbf24"/>
+    </g>
+
+    <!-- Fan Row -->
+    <g transform="translate(22, 206)">
+      <rect width="192" height="54" rx="14" fill="#142b40" stroke="#38bdf8" stroke-width="2"/>
+      <circle cx="30" cy="27" r="14" fill="#38bdf8"/>
+      <text x="58" y="33" fill="#e0f2fe" font-size="16" font-weight="900" font-family="system-ui, sans-serif">พัดลม 5V</text>
+      <circle cx="172" cy="27" r="7" fill="#38bdf8"/>
+    </g>
+  </g>
+
+  <!-- Glowing Connection Curves -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M262 199 C355 199, 395 148, 492 148" stroke="#57dfbd" stroke-width="7" filter="url(#mintGlow)"/>
+    <path d="M262 271 C355 271, 395 224, 492 224" stroke="#fbbf24" stroke-width="6"/>
+    <path d="M262 341 C365 341, 410 318, 492 318" stroke="#38bdf8" stroke-width="6"/>
+  </g>
+
+  <!-- Right: NKP_ONE Ports -->
+  <g transform="translate(476, 86)" filter="url(#cardShadow)">
+    <rect width="278" height="312" rx="24" fill="url(#pcbGreen)" stroke="#62c98e" stroke-width="3"/>
+    <text x="139" y="40" text-anchor="middle" fill="#e5fff0" font-size="18" font-weight="900" font-family="monospace">NKP_ONE</text>
+
+    <!-- Port A5 (DHT11) -->
+    <g transform="translate(24, 64)">
+      <rect width="230" height="54" rx="12" fill="#0d2922" stroke="#57dfbd" stroke-width="2.5" filter="url(#mintGlow)"/>
+      <rect x="14" y="13" width="28" height="28" rx="5" fill="#f0eee0"/>
+      <text x="56" y="33" fill="#ffffff" font-size="16" font-weight="900" font-family="monospace">A5 · เสียบ JST</text>
+    </g>
+
+    <!-- Port A0 (LDR01) -->
+    <g transform="translate(24, 138)">
+      <rect width="230" height="54" rx="12" fill="#0d2922" stroke="#fbbf24" stroke-width="2"/>
+      <rect x="14" y="13" width="28" height="28" rx="5" fill="#f0eee0"/>
+      <text x="56" y="33" fill="#fef08a" font-size="16" font-weight="900" font-family="monospace">A0 · เสียบ JST</text>
+    </g>
+
+    <!-- Port M1 / Relay (Fan) -->
+    <g transform="translate(24, 214)">
+      <rect width="230" height="68" rx="12" fill="#154d30" stroke="#38bdf8" stroke-width="2.5"/>
+      <text x="115" y="28" text-anchor="middle" fill="#e0f2fe" font-size="15" font-weight="900" font-family="monospace">M1 / Relay</text>
+      <text x="115" y="52" text-anchor="middle" fill="#7dd3fc" font-size="13" font-weight="800" font-family="system-ui, sans-serif">เชื่อมต่อกับวงจร ✓</text>
+    </g>
+  </g>
+</svg>

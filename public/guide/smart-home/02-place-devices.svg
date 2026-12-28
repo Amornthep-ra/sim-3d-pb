@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="ขั้นที่ 2 วางหลอดไฟ พัดลม และเซนเซอร์ DHT11 LDR01 ในบ้าน">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="48%" r="58%">
+      <stop offset="0%" stop-color="#153c52"/>
+      <stop offset="100%" stop-color="#091322"/>
+    </radialGradient>
+    <pattern id="dotGrid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#2d4c6b" opacity="0.45"/>
+    </pattern>
+    <radialGradient id="lampGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fde047" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#fde047" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="mintGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#57dfbd" flood-opacity="0.8"/>
+    </filter>
+    <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#020710" flood-opacity="0.7"/>
+    </filter>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#bgGlow)"/>
+  <rect width="800" height="450" fill="url(#dotGrid)"/>
+
+  <!-- Step Badge -->
+  <g transform="translate(34, 28)">
+    <rect width="54" height="54" rx="16" fill="#57dfbd"/>
+    <text x="27" y="36" text-anchor="middle" fill="#06212c" font-size="28" font-weight="900" font-family="system-ui, sans-serif">2</text>
+  </g>
+
+  <!-- Left Palette: Pick IoT Devices -->
+  <g transform="translate(46, 102)" filter="url(#cardShadow)">
+    <rect width="194" height="288" rx="20" fill="#102136" stroke="#315473" stroke-width="2.5"/>
+    <text x="97" y="36" text-anchor="middle" fill="#57dfbd" font-size="15" font-weight="900" font-family="system-ui, sans-serif">อุปกรณ์ IoT</text>
+    <!-- Item 1: LED Lamp -->
+    <rect x="18" y="54" width="158" height="48" rx="12" fill="#19334d" stroke="#fde047" stroke-width="2"/>
+    <circle cx="44" cy="78" r="12" fill="#fde047"/>
+    <text x="68" y="84" fill="#fef9c3" font-size="15" font-weight="800" font-family="system-ui, sans-serif">หลอดไฟ LED</text>
+    <!-- Item 2: Fan -->
+    <rect x="18" y="114" width="158" height="48" rx="12" fill="#19334d" stroke="#38bdf8" stroke-width="2"/>
+    <circle cx="44" cy="138" r="12" fill="#38bdf8"/>
+    <text x="68" y="144" fill="#e0f2fe" font-size="15" font-weight="800" font-family="system-ui, sans-serif">พัดลม 5V</text>
+    <!-- Item 3: DHT11 -->
+    <rect x="18" y="174" width="158" height="48" rx="12" fill="#19334d" stroke="#57dfbd" stroke-width="2"/>
+    <rect x="33" y="187" width="22" height="22" rx="5" fill="#38bdf8"/>
+    <text x="68" y="204" fill="#dcffea" font-size="15" font-weight="800" font-family="monospace">DHT11</text>
+    <!-- Item 4: LDR01 -->
+    <rect x="18" y="232" width="158" height="44" rx="12" fill="#152b42" stroke="#2d506e" stroke-width="1.5"/>
+    <circle cx="44" cy="254" r="10" fill="#f59e0b"/>
+    <text x="68" y="260" fill="#fde68a" font-size="15" font-weight="800" font-family="monospace">LDR01</text>
+  </g>
+
+  <!-- Curved Drop Arrow -->
+  <path d="M248 188 C294 146, 336 146, 372 178" fill="none" stroke="#57dfbd" stroke-width="5" stroke-dasharray="8 6" stroke-linecap="round" filter="url(#mintGlow)"/>
+  <polygon points="368,164 382,182 359,184" fill="#57dfbd"/>
+
+  <!-- Right: Room with Placed Smart Devices -->
+  <g transform="translate(340, 82)" filter="url(#cardShadow)">
+    <rect width="414" height="318" rx="22" fill="#1b4d38" stroke="#458268" stroke-width="3"/>
+    <!-- Room Interior -->
+    <rect x="36" y="34" width="342" height="250" rx="8" fill="#8f6340" stroke="#e2f2eb" stroke-width="10"/>
+    <!-- Door Cutout Bottom -->
+    <rect x="172" y="278" width="70" height="12" fill="#d97706"/>
+
+    <!-- Lamp Placed (Top Left) -->
+    <g transform="translate(108, 98)">
+      <circle cx="0" cy="0" r="46" fill="url(#lampGlow)"/>
+      <circle cx="0" cy="0" r="22" fill="#fde047" stroke="#fef9c3" stroke-width="3"/>
+      <text x="0" y="6" text-anchor="middle" fill="#422006" font-size="14" font-weight="900" font-family="monospace">LED</text>
+    </g>
+
+    <!-- Fan Placed (Top Right) -->
+    <g transform="translate(302, 102)">
+      <circle cx="0" cy="0" r="34" fill="#0e293d" stroke="#38bdf8" stroke-width="3"/>
+      <!-- Fan Blades -->
+      <ellipse cx="0" cy="-14" rx="7" ry="13" fill="#7dd3fc"/>
+      <ellipse cx="14" cy="8" rx="7" ry="13" fill="#7dd3fc" transform="rotate(120 14 8)"/>
+      <ellipse cx="-14" cy="8" rx="7" ry="13" fill="#7dd3fc" transform="rotate(-120 -14 8)"/>
+      <circle cx="0" cy="0" r="7" fill="#e0f2fe"/>
+      <text x="0" y="54" text-anchor="middle" fill="#e0f2fe" font-size="13" font-weight="900" font-family="system-ui, sans-serif">พัดลม</text>
+    </g>
+
+    <!-- DHT11 Placed (Bottom Left) -->
+    <g transform="translate(114, 212)">
+      <rect x="-28" y="-26" width="56" height="52" rx="10" fill="#0ea5e9" stroke="#e0f2fe" stroke-width="2.5" filter="url(#mintGlow)"/>
+      <text x="0" y="5" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="900" font-family="monospace">DHT11</text>
+    </g>
+
+    <!-- LDR01 Placed (Bottom Right) -->
+    <g transform="translate(298, 216)">
+      <rect x="-28" y="-24" width="56" height="48" rx="10" fill="#172434" stroke="#fbbf24" stroke-width="2.5"/>
+      <circle cx="0" cy="0" r="12" fill="#f59e0b"/>
+      <text x="0" y="42" text-anchor="middle" fill="#fde68a" font-size="13" font-weight="900" font-family="monospace">LDR01</text>
+    </g>
+  </g>
+</svg>

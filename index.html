@@ -63,11 +63,11 @@
     <div class="guide-choice-grid">
       <button class="guide-choice" type="button" data-guide-choice="lab">
         <span class="guide-choice-art guide-choice-board" aria-hidden="true"><canvas id="guide-choice-board"></canvas></span>
-        <span class="guide-choice-copy"><strong>ห้องทดลอง NKP_ONE</strong><small>รู้จักบอร์ด ต่อสาย และเขียนโค้ด</small><span>เริ่มเรียนรู้ →</span></span>
+        <span class="guide-choice-copy"><strong>คู่มือภาพ NKP_ONE</strong><small>สอนด้วยรูปทีละขั้น · ไม่เน้นตัวหนังสือ</small><span>ดูคู่มือภาพ →</span></span>
       </button>
       <button class="guide-choice" type="button" data-guide-choice="house">
-        <span class="guide-choice-art guide-choice-home" aria-hidden="true"><span>⌂</span><i></i><b>☀</b></span>
-        <span class="guide-choice-copy"><strong>Smart Home</strong><small>สร้างห้อง วางอุปกรณ์ และทดลอง</small><span>เริ่มเรียนรู้ →</span></span>
+        <span class="guide-choice-art guide-choice-home" aria-hidden="true"><img src="./guide/smart-home/01-build-room.svg" alt=""></span>
+        <span class="guide-choice-copy"><strong>คู่มือภาพ Smart Home</strong><small>สอนด้วยรูปทีละขั้น · ไม่เน้นตัวหนังสือ</small><span>ดูคู่มือภาพ →</span></span>
       </button>
     </div>
   </div>
@@ -75,146 +75,81 @@
 <main id="manual" hidden>
   <header class="manual-topbar">
     <div class="manual-topbar-left">
-      <button id="back-to-lab" class="outline manual-back-btn" type="button">‹ กลับหน้าก่อนหน้า</button>
+      <button id="back-to-lab" class="outline manual-back-btn" type="button">‹ กลับ</button>
       <button class="outline guide-change" type="button">เลือกคู่มือ</button>
       <div class="manual-topbar-title">
-        <span class="eyebrow">DOCUMENTATION</span>
-        <strong>คู่มือเริ่มต้น NKP_ONE</strong>
+        <span class="eyebrow">VISUAL GUIDE</span>
+        <strong>คู่มือภาพ NKP_ONE</strong>
       </div>
     </div>
-    <button id="manual-start-lab" class="primary" type="button">เริ่มทดลองต่อวงจร ›</button>
+    <button id="manual-start-lab" class="primary" type="button">เริ่มทดลอง ›</button>
   </header>
 
   <div class="manual-doc-layout">
-    <aside class="manual-sidebar" aria-label="หมวดหมู่คู่มือ">
-      <button class="manual-nav-item active" type="button" data-manual-tab="quick">1. เริ่มต้นเร็ว (4 ขั้น)</button>
-      <button class="manual-nav-item" type="button" data-manual-tab="board">2. แผนภาพบอร์ด NKP_ONE</button>
-      <button class="manual-nav-item" type="button" data-manual-tab="camera">3. ควบคุมมุมกล้อง &amp; 3D</button>
-      <button class="manual-nav-item" type="button" data-manual-tab="wiring">4. คู่มือต่อสาย &amp; ตารางขา</button>
-      <button class="manual-nav-item" type="button" data-manual-tab="coding">5. Code &amp; Block Code</button>
-      <button class="manual-nav-item" type="button" data-manual-tab="faq">6. แก้ปัญหาที่พบบ่อย</button>
+    <aside class="manual-sidebar" aria-label="หมวดหมู่คู่มือภาพ NKP_ONE">
+      <button class="manual-nav-item active" type="button" data-manual-tab="quick">1. เริ่มใน 4 ภาพ</button>
+      <button class="manual-nav-item" type="button" data-manual-tab="board">2. จุดบนบอร์ด</button>
+      <button class="manual-nav-item" type="button" data-manual-tab="wiring">3. ต่อสายด้วยภาพ</button>
+      <button class="manual-nav-item" type="button" data-manual-tab="coding">4. โค้ด &amp; กด Run</button>
+      <button class="manual-nav-item" type="button" data-manual-tab="camera">5. คุมกล้อง 3D</button>
+      <button class="manual-nav-item" type="button" data-manual-tab="faq">6. เช็กอาการ</button>
     </aside>
 
-    <div class="manual-main">
+    <div class="manual-main vguide-main">
+      <!-- TAB 1: 4-STEP PICTURE STORYBOARD -->
       <section id="manual-tab-quick" class="manual-tab-panel active" aria-labelledby="pre-run-heading">
         <div class="manual-section-head">
-          <div><div class="eyebrow">BEFORE RUN</div><h2 id="pre-run-heading">เริ่มต้นเร็ว: เช็กลิสต์ 4 ขั้นตอนก่อนกด Run</h2></div>
-          <span class="manual-step-count">4 ขั้นตอน</span>
+          <div><div class="eyebrow">4 VISUAL STEPS</div><h2 id="pre-run-heading">เริ่มใช้งาน NKP_ONE ใน 4 ภาพ</h2></div>
+          <span class="manual-step-count" id="vguide-quick-counter">ภาพ 1 / 4</span>
         </div>
-        <ol class="manual-stepper-grid">
-          <li class="manual-step-card"><span>1</span><div><strong>เช็กสาย USB</strong><p>ปุ่ม <b>USB Type-C: เสียบอยู่</b> ควรเป็นสีเขียว หรือดูสาย USB ที่เสียบเข้าบอร์ด</p></div></li>
-          <li class="manual-step-card"><span>2</span><div><strong>เปิดไฟเลี้ยงบอร์ด</strong><p>สวิตช์สีดำ (Power ON/OFF) ด้านล่างขวาบอร์ดต้องอยู่ <b>ON</b> และไฟ Power LED สีแดงมุมซ้ายล่างต้องติด</p></div></li>
-          <li class="manual-step-card"><span>3</span><div><strong>ต่ออุปกรณ์ให้ครบ</strong><p>กด <b>+ เพิ่มอุปกรณ์</b> แล้วใช้สาย JST 2.0 สำหรับเซนเซอร์ A0–A8 หรือต่อ <b>จัมเปอร์</b> ทีละเส้น</p></div></li>
-          <li class="manual-step-card"><span>4</span><div><strong>เขียนโค้ดและ Run</strong><p>เขียนโปรแกรมด้วย Code หรือ Block Code จากนั้นกด <kbd>▷ Run</kbd> หากโค้ดมี <code>IO15()</code> ให้กดปุ่มแดง SW1 เพื่อเริ่ม</p></div></li>
-        </ol>
-        <div class="manual-quick-summary">
-          <strong>สรุปก่อนกด Run:</strong> ตรวจสถานะ <span class="badge-ok">✓ พร้อมรัน</span> บนแถบด้านบน หรือกด <kbd>▷ Run</kbd> เพื่อเริ่มทดลองวงจรได้ทันทีแม้ยังไม่ได้เขียนโค้ด
+
+        <div class="vguide-hero-stage">
+          <button type="button" class="vguide-hero-frame vguide-zoomable" id="vguide-quick-hero-btn" aria-label="ขยายภาพขั้นตอนปัจจุบัน">
+            <img id="vguide-quick-hero-img" src="./guide/nkp-one/01-usb.svg" alt="ขั้นที่ 1 เสียบสาย USB-C">
+            <span class="vguide-zoom-hint">🔍 คลิกขยายภาพ</span>
+          </button>
+          <div class="vguide-hero-bar">
+            <div class="vguide-hero-meta">
+              <span class="vguide-step-pill" id="vguide-quick-pill">ขั้นที่ 1</span>
+              <strong id="vguide-quick-title">เสียบสาย USB-C</strong>
+              <span class="vguide-cue-chip" id="vguide-quick-cue">🔌 ปุ่ม USB สีเขียว</span>
+            </div>
+            <div class="vguide-hero-nav">
+              <button id="vguide-quick-prev" class="outline" type="button">← ภาพก่อน</button>
+              <button id="vguide-quick-next" class="primary" type="button">ภาพถัดไป →</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="vguide-thumb-grid" role="group" aria-label="เลือกดูภาพขั้นตอน 1 ถึง 4">
+          <button type="button" class="vguide-thumb active" data-quick-step="0" aria-pressed="true">
+            <img src="./guide/nkp-one/01-usb.svg" alt="ขั้นที่ 1 เสียบ USB-C">
+            <span class="vguide-thumb-cap"><b>1</b> เสียบ USB-C</span>
+          </button>
+          <button type="button" class="vguide-thumb" data-quick-step="1" aria-pressed="false">
+            <img src="./guide/nkp-one/02-power.svg" alt="ขั้นที่ 2 เปิดสวิตช์ ON">
+            <span class="vguide-thumb-cap"><b>2</b> เปิดสวิตช์ ON</span>
+          </button>
+          <button type="button" class="vguide-thumb" data-quick-step="2" aria-pressed="false">
+            <img src="./guide/nkp-one/03-wire-jst.svg" alt="ขั้นที่ 3 เสียบสายอุปกรณ์">
+            <span class="vguide-thumb-cap"><b>3</b> เสียบสายอุปกรณ์</span>
+          </button>
+          <button type="button" class="vguide-thumb" data-quick-step="3" aria-pressed="false">
+            <img src="./guide/nkp-one/07-code-run.svg" alt="ขั้นที่ 4 กด Run">
+            <span class="vguide-thumb-cap"><b>4</b> ต่อบล็อก → กด Run</span>
+          </button>
         </div>
       </section>
 
+      <!-- TAB 2: INTERACTIVE REAL NKP_ONE BOARD MAP -->
       <section id="manual-tab-board" class="manual-tab-panel" hidden aria-labelledby="annotated-heading">
         <div class="manual-section-head">
-          <div><div class="eyebrow">ANNOTATED GUIDE</div><h2 id="annotated-heading">แผนภาพบอร์ด NKP_ONE และหน้าจอ Lab</h2></div>
+          <div><div class="eyebrow">INTERACTIVE BOARD MAP</div><h2 id="annotated-heading">แตะเลขบนบอร์ด NKP_ONE เพื่อดูภาพ</h2></div>
+          <span class="manual-step-count">8 จุดสำคัญ</span>
         </div>
         <div class="manual-board-wrap">
           <div class="manual-board" aria-label="แผนภาพตำแหน่งชี้จุดบนบอร์ด NKP_ONE">
-            <svg id="manual-board-svg" viewBox="0 0 860 540" role="img" aria-label="แผนภาพบอร์ด NKP_ONE พร้อมหมุดตัวเลข 1 ถึง 8">
-              <defs>
-                <filter id="pin-glow" x="-30%" y="-30%" width="160%" height="160%">
-                  <feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#57dfbd" flood-opacity="0.85"/>
-                </filter>
-              </defs>
-              <rect x="85" y="42" width="690" height="404" rx="22" fill="#0f1b2d" stroke="#2c415e" stroke-width="2.5"/>
-              <rect x="97" y="54" width="666" height="380" rx="16" fill="#132238" stroke="#1f3450" stroke-width="1.2"/>
-
-              <g class="svg-ref">
-                <rect x="275" y="135" width="175" height="145" rx="10" fill="#1b293d" stroke="#334a68" stroke-width="1.6"/>
-                <rect x="285" y="145" width="155" height="32" rx="4" fill="#23344d"/>
-                <text x="362" y="212" text-anchor="middle" fill="#7c93b0" font-size="15" font-weight="700" font-family="monospace">ESP32-WROOM</text>
-                <text x="362" y="232" text-anchor="middle" fill="#5b7290" font-size="11" font-family="monospace">Wi-Fi / BLE MCU</text>
-              </g>
-
-              <g class="manual-svg-part" data-guide="4">
-                <rect x="115" y="72" width="124" height="96" rx="12" fill="#172840" stroke="#385275" stroke-width="1.6"/>
-                <circle cx="177" cy="116" r="26" fill="#0c1523" stroke="#5a769c" stroke-width="2"/>
-                <line x1="177" y1="116" x2="195" y2="100" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
-                <text x="177" y="158" text-anchor="middle" fill="#e2e8f0" font-size="12" font-weight="700" font-family="monospace">KNOB 36</text>
-              </g>
-              <line x1="115" y1="90" x2="54" y2="90" stroke="#57dfbd" stroke-width="1.5" stroke-dasharray="3 3"/>
-              <g class="manual-svg-pin" data-guide="4"><circle cx="42" cy="90" r="15"/><text x="42" y="95">4</text></g>
-
-              <g class="manual-svg-part" data-guide="5">
-                <rect x="115" y="192" width="124" height="196" rx="12" fill="#172840" stroke="#385275" stroke-width="1.6"/>
-                <text x="177" y="213" text-anchor="middle" fill="#cbd5e1" font-size="11" font-weight="700" font-family="monospace">JST A0–A8</text>
-                <rect x="131" y="224" width="92" height="42" rx="6" fill="#f1f5f0" stroke="#94a3b8" stroke-width="1.5"/>
-                <text x="177" y="250" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700" font-family="monospace">A0 – A2</text>
-                <rect x="131" y="276" width="92" height="42" rx="6" fill="#f1f5f0" stroke="#94a3b8" stroke-width="1.5"/>
-                <text x="177" y="302" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700" font-family="monospace">A3 – A5</text>
-                <rect x="131" y="328" width="92" height="42" rx="6" fill="#f1f5f0" stroke="#94a3b8" stroke-width="1.5"/>
-                <text x="177" y="354" text-anchor="middle" fill="#0f172a" font-size="13" font-weight="700" font-family="monospace">A6 – A8</text>
-              </g>
-              <line x1="115" y1="296" x2="54" y2="296" stroke="#57dfbd" stroke-width="1.5" stroke-dasharray="3 3"/>
-              <g class="manual-svg-pin" data-guide="5"><circle cx="42" cy="296" r="15"/><text x="42" y="301">5</text></g>
-
-              <g class="manual-svg-part" data-guide="7">
-                <rect x="275" y="346" width="175" height="72" rx="10" fill="#172840" stroke="#385275" stroke-width="1.6"/>
-                <rect x="302" y="366" width="76" height="34" rx="8" fill="#0b1320" stroke="#94a3b8" stroke-width="1.8"/>
-                <text x="340" y="388" text-anchor="middle" fill="#f8fafc" font-size="12" font-weight="700" font-family="monospace">USB-C</text>
-                <circle cx="416" cy="378" r="8" fill="#ef4444" stroke="#fca5a5" stroke-width="1.5"/>
-                <text x="416" y="405" text-anchor="middle" fill="#fca5a5" font-size="10" font-weight="700" font-family="monospace">PWR LED</text>
-              </g>
-              <line x1="362" y1="346" x2="362" y2="306" stroke="#57dfbd" stroke-width="1.5" stroke-dasharray="3 3"/>
-              <g class="manual-svg-pin" data-guide="7"><circle cx="362" cy="292" r="15"/><text x="362" y="297">7</text></g>
-
-              <g class="manual-svg-part" data-guide="3">
-                <rect x="480" y="68" width="166" height="104" rx="10" fill="#0b1320" stroke="#38bdf8" stroke-width="1.8"/>
-                <rect x="492" y="82" width="142" height="76" rx="6" fill="#050b14" stroke="#1e3a5f"/>
-                <text x="563" y="114" text-anchor="middle" fill="#38bdf8" font-size="14" font-weight="700" font-family="monospace">OLED 128×64</text>
-                <text x="563" y="136" text-anchor="middle" fill="#7dd3fc" font-size="11" font-family="monospace">I2C DISPLAY</text>
-              </g>
-              <line x1="563" y1="68" x2="563" y2="34" stroke="#57dfbd" stroke-width="1.5" stroke-dasharray="3 3"/>
-              <g class="manual-svg-pin" data-guide="3"><circle cx="563" cy="22" r="15"/><text x="563" y="27">3</text></g>
-
-              <g class="svg-ref">
-                <rect x="662" y="68" width="84" height="104" rx="10" fill="#172840" stroke="#385275" stroke-width="1.5"/>
-                <text x="704" y="92" text-anchor="middle" fill="#fbbf24" font-size="11" font-weight="700" font-family="monospace">SERVO</text>
-                <text x="704" y="112" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">1 · 2</text>
-                <text x="704" y="132" text-anchor="middle" fill="#cbd5e1" font-size="11" font-family="monospace">3 · 4</text>
-              </g>
-
-              <g class="manual-svg-part" data-guide="2">
-                <rect x="520" y="204" width="150" height="86" rx="12" fill="#172840" stroke="#385275" stroke-width="1.6"/>
-                <circle cx="566" cy="247" r="22" fill="#dc2626" stroke="#fca5a5" stroke-width="2"/>
-                <text x="630" y="242" text-anchor="middle" fill="#f8fafc" font-size="13" font-weight="700" font-family="monospace">SW1</text>
-                <text x="630" y="260" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="monospace">(IO15)</text>
-              </g>
-              <line x1="670" y1="247" x2="796" y2="247" stroke="#57dfbd" stroke-width="1.5" stroke-dasharray="3 3"/>
-              <g class="manual-svg-pin" data-guide="2"><circle cx="812" cy="247" r="15"/><text x="812" y="252">2</text></g>
-
-              <g class="manual-svg-part" data-guide="6">
-                <rect x="478" y="346" width="206" height="72" rx="10" fill="#14532d" stroke="#22c55e" stroke-width="1.8"/>
-                <text x="581" y="370" text-anchor="middle" fill="#dcfce7" font-size="11" font-weight="700" font-family="monospace">TERMINAL</text>
-                <text x="581" y="396" text-anchor="middle" fill="#ffffff" font-size="13" font-weight="700" font-family="monospace">M1 | M2 | GND | 5V</text>
-              </g>
-              <line x1="581" y1="346" x2="581" y2="314" stroke="#57dfbd" stroke-width="1.5" stroke-dasharray="3 3"/>
-              <g class="manual-svg-pin" data-guide="6"><circle cx="581" cy="302" r="15"/><text x="581" y="307">6</text></g>
-
-              <g class="manual-svg-part" data-guide="1">
-                <rect x="698" y="346" width="54" height="72" rx="8" fill="#172840" stroke="#385275" stroke-width="1.6"/>
-                <rect x="713" y="356" width="24" height="32" rx="4" fill="#0b1320" stroke="#94a3b8"/>
-                <rect x="716" y="359" width="18" height="14" rx="2" fill="#10b981"/>
-                <text x="725" y="406" text-anchor="middle" fill="#f8fafc" font-size="10" font-weight="700" font-family="monospace">POWER</text>
-              </g>
-              <line x1="752" y1="382" x2="796" y2="382" stroke="#57dfbd" stroke-width="1.5" stroke-dasharray="3 3"/>
-              <g class="manual-svg-pin" data-guide="1"><circle cx="812" cy="382" r="15"/><text x="812" y="387">1</text></g>
-
-              <g class="manual-svg-part" data-guide="8">
-                <rect x="135" y="472" width="590" height="44" rx="22" fill="#132238" stroke="#38bdf8" stroke-width="1.6"/>
-                <text x="430" y="499" text-anchor="middle" fill="#e2e8f0" font-size="13" font-weight="700" font-family="monospace">LAB TOOLBAR · WIRE · CODE · RUN</text>
-              </g>
-              <line x1="135" y1="494" x2="74" y2="494" stroke="#57dfbd" stroke-width="1.5" stroke-dasharray="3 3"/>
-              <g class="manual-svg-pin" data-guide="8"><circle cx="58" cy="494" r="15"/><text x="58" y="499">8</text></g>
-            </svg>
+            <svg id="manual-board-svg" viewBox="0 0 860 540" hidden aria-hidden="true"></svg>
           </div>
 
           <div class="manual-point-panel">
@@ -228,117 +163,185 @@
               <button class="manual-point-chip" type="button" data-guide="7">7</button>
               <button class="manual-point-chip" type="button" data-guide="8">8</button>
             </div>
-            <div id="manual-point-detail" class="manual-point-detail">
-              <div class="eyebrow">จุดที่ 1</div>
-              <h3>สวิตช์เปิด/ปิดบอร์ด (POWER ON/OFF)</h3>
-              <p><b>คืออะไร:</b> สวิตช์หลักสำหรับจ่ายไฟเลี้ยงเข้าบอร์ด NKP_ONE</p>
-              <p><b>ใช้งานยังไง:</b> เลื่อนไปที่ <b>ON</b> ก่อนกด <kbd>▷ Run</kbd> และตรวจว่าไฟ Power LED สีแดงติดสว่าง</p>
-            </div>
+            <div id="manual-point-detail" class="manual-point-detail vguide-point-card"></div>
           </div>
         </div>
       </section>
 
-      <section id="manual-tab-camera" class="manual-tab-panel" hidden aria-labelledby="camera-guide-heading">
-        <div class="manual-section-head">
-          <div><div class="eyebrow">3D VIEWPORT &amp; CONTROLS</div><h2 id="camera-guide-heading">ควบคุมมุมกล้องและบอร์ด 3D</h2></div>
-        </div>
-        <div class="manual-grid-2">
-          <article class="manual-info-card">
-            <h3>โหมดเลือก vs โหมดมือ</h3>
-            <ul>
-              <li><kbd>โหมดเลือก</kbd> คลิกพินเพื่อต่อสาย, คลิกอุปกรณ์เพื่อเลือก/ปรับค่า</li>
-              <li><kbd>โหมดมือ</kbd> ลากอุปกรณ์เพื่อย้าย, ลากพื้นเพื่อเลื่อนฉาก, <kbd>คลิกขวาลาก</kbd> เพื่อหมุนฉาก 360°, <kbd>ล้อเมาส์</kbd> เพื่อซูม</li>
-            </ul>
-          </article>
-          <article class="manual-info-card">
-            <h3>ซูม, รีเซ็ตบอร์ด และแถบเครื่องมือล่าง</h3>
-            <ul>
-              <li><kbd>-</kbd> <kbd>%</kbd> <kbd>+</kbd> ซูมเข้า-ออกทีละขั้นพร้อมแสดงเปอร์เซ็นต์ปัจจุบัน</li>
-              <li><kbd>รีเซ็ตมุมกล้อง</kbd> จัดบอร์ดให้อยู่กึ่งกลางและคืนมุมกล้องมาตรฐาน</li>
-              <li><kbd>⟲ รีเซ็ตบอร์ด</kbd> พลิกบอร์ดและอุปกรณ์ที่เอียง/หันหลังกลับมาหน้าตรงทันที</li>
-              <li><kbd>↺ ↻</kbd> <kbd>↶ ↷</kbd> <kbd>3D</kbd> <kbd>ป้ายชื่อ</kbd> หมุนอุปกรณ์, ย้อนกลับ-ทำซ้ำ, สลับมุมมอง และเปิด-ปิดป้ายชื่อ</li>
-            </ul>
-          </article>
-        </div>
-      </section>
-
+      <!-- TAB 3: PICTURE-BASED WIRING CARDS -->
       <section id="manual-tab-wiring" class="manual-tab-panel" hidden aria-labelledby="wiring-guide-heading">
         <div class="manual-section-head">
-          <div><div class="eyebrow">WIRING &amp; PINOUT</div><h2 id="wiring-guide-heading">คู่มือต่อสาย &amp; ตารางขาอุปกรณ์</h2></div>
+          <div><div class="eyebrow">VISUAL WIRING</div><h2 id="wiring-guide-heading">ดูภาพแล้วเสียบสายตามสี</h2></div>
         </div>
         <div class="manual-wire-filters" role="group" aria-label="กรองตามประเภทสาย">
           <button class="manual-filter-btn active" type="button" data-wire-filter="all">ทั้งหมด</button>
-          <button class="manual-filter-btn" type="button" data-wire-filter="jst">JST 2.0 (A0–A8)</button>
-          <button class="manual-filter-btn" type="button" data-wire-filter="jumper">สายจัมเปอร์</button>
-          <button class="manual-filter-btn" type="button" data-wire-filter="servo">สาย Servo</button>
+          <button class="manual-filter-btn" type="button" data-wire-filter="jst">JST 2.0</button>
+          <button class="manual-filter-btn" type="button" data-wire-filter="servo">Servo</button>
+          <button class="manual-filter-btn" type="button" data-wire-filter="jumper">จัมเปอร์</button>
         </div>
-        <div class="manual-table-wrap">
-          <table class="manual-table">
-            <thead>
-              <tr><th>อุปกรณ์</th><th>ช่องที่แนะนำ</th><th>ประเภทสาย</th><th>หมายเหตุ</th></tr>
-            </thead>
-            <tbody id="manual-wiring-tbody">
-              <tr data-wire="jst"><td>LDR01 (แสง)</td><td>A0–A8 (เช่น 35)</td><td><span class="wire-badge is-jst">JST 2.0</span></td><td>อ่านค่า Analog ยิ่งสว่างค่ายิ่งเปลี่ยน</td></tr>
-              <tr data-wire="jst"><td>Soil01 (ความชื้นดิน)</td><td>A0–A8 (เช่น 34)</td><td><span class="wire-badge is-jst">JST 2.0</span></td><td>ใช้คู่กับกระถางจำลองเพื่อทดสอบรดน้ำ</td></tr>
-              <tr data-wire="jst jumper"><td>DHT11 (อุณหภูมิ/ความชื้น)</td><td>A5 (33), A2 (32), A4 (25), A6–A8</td><td><span class="wire-badge is-jst">JST 2.0</span> <span class="wire-badge is-jumper">จัมเปอร์</span></td><td>ใช้ไลบรารี <code>#include "DHT.h"</code> → <code>DHT DhtSensor1(33, DHT11);</code> และ <code>DhtSensor1.begin();</code> (ไม่ใช้ขาอินพุตอย่างเดียว A0/A1/A3)</td></tr>
-              <tr data-wire="jst jumper"><td>DS18B20 (อุณหภูมิน้ำ)</td><td>GPIO (เช่น 15)</td><td><span class="wire-badge is-jst">JST 2.0</span> <span class="wire-badge is-jumper">จัมเปอร์</span></td><td>ใช้วัดอุณหภูมิน้ำในถังจำลอง</td></tr>
-              <tr data-wire="jumper"><td>IR Sensor (ตรวจจับวัตถุ)</td><td>GPIO / A0–A8</td><td><span class="wire-badge is-jumper">จัมเปอร์</span></td><td>ปรับระยะและ Trimpot ในแผงอุปกรณ์</td></tr>
-              <tr data-wire="jumper"><td>ปั๊มน้ำ 3–6V</td><td>M1 / M2 และ GND</td><td><span class="wire-badge is-jumper">จัมเปอร์</span></td><td>ขั้ว + เข้า M1/M2, ขั้ว - เข้า GND สั่งงานด้วย <code>motor(ch, speed)</code></td></tr>
-              <tr data-wire="jumper"><td>LED / Relay Module</td><td>GPIO (เช่น 2, 26)</td><td><span class="wire-badge is-jumper">จัมเปอร์</span></td><td>สั่งงานด้วย <code>digitalWrite(pin, HIGH/LOW)</code></td></tr>
-              <tr data-wire="servo"><td>Servo Motor</td><td>SERVO 1–4</td><td><span class="wire-badge is-servo">Servo</span></td><td>3 เส้น (เหลือง/แดง/ดำ) สั่งงานด้วย <code>servo(ch, angle)</code></td></tr>
-            </tbody>
-          </table>
+
+        <div class="vguide-card-grid" id="vguide-wiring-grid">
+          <article class="vguide-wire-card" data-wire="jst">
+            <button type="button" class="vguide-card-media vguide-zoomable" data-zoom-src="./guide/nkp-one/03-wire-jst.svg" data-zoom-title="สาย JST 2.0 → ช่อง A0–A8">
+              <img src="./guide/nkp-one/03-wire-jst.svg" alt="ต่อสาย JST 2.0 เซนเซอร์เข้าช่อง A0 ถึง A8">
+            </button>
+            <div class="vguide-card-foot">
+              <div class="vguide-card-head">
+                <strong>เซนเซอร์ (JST 2.0)</strong>
+                <span class="vguide-port-tag">A0–A8</span>
+              </div>
+              <div class="vguide-dots-row">
+                <i class="vdot is-red"></i><i class="vdot is-white"></i><i class="vdot is-black"></i>
+                <span>LDR01 · Soil01 · DHT11</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="vguide-wire-card" data-wire="servo">
+            <button type="button" class="vguide-card-media vguide-zoomable" data-zoom-src="./guide/nkp-one/04-wire-servo.svg" data-zoom-title="สาย Servo → ช่อง SERVO 1–4">
+              <img src="./guide/nkp-one/04-wire-servo.svg" alt="ต่อสาย Servo 3 เส้นเข้าช่อง SERVO 1 ถึง 4">
+            </button>
+            <div class="vguide-card-foot">
+              <div class="vguide-card-head">
+                <strong>Servo Motor</strong>
+                <span class="vguide-port-tag is-amber">SERVO 1–4</span>
+              </div>
+              <div class="vguide-dots-row">
+                <i class="vdot is-yellow"></i><i class="vdot is-red"></i><i class="vdot is-black"></i>
+                <span><code>servo(1, 90)</code></span>
+              </div>
+            </div>
+          </article>
+
+          <article class="vguide-wire-card" data-wire="jumper">
+            <button type="button" class="vguide-card-media vguide-zoomable" data-zoom-src="./guide/nkp-one/05-wire-motor.svg" data-zoom-title="มอเตอร์ / ปั๊มน้ำ → M1, M2 + GND">
+              <img src="./guide/nkp-one/05-wire-motor.svg" alt="ต่อมอเตอร์หรือปั๊มน้ำเข้าช่อง M1 M2 และ GND">
+            </button>
+            <div class="vguide-card-foot">
+              <div class="vguide-card-head">
+                <strong>มอเตอร์ / ปั๊มน้ำ</strong>
+                <span class="vguide-port-tag">M1 · M2 · GND</span>
+              </div>
+              <div class="vguide-dots-row">
+                <i class="vdot is-red"></i><i class="vdot is-black"></i>
+                <span><code>motor(1, 100)</code></span>
+              </div>
+            </div>
+          </article>
+
+          <article class="vguide-wire-card" data-wire="jumper">
+            <button type="button" class="vguide-card-media vguide-zoomable" data-zoom-src="./guide/nkp-one/06-wire-led.svg" data-zoom-title="หลอด LED + 220Ω → A4 และ GND">
+              <img src="./guide/nkp-one/06-wire-led.svg" alt="ต่อหลอด LED ผ่านตัวต้านทาน 220 โอห์ม เข้า A4 และ GND">
+            </button>
+            <div class="vguide-card-foot">
+              <div class="vguide-card-head">
+                <strong>LED + 220Ω</strong>
+                <span class="vguide-port-tag is-sky">A4 → GND</span>
+              </div>
+              <div class="vguide-dots-row">
+                <i class="vdot is-sky"></i><i class="vdot is-amber"></i><i class="vdot is-black"></i>
+                <span><code>digitalWrite(A4, HIGH)</code></span>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div class="vguide-banner-card">
+          <button type="button" class="vguide-card-media vguide-zoomable" data-zoom-src="./guide/nkp-one/10-smart-pin.svg" data-zoom-title="Smart Pin Guide สีเขียวต่อได้ / สีแดงห้ามช็อต">
+            <img src="./guide/nkp-one/10-smart-pin.svg" alt="Smart Pin Guide เรืองแสงสีเขียวต่อได้ สีแดงห้ามต่อ">
+          </button>
         </div>
       </section>
 
+      <!-- TAB 4: VISUAL CODING & ON-BOARD INPUTS -->
       <section id="manual-tab-coding" class="manual-tab-panel" hidden aria-labelledby="coding-guide-heading">
         <div class="manual-section-head">
-          <div><div class="eyebrow">CODE &amp; BLOCK CODE</div><h2 id="coding-guide-heading">การใช้งานโหมด Code &amp; Block Code</h2></div>
+          <div><div class="eyebrow">CODE · SW1 · KNOB</div><h2 id="coding-guide-heading">ต่อบล็อก · กด Run · กดปุ่มบนบอร์ด</h2></div>
         </div>
-        <div class="manual-grid-2">
-          <article class="manual-info-card">
-            <h3>สลับโหมดและใช้ Block Code</h3>
-            <ul>
-              <li>กดสลับแท็บ <kbd>Code</kbd> | <kbd>Block Code</kbd> ที่ส่วนหัวของแผงเขียนโค้ด</li>
-              <li>เลือกเทมเพลตเริ่มต้น (เช่น <i>Smart Farm: รดน้ำอัตโนมัติ</i> หรือ <i>NKP_ONE: SW1 + Knob → OLED</i>)</li>
-              <li>เพิ่ม/เรียง/แก้ค่าบล็อกแล้วกด <kbd>▷ Run</kbd> หรือ <kbd>■ Stop</kbd> เพื่อหยุด</li>
-            </ul>
+        <div class="vguide-card-grid">
+          <article class="vguide-wire-card">
+            <button type="button" class="vguide-card-media vguide-zoomable" data-zoom-src="./guide/nkp-one/07-code-run.svg" data-zoom-title="ต่อบล็อกหรือเขียนโค้ด แล้วกด Run">
+              <img src="./guide/nkp-one/07-code-run.svg" alt="ต่อบล็อกหรือเขียนโค้ด แล้วกด Run เพื่อดูผลสด">
+            </button>
+            <div class="vguide-card-foot">
+              <div class="vguide-card-head">
+                <strong>Block / Code → ▷ Run</strong>
+                <span class="vguide-port-tag">OLED · Serial</span>
+              </div>
+            </div>
           </article>
-          <article class="manual-info-card">
-            <h3>ดูผลลัพธ์และคำสั่งที่รองรับ</h3>
-            <ul>
-              <li><b>Serial</b>: ดูค่าจาก <code>Serial.println(...)</code> และส่งข้อความเข้าบอร์ด</li>
-              <li><b>จอ OLED สด / กราฟสด</b>: ดูภาพจอ 128×64 (กด <kbd>ขยาย ⤢</kbd> เพื่อเปิดจอใหญ่) และกราฟค่าตัวเลขแบบเรียลไทม์</li>
-              <li>รองรับ: <code>pinMode</code>, <code>digitalWrite/Read</code>, <code>analogRead/Write</code>, <code>motor</code>, <code>servo</code>, <code>display.*</code>, <code>DHT</code>, <code>DallasTemperature</code>, <code>BH1750FVI</code>, <code>Adafruit_SHT31</code>, <code>if/else</code>, <code>for/while</code>, <code>delay</code></li>
-            </ul>
+
+          <article class="vguide-wire-card">
+            <button type="button" class="vguide-card-media vguide-zoomable" data-zoom-src="./guide/nkp-one/08-sw1-knob.svg" data-zoom-title="ปุ่มแดง SW1 และลูกบิด KNOB 36">
+              <img src="./guide/nkp-one/08-sw1-knob.svg" alt="กดปุ่มแดง SW1 เพื่อเริ่มและหมุนลูกบิด KNOB 36">
+            </button>
+            <div class="vguide-card-foot">
+              <div class="vguide-card-head">
+                <strong>ปุ่มแดง SW1 &amp; ลูกบิด KNOB</strong>
+                <span class="vguide-port-tag is-sky">IO15 · IO36</span>
+              </div>
+            </div>
           </article>
+        </div>
+
+        <div class="vguide-cmd-strip" aria-label="คำสั่งหลักที่ใช้บ่อย">
+          <div class="vguide-cmd-chip"><span>🔴</span><code>wait()</code><small>รอกด SW1</small></div>
+          <div class="vguide-cmd-chip"><span>🎛️</span><code>_Knob()</code><small>0–4095</small></div>
+          <div class="vguide-cmd-chip"><span>⚙️</span><code>motor(1, 100)</code><small>M1 / M2</small></div>
+          <div class="vguide-cmd-chip"><span>🦾</span><code>servo(1, 90)</code><small>0–180°</small></div>
+          <div class="vguide-cmd-chip"><span>💡</span><code>digitalWrite(A4, 1)</code><small>เปิด/ปิด</small></div>
+          <div class="vguide-cmd-chip"><span>📺</span><code>oled.println()</code><small>ขึ้นจอ OLED</small></div>
         </div>
       </section>
 
+      <!-- TAB 5: 3D CAMERA VISUAL GESTURES -->
+      <section id="manual-tab-camera" class="manual-tab-panel" hidden aria-labelledby="camera-guide-heading">
+        <div class="manual-section-head">
+          <div><div class="eyebrow">3D MOUSE &amp; KEYS</div><h2 id="camera-guide-heading">คุมมุมกล้อง 3D ด้วยภาพ</h2></div>
+        </div>
+        <div class="vguide-banner-card">
+          <button type="button" class="vguide-card-media vguide-zoomable" data-zoom-src="./guide/nkp-one/09-camera-3d.svg" data-zoom-title="ควบคุมมุมกล้อง 3D และคีย์ลัด">
+            <img src="./guide/nkp-one/09-camera-3d.svg" alt="ภาพสอนใช้เมาส์ซ้าย ขวา ล้อเลื่อน และคีย์ลัด R F Del">
+          </button>
+        </div>
+      </section>
+
+      <!-- TAB 6: VISUAL PROBLEM -> FIX CARDS -->
       <section id="manual-tab-faq" class="manual-tab-panel" hidden aria-labelledby="faq-heading">
         <div class="manual-section-head">
-          <div><div class="eyebrow">TROUBLESHOOTING</div><h2 id="faq-heading">แก้ปัญหาที่พบบ่อย (FAQ)</h2></div>
+          <div><div class="eyebrow">VISUAL CHECKLIST</div><h2 id="faq-heading">เจออาการนี้ ➜ ทำตามภาพ</h2></div>
         </div>
-        <div class="manual-faq-search-wrap">
-          <input id="manual-faq-search" type="search" placeholder="ค้นหาปัญหา เช่น SW1, USB, ปั๊ม, หันหลัง..." aria-label="ค้นหาคำถามที่พบบ่อย" />
-        </div>
-        <div id="manual-faq-list" class="manual-faq-list">
-          <details class="manual-faq-item">
-            <summary>บอร์ดหันหลัง เอียง หรือหลุดออกจากจอ แก้ยังไง?</summary>
-            <p>กดปุ่ม <b>⟲ รีเซ็ตบอร์ดให้ตรง</b> บนแถบเครื่องมือด้านล่างเพื่อพลิกบอร์ดกลับมาหน้าตรง หรือกดปุ่ม <b>รีเซ็ตมุมกล้อง</b> (ไอคอนเป้าเล็ง) เพื่อจัดบอร์ดให้อยู่กึ่งกลางหน้าจอ</p>
-          </details>
-          <details class="manual-faq-item">
-            <summary>กด ▷ Run แล้วบอร์ดไม่ทำงาน?</summary>
-            <p>ตรวจสอบว่าปุ่ม <b>USB Type-C</b> ด้านบนเป็นสถานะ <b>เสียบอยู่</b>, สวิตช์ <b>Power ON/OFF</b> บนบอร์ดอยู่ที่ <b>ON</b> และไฟ <b>Power LED</b> สีแดงติดสว่าง</p>
-          </details>
-          <details class="manual-faq-item">
-            <summary>โค้ดค้างไม่ยอมรันต่อเมื่อมี wait()?</summary>
-            <p>คำสั่ง <code>wait()</code> จะรอจนกว่าผู้ใช้จะกดปุ่มแดง <b>SW1</b> บนบอร์ด NKP_ONE 3D ให้คลิกที่ปุ่ม SW1 บนตัวบอร์ดเพื่อเริ่มทำงาน</p>
-          </details>
-          <details class="manual-faq-item">
-            <summary>ปั๊มน้ำหรือ LED ไม่ติด?</summary>
-            <p>ตรวจสอบการต่อสายจัมเปอร์: ปั๊มน้ำต้องต่อขั้วบวกเข้าช่อง <b>M1/M2</b> และขั้วลบเข้า <b>GND</b> แล้วต้องมีโค้ด <code>motor(1, 100);</code> สั่งด้วย M1/M2 จึงจะจ่ายไฟ ส่วน LED/Relay ให้เช็กหมายเลขขาในโค้ดให้ตรงกับพินที่ต่อสายจริง</p>
-          </details>
+        <div class="vguide-fix-grid">
+          <div class="vguide-fix-card">
+            <div class="vguide-fix-side is-problem"><span>🔌</span><strong>USB สีเทา</strong></div>
+            <div class="vguide-fix-arrow">➜</div>
+            <div class="vguide-fix-side is-solution"><span>🟢</span><strong>คลิกให้เป็นสีเขียว</strong></div>
+          </div>
+          <div class="vguide-fix-card">
+            <div class="vguide-fix-side is-problem"><span>⚫</span><strong>บอร์ดดับ</strong></div>
+            <div class="vguide-fix-arrow">➜</div>
+            <div class="vguide-fix-side is-solution"><span>🔴</span><strong>เลื่อน ON จนไฟแดงติด</strong></div>
+          </div>
+          <div class="vguide-fix-card">
+            <div class="vguide-fix-side is-problem"><span>⏸️</span><strong>ค้างที่ wait()</strong></div>
+            <div class="vguide-fix-arrow">➜</div>
+            <div class="vguide-fix-side is-solution"><span>🔘</span><strong>คลิกปุ่มแดง SW1</strong></div>
+          </div>
+          <div class="vguide-fix-card">
+            <div class="vguide-fix-side is-problem"><span>🙃</span><strong>บอร์ดเอียง/หันหลัง</strong></div>
+            <div class="vguide-fix-arrow">➜</div>
+            <div class="vguide-fix-side is-solution"><span>⟲</span><strong>กดรีเซ็ตบอร์ด</strong></div>
+          </div>
+          <div class="vguide-fix-card">
+            <div class="vguide-fix-side is-problem"><span>💧</span><strong>ปั๊มไม่หมุน</strong></div>
+            <div class="vguide-fix-arrow">➜</div>
+            <div class="vguide-fix-side is-solution"><span>⚙️</span><strong>ต่อ M1+GND &amp; <code>motor()</code></strong></div>
+          </div>
+          <div class="vguide-fix-card">
+            <div class="vguide-fix-side is-problem"><span>⚡</span><strong>สายขึ้นสีแดง</strong></div>
+            <div class="vguide-fix-arrow">➜</div>
+            <div class="vguide-fix-side is-solution"><span>❌</span><strong>ลบสาย 5V ชน GND</strong></div>
+          </div>
         </div>
       </section>
 
@@ -349,70 +352,201 @@
     </div>
   </div>
 </main>
+<dialog id="guide-lightbox" class="vguide-lightbox" aria-label="ดูภาพขนาดใหญ่">
+  <div class="vguide-lightbox-head">
+    <strong id="guide-lightbox-title">ภาพประกอบ</strong>
+    <button id="guide-lightbox-close" class="outline" type="button" aria-label="ปิดภาพขยาย">✕ ปิด</button>
+  </div>
+  <img id="guide-lightbox-img" src="" alt="">
+</dialog>
 <main id="house-manual" hidden>
   <header class="manual-topbar">
     <div class="manual-topbar-left">
-      <button id="back-to-house" class="outline manual-back-btn" type="button">‹ กลับหน้าก่อนหน้า</button>
+      <button id="back-to-house" class="outline manual-back-btn" type="button">‹ กลับ</button>
       <button class="outline guide-change" type="button">เลือกคู่มือ</button>
-      <div class="manual-topbar-title"><span class="eyebrow">SMART HOME GUIDE</span><strong>คู่มือสร้างบ้านอัจฉริยะ</strong></div>
+      <div class="manual-topbar-title"><span class="eyebrow">VISUAL GUIDE</span><strong>คู่มือภาพ Smart Home</strong></div>
     </div>
+    <button id="manual-start-house" class="primary" type="button">เริ่มสร้างบ้าน ›</button>
   </header>
   <div class="manual-doc-layout">
-    <aside class="manual-sidebar" aria-label="หัวข้อคู่มือ Smart Home">
-      <button class="manual-nav-item active" type="button" data-house-guide="start">1. เริ่มต้นใช้งาน</button>
-      <button class="manual-nav-item" type="button" data-house-guide="tools">2. เครื่องมือสร้างบ้าน</button>
-      <button class="manual-nav-item" type="button" data-house-guide="decorate">3. ผนัง พื้น และเฟอร์นิเจอร์</button>
-      <button class="manual-nav-item" type="button" data-house-guide="settings">4. ตั้งค่าและต่อวงจร</button>
-      <button class="manual-nav-item" type="button" data-house-guide="faq">5. แก้ปัญหาที่พบบ่อย</button>
+    <aside class="manual-sidebar" aria-label="หัวข้อคู่มือภาพ Smart Home">
+      <button class="manual-nav-item active" type="button" data-house-guide="start">1. เริ่มใน 4 ภาพ</button>
+      <button class="manual-nav-item" type="button" data-house-guide="tools">2. เครื่องมือด้วยภาพ</button>
+      <button class="manual-nav-item" type="button" data-house-guide="decorate">3. ผนัง พื้น &amp; ตกแต่ง</button>
+      <button class="manual-nav-item" type="button" data-house-guide="settings">4. ต่อวงจร &amp; อากาศ</button>
+      <button class="manual-nav-item" type="button" data-house-guide="faq">5. เช็กอาการ</button>
     </aside>
-    <div class="manual-main">
+    <div class="manual-main vguide-main">
+      <!-- TAB 1: 4-STEP PICTURE STORYBOARD -->
       <section class="manual-tab-panel active" data-house-panel="start">
-        <div class="manual-section-head"><div><div class="eyebrow">GETTING STARTED</div><h2>เริ่มใช้ Smart Home ใน 3 แท็บ</h2></div></div>
-        <div class="manual-grid-2">
-          <article class="manual-info-card"><h3>สร้างบ้าน</h3><p>เริ่มจากบ้านตัวอย่าง หรือเลือกผังเปล่าเพื่อออกแบบเองในพื้นที่ 20 × 20 ช่อง เลือกวัสดุพื้น กด <b>สร้างห้อง</b> แล้วลากจากมุมหนึ่งไปอีกมุมให้ได้อย่างน้อย 3 × 3 ช่อง</p></article>
-          <article class="manual-info-card"><h3>ต่อวงจร</h3><p>เลือกอุปกรณ์ในวงจรแล้วคลิกช่องว่างในบ้าน ถ้ายังไม่มีอุปกรณ์ ให้เลือกจาก <b>เพิ่มเข้าวงจรแล้ววาง</b> จากนั้นต่อสายเข้าบอร์ด</p></article>
-          <article class="manual-info-card"><h3>ตั้งค่า</h3><p>ลองวาง DHT11 ในบ้านแล้วเปิดแท็บนี้ เลื่อนค่าอุณหภูมิหรือความชื้น แล้วดูว่าอุปกรณ์ตอบสนองตามเงื่อนไขที่เขียนไว้หรือไม่</p></article>
+        <div class="manual-section-head">
+          <div><div class="eyebrow">4 VISUAL STEPS</div><h2>เริ่มสร้าง Smart Home ใน 4 ภาพ</h2></div>
+          <span class="manual-step-count" id="hguide-quick-counter">ภาพ 1 / 4</span>
         </div>
-        <div class="manual-info-card"><h3>เริ่มทดลองได้จากทุกแท็บ</h3><p>เขียนโค้ดแล้วกด <b>บันทึกโค้ด</b> จากนั้นกด <b>Run</b> ด้านบน หากแก้โค้ดระหว่างรัน ระบบจะใช้โค้ดเดิมจนกว่าจะบันทึกอีกครั้ง</p></div>
+
+        <div class="vguide-hero-stage">
+          <button type="button" class="vguide-hero-frame vguide-zoomable" id="hguide-quick-hero-btn" aria-label="ขยายภาพขั้นตอนปัจจุบัน">
+            <img id="hguide-quick-hero-img" src="./guide/smart-home/01-build-room.svg" alt="ขั้นที่ 1 ลากสร้างห้องบนผัง 20x20">
+            <span class="vguide-zoom-hint">🔍 คลิกขยายภาพ</span>
+          </button>
+          <div class="vguide-hero-bar">
+            <div class="vguide-hero-meta">
+              <span class="vguide-step-pill" id="hguide-quick-pill">ขั้นที่ 1</span>
+              <strong id="hguide-quick-title">ลากสร้างห้อง</strong>
+              <span class="vguide-cue-chip" id="hguide-quick-cue">📐 ลากมุม → มุม (≥ 3×3)</span>
+            </div>
+            <div class="vguide-hero-nav">
+              <button id="hguide-quick-prev" class="outline" type="button">← ภาพก่อน</button>
+              <button id="hguide-quick-next" class="primary" type="button">ภาพถัดไป →</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="vguide-thumb-grid" role="group" aria-label="เลือกดูภาพขั้นตอน 1 ถึง 4">
+          <button type="button" class="vguide-thumb active" data-house-step="0" aria-pressed="true">
+            <img src="./guide/smart-home/01-build-room.svg" alt="ขั้นที่ 1 ลากสร้างห้อง">
+            <span class="vguide-thumb-cap"><b>1</b> ลากสร้างห้อง</span>
+          </button>
+          <button type="button" class="vguide-thumb" data-house-step="1" aria-pressed="false">
+            <img src="./guide/smart-home/02-place-devices.svg" alt="ขั้นที่ 2 วางอุปกรณ์ IoT">
+            <span class="vguide-thumb-cap"><b>2</b> วางอุปกรณ์ IoT</span>
+          </button>
+          <button type="button" class="vguide-thumb" data-house-step="2" aria-pressed="false">
+            <img src="./guide/smart-home/03-wire-circuit.svg" alt="ขั้นที่ 3 เชื่อมวงจร NKP_ONE">
+            <span class="vguide-thumb-cap"><b>3</b> เชื่อมเข้าบอร์ด</span>
+          </button>
+          <button type="button" class="vguide-thumb" data-house-step="3" aria-pressed="false">
+            <img src="./guide/smart-home/04-env-run.svg" alt="ขั้นที่ 4 ปรับค่าและกด Run">
+            <span class="vguide-thumb-cap"><b>4</b> ปรับค่า → กด Run</span>
+          </button>
+        </div>
       </section>
+
+      <!-- TAB 2: VISUAL TOOLS & SHORTCUTS -->
       <section class="manual-tab-panel" data-house-panel="tools" hidden>
-        <div class="manual-section-head"><div><div class="eyebrow">TOOLS</div><h2>เครื่องมือที่ใช้บ่อย</h2></div></div>
-        <div class="manual-info-card"><ul>
-          <li><b>เลือก</b> คลิกชิ้นงานเพื่อดูรายละเอียด ย้าย หรือหมุน</li>
-          <li><b>เลื่อน</b> ลากเพื่อเลื่อนผัง ใช้ล้อเมาส์เพื่อซูม</li>
-          <li><b>ทาสี</b> เลือกสีแล้วลากผ่านผนัง ประตู หน้าต่าง หรือของตกแต่งที่ไม่ได้ผูกกับวงจร</li>
-          <li><b>ลบ</b> ลากกรอบสีแดงแล้วปล่อยเพื่อลบสิ่งของและผนังก่อน โดยเก็บพื้นไว้ ลากซ้ำในกรอบที่ไม่มีสิ่งของเพื่อคืนพื้นตกแต่งเป็นหญ้า หากมีอุปกรณ์วงจรในกรอบให้ถอดจากบ้านก่อน</li>
-          <li>ช่องของอุปกรณ์ในวงจรจะถูกข้าม หากต้องการเอาออกจากผัง ให้เลือกอุปกรณ์แล้วกด <b>ถอดจากบ้าน</b> อุปกรณ์ยังอยู่ในวงจร</li>
-          <li><b>หมุน</b> ใช้ปุ่มหมุนหรือกด <kbd>R</kbd> / <kbd>Shift+R</kbd> กด ↶ เพื่อย้อนการแก้ไขทั้งกรอบ หรือ ↷ เพื่อทำซ้ำ</li>
-        </ul></div>
+        <div class="manual-section-head">
+          <div><div class="eyebrow">VISUAL TOOLS</div><h2>เครื่องมือสร้างบ้านด้วยภาพ</h2></div>
+        </div>
+        <div class="vguide-banner-card">
+          <button type="button" class="vguide-card-media vguide-zoomable" data-zoom-src="./guide/smart-home/05-tools-mouse.svg" data-zoom-title="เครื่องมือสร้างบ้านและคีย์ลัด Smart Home">
+            <img src="./guide/smart-home/05-tools-mouse.svg" alt="แผนภาพเครื่องมือ เลือก เลื่อน ทาสี ลบกรอบแดง และคีย์ลัด R Esc">
+          </button>
+        </div>
+        <div class="vguide-cmd-strip" style="margin-top:14px" aria-label="สรุปเครื่องมือหลัก">
+          <div class="vguide-cmd-chip"><span>👆</span><code>เลือก</code><small>ย้าย · หมุน · ถอด</small></div>
+          <div class="vguide-cmd-chip"><span>🎨</span><code>ทาสี</code><small>ผนัง · ประตู · ของ</small></div>
+          <div class="vguide-cmd-chip"><span>🟥</span><code>ลบกรอบแดง</code><small>1: ของ · 2: พื้น</small></div>
+        </div>
       </section>
+
+      <!-- TAB 3: WALLS, FLOOR & DECORATION -->
       <section class="manual-tab-panel" data-house-panel="decorate" hidden>
-        <div class="manual-section-head"><div><div class="eyebrow">BUILD &amp; DECORATE</div><h2>ผนัง พื้น และของตกแต่ง</h2></div></div>
-        <div class="manual-grid-2">
-          <article class="manual-info-card"><h3>เลือกวัสดุ</h3><p>เลือกหญ้า พื้นไม้ กระเบื้อง ทางเดิน หรือสระน้ำ แล้วลากบนผังเพื่อปูเป็นกรอบ หรือกด <b>สร้างห้อง</b> เพื่อใช้วัสดุนั้นกับห้องใหม่</p></article>
-          <article class="manual-info-card"><h3>เปลี่ยนพื้นห้องเดิม</h3><p>เลือกกระเบื้อง กด <b>เติมพื้น</b> แล้วคลิกในห้องที่ปิดครบทุกด้าน พื้นจะเปลี่ยนเฉพาะด้านใน เฟอร์นิเจอร์ยังอยู่ที่เดิม</p></article>
-          <article class="manual-info-card"><h3>ประตูและหน้าต่าง</h3><p>วางบนช่วงผนังตรง เว้นมุมและจุดตัดไว้ ผนังที่ติดกันจะเชื่อมมุมให้อัตโนมัติ</p></article>
-          <article class="manual-info-card"><h3>ของตกแต่ง</h3><p>ชี้ที่ของตกแต่งเพื่อดูตัวอย่าง 3D เลือกสีจากจานสี แล้วคลิกวางได้หลายช่อง กด Esc เมื่อวางเสร็จ</p></article>
+        <div class="manual-section-head">
+          <div><div class="eyebrow">BUILD &amp; DECORATE</div><h2>ปูพื้น · เติมพื้น · ประตู &amp; ของตกแต่ง</h2></div>
+        </div>
+        <div class="vguide-card-grid">
+          <article class="vguide-wire-card">
+            <button type="button" class="vguide-card-media vguide-zoomable" data-zoom-src="./guide/smart-home/06-floor-fill.svg" data-zoom-title="เลือกวัสดุพื้นและเติมพื้นห้อง">
+              <img src="./guide/smart-home/06-floor-fill.svg" alt="เลือกวัสดุพื้นและเติมพื้นในห้องที่ปิดครบ 4 ด้าน">
+            </button>
+            <div class="vguide-card-foot">
+              <div class="vguide-card-head">
+                <strong>เลือกวัสดุ &amp; เติมพื้นห้อง</strong>
+                <span class="vguide-port-tag">ของไม่หาย ✓</span>
+              </div>
+              <div class="vguide-dots-row">
+                <i class="vdot is-grass"></i><i class="vdot is-wood"></i><i class="vdot is-white"></i><i class="vdot is-sky"></i>
+                <span>หญ้า · ไม้ · กระเบื้อง · สระน้ำ</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="vguide-wire-card">
+            <button type="button" class="vguide-card-media vguide-zoomable" data-zoom-src="./guide/smart-home/07-door-decor.svg" data-zoom-title="วางประตู หน้าต่าง และของตกแต่ง 3D">
+              <img src="./guide/smart-home/07-door-decor.svg" alt="วางประตูหน้าต่างบนผนังตรงและวางของตกแต่งหลายชิ้น">
+            </button>
+            <div class="vguide-card-foot">
+              <div class="vguide-card-head">
+                <strong>ประตู · หน้าต่าง &amp; ของตกแต่ง</strong>
+                <span class="vguide-port-tag is-amber">Esc หยุดวาง</span>
+              </div>
+              <div class="vguide-dots-row">
+                <span>วางบนผนังตรง · เว้นมุม</span>
+              </div>
+            </div>
+          </article>
         </div>
       </section>
+
+      <!-- TAB 4: CIRCUIT & ENVIRONMENT -->
       <section class="manual-tab-panel" data-house-panel="settings" hidden>
-        <div class="manual-section-head"><div><div class="eyebrow">ENVIRONMENT &amp; WIRING</div><h2>ตั้งค่าและต่อวงจร</h2></div></div>
-        <div class="manual-grid-2">
-          <article class="manual-info-card"><h3>ต่อเซ็นเซอร์กับบอร์ด</h3><p>ในแท็บ <b>ต่อวงจร</b> เลือก DHT11 หรือ LDR01 ที่วางไว้ แล้วกดพอร์ต A0–A8 ที่ขึ้นว่า <b>เสียบ JST</b> เลือกอุปกรณ์เพื่อดูขาที่ต่อ หรือกด <b>ดูวงจรเต็ม</b> เพื่อต่อสายเอง</p></article>
-          <article class="manual-info-card"><h3>เชื่อมพัดลม</h3><p>คลิกพัดลมที่วางไว้ เลือกวิธีควบคุม แล้วกด <b>เชื่อมต่อกับวงจร</b> ถ้ามีพัดลมในวงจรอยู่แล้ว เลือกตัวเดิมได้เลย</p></article>
-          <article class="manual-info-card"><h3>ปรับค่าเอง</h3><p>ในแท็บ <b>ตั้งค่า</b> ปรับอุณหภูมิและความชื้นของ DHT11 หรือ DHT22 และปรับแสงของ LDR01 ได้ ค่าจะตรงกับอุปกรณ์ตัวเดียวกันในหน้าต่อวงจร</p></article>
-          <article class="manual-info-card"><h3>ให้สภาพอากาศควบคุม</h3><p>ที่หน้าต่อวงจร เปิด <b>สภาพแวดล้อม → เวลาและอากาศ → ใช้อากาศอัตโนมัติ</b> แล้วกด Run แถบเลื่อนจะล็อกเฉพาะเซ็นเซอร์ที่ผูกกับห้องจำลองสภาพอากาศหรือไฟฉาย เซ็นเซอร์ที่วางแยกยังปรับเองได้</p></article>
+        <div class="manual-section-head">
+          <div><div class="eyebrow">CIRCUIT &amp; WEATHER</div><h2>ต่อวงจรในบ้าน &amp; โหมดสภาพอากาศ</h2></div>
+        </div>
+        <div class="vguide-card-grid">
+          <article class="vguide-wire-card">
+            <button type="button" class="vguide-card-media vguide-zoomable" data-zoom-src="./guide/smart-home/03-wire-circuit.svg" data-zoom-title="ต่อเซนเซอร์และพัดลมเข้าบอร์ด NKP_ONE">
+              <img src="./guide/smart-home/03-wire-circuit.svg" alt="เชื่อม DHT11 LDR01 และพัดลมเข้าพอร์ต A0 ถึง A8">
+            </button>
+            <div class="vguide-card-foot">
+              <div class="vguide-card-head">
+                <strong>แท็บต่อวงจร</strong>
+                <span class="vguide-port-tag">A0–A8 · พัดลม</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="vguide-wire-card">
+            <button type="button" class="vguide-card-media vguide-zoomable" data-zoom-src="./guide/smart-home/08-weather-auto.svg" data-zoom-title="ปรับค่าเอง vs ใช้อากาศอัตโนมัติ">
+              <img src="./guide/smart-home/08-weather-auto.svg" alt="ปรับอุณหภูมิ ความชื้น แสงเอง หรือใช้อากาศอัตโนมัติ">
+            </button>
+            <div class="vguide-card-foot">
+              <div class="vguide-card-head">
+                <strong>ปรับค่าเอง vs อากาศอัตโนมัติ</strong>
+                <span class="vguide-port-tag is-sky">🌡️ 💧 ☀️ 🌧️</span>
+              </div>
+            </div>
+          </article>
         </div>
       </section>
+
+      <!-- TAB 5: VISUAL PROBLEM -> FIX CARDS -->
       <section class="manual-tab-panel" data-house-panel="faq" hidden>
-        <div class="manual-section-head"><div><div class="eyebrow">TROUBLESHOOTING</div><h2>แก้ปัญหาที่พบบ่อย</h2></div></div>
-        <div class="manual-info-card"><ul>
-          <li><b>วางของไม่ได้</b> เลือกช่องว่าง หรือย้ายของเดิมออกก่อน</li>
-          <li><b>เติมพื้นไม่ได้</b> ตรวจว่าผนัง ประตู และหน้าต่างปิดครบทุกด้าน แล้วคลิกด้านในห้อง</li>
-          <li><b>กด Run แล้วไม่เริ่ม</b> คลิกป้ายสถานะด้านบนเพื่อตรวจ USB สวิตช์ Power สายไฟ และโค้ด บันทึกโค้ดที่แก้ก่อนกด Run</li>
-          <li><b>โค้ดผิดพลาด</b> กดเลขบรรทัดในรายการตรวจสอบเพื่อเปิดตัวแก้ไขที่จุดผิด แก้แล้วบันทึกและลองรันอีกครั้ง</li>
-          <li><b>อุปกรณ์ไม่ทำงาน</b> คลิกคำเตือนของอุปกรณ์หรือสายเพื่อดูตำแหน่งในหน้าต่อวงจร ตรวจพอร์ตให้ตรงกับโค้ด ถ้าพบการลัดวงจรให้แก้สายสีแดงก่อนรันใหม่</li>
-        </ul></div>
+        <div class="manual-section-head">
+          <div><div class="eyebrow">VISUAL CHECKLIST</div><h2>เจออาการนี้ ➜ ทำตามภาพ</h2></div>
+        </div>
+        <div class="vguide-fix-grid">
+          <div class="vguide-fix-card">
+            <div class="vguide-fix-side is-problem"><span>🚫</span><strong>วางของไม่ได้</strong></div>
+            <div class="vguide-fix-arrow">➜</div>
+            <div class="vguide-fix-side is-solution"><span>⬜</span><strong>เลือกช่องว่าง / ย้ายของเดิม</strong></div>
+          </div>
+          <div class="vguide-fix-card">
+            <div class="vguide-fix-side is-problem"><span>🧱</span><strong>เติมพื้นไม่ได้</strong></div>
+            <div class="vguide-fix-arrow">➜</div>
+            <div class="vguide-fix-side is-solution"><span>🏠</span><strong>ปิดผนังครบ 4 ด้าน</strong></div>
+          </div>
+          <div class="vguide-fix-card">
+            <div class="vguide-fix-side is-problem"><span>🗑️</span><strong>ลบอุปกรณ์ไม่ได้</strong></div>
+            <div class="vguide-fix-arrow">➜</div>
+            <div class="vguide-fix-side is-solution"><span>🔌</span><strong>กด "ถอดจากบ้าน" ก่อน</strong></div>
+          </div>
+          <div class="vguide-fix-card">
+            <div class="vguide-fix-side is-problem"><span>▶️</span><strong>กด Run ไม่เริ่ม</strong></div>
+            <div class="vguide-fix-arrow">➜</div>
+            <div class="vguide-fix-side is-solution"><span>💾</span><strong>บันทึกโค้ด + เช็ก USB/ON</strong></div>
+          </div>
+          <div class="vguide-fix-card">
+            <div class="vguide-fix-side is-problem"><span>💡</span><strong>อุปกรณ์ไม่ทำงาน</strong></div>
+            <div class="vguide-fix-arrow">➜</div>
+            <div class="vguide-fix-side is-solution"><span>🔧</span><strong>เช็กพอร์ต &amp; แก้สายสีแดง</strong></div>
+          </div>
+          <div class="vguide-fix-card">
+            <div class="vguide-fix-side is-problem"><span>🔒</span><strong>สไลเดอร์ล็อกอยู่</strong></div>
+            <div class="vguide-fix-arrow">➜</div>
+            <div class="vguide-fix-side is-solution"><span>☀️</span><strong>ปิดโหมดอากาศอัตโนมัติ</strong></div>
+          </div>
+        </div>
       </section>
     </div>
   </div>

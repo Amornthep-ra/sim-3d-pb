@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="เปรียบเทียบโหมดปรับค่าเองกับโหมดอากาศอัตโนมัติตามเวลา">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="50%" r="58%">
+      <stop offset="0%" stop-color="#153c52"/>
+      <stop offset="100%" stop-color="#091322"/>
+    </radialGradient>
+    <pattern id="dotGrid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#2d4c6b" opacity="0.45"/>
+    </pattern>
+    <filter id="mintGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#57dfbd" flood-opacity="0.8"/>
+    </filter>
+    <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#020710" flood-opacity="0.7"/>
+    </filter>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#bgGlow)"/>
+  <rect width="800" height="450" fill="url(#dotGrid)"/>
+
+  <!-- LEFT: MANUAL SLIDER MODE -->
+  <g transform="translate(46, 54)" filter="url(#cardShadow)">
+    <rect width="336" height="342" rx="24" fill="#102136" stroke="#38bdf8" stroke-width="2.5"/>
+    <rect x="24" y="24" width="160" height="36" rx="18" fill="#0c2b44" stroke="#38bdf8" stroke-width="2"/>
+    <text x="104" y="47" text-anchor="middle" fill="#7dd3fc" font-size="14" font-weight="900" font-family="system-ui, sans-serif">🎛️ ปรับค่าเอง</text>
+
+    <!-- Temp Slider -->
+    <g transform="translate(34, 102)">
+      <text x="0" y="14" fill="#fca5a5" font-size="15" font-weight="800" font-family="system-ui, sans-serif">🌡️ อุณหภูมิ (°C)</text>
+      <rect x="0" y="30" width="268" height="12" rx="6" fill="#1e3148"/>
+      <rect x="0" y="30" width="186" height="12" rx="6" fill="#ef4444"/>
+      <circle cx="186" cy="36" r="11" fill="#ffffff" stroke="#ef4444" stroke-width="3.5"/>
+    </g>
+
+    <!-- Humidity Slider -->
+    <g transform="translate(34, 174)">
+      <text x="0" y="14" fill="#7dd3fc" font-size="15" font-weight="800" font-family="system-ui, sans-serif">💧 ความชื้น (%RH)</text>
+      <rect x="0" y="30" width="268" height="12" rx="6" fill="#1e3148"/>
+      <rect x="0" y="30" width="144" height="12" rx="6" fill="#38bdf8"/>
+      <circle cx="144" cy="36" r="11" fill="#ffffff" stroke="#38bdf8" stroke-width="3.5"/>
+    </g>
+
+    <!-- Light Slider -->
+    <g transform="translate(34, 246)">
+      <text x="0" y="14" fill="#fde047" font-size="15" font-weight="800" font-family="system-ui, sans-serif">☀️ ความสว่าง LDR01</text>
+      <rect x="0" y="30" width="268" height="12" rx="6" fill="#1e3148"/>
+      <rect x="0" y="30" width="212" height="12" rx="6" fill="#fbbf24"/>
+      <circle cx="212" cy="36" r="11" fill="#ffffff" stroke="#fbbf24" stroke-width="3.5"/>
+    </g>
+  </g>
+
+  <!-- RIGHT: AUTO WEATHER MODE -->
+  <g transform="translate(418, 54)" filter="url(#cardShadow)">
+    <rect width="336" height="342" rx="24" fill="#102136" stroke="#57dfbd" stroke-width="2.5"/>
+    <rect x="24" y="24" width="196" height="36" rx="18" fill="#0d2e2b" stroke="#57dfbd" stroke-width="2"/>
+    <text x="122" y="47" text-anchor="middle" fill="#57dfbd" font-size="14" font-weight="900" font-family="system-ui, sans-serif">🌤️ อากาศอัตโนมัติ</text>
+
+    <!-- Day / Night / Rain Cycle Graphic -->
+    <g transform="translate(168, 162)">
+      <circle cx="0" cy="0" r="76" fill="none" stroke="#294c68" stroke-width="4" stroke-dasharray="8 6"/>
+      <!-- Sun (Top) -->
+      <circle cx="0" cy="-76" r="24" fill="#fbbf24" stroke="#fef3c7" stroke-width="3"/>
+      <!-- Rain Cloud (Bottom Left) -->
+      <g transform="translate(-66, 38)">
+        <circle cx="0" cy="0" r="24" fill="#0ea5e9" stroke="#bae6fd" stroke-width="2.5"/>
+        <line x1="-6" y1="12" x2="-10" y2="24" stroke="#e0f2fe" stroke-width="3" stroke-linecap="round"/>
+        <line x1="6" y1="12" x2="2" y2="24" stroke="#e0f2fe" stroke-width="3" stroke-linecap="round"/>
+      </g>
+      <!-- Moon (Bottom Right) -->
+      <circle cx="66" cy="38" r="24" fill="#334155" stroke="#94a3b8" stroke-width="2.5"/>
+      <path d="M62 26 A13 13 0 1 0 76 46 A10 10 0 1 1 62 26 Z" fill="#fde68a"/>
+      <!-- Clock Center -->
+      <circle cx="0" cy="0" r="30" fill="#0b1b2c" stroke="#57dfbd" stroke-width="3" filter="url(#mintGlow)"/>
+      <line x1="0" y1="0" x2="0" y2="-16" stroke="#57dfbd" stroke-width="3.5" stroke-linecap="round"/>
+      <line x1="0" y1="0" x2="12" y2="8" stroke="#e8fff8" stroke-width="3.5" stroke-linecap="round"/>
+    </g>
+
+    <!-- Bottom Pill -->
+    <rect x="34" y="274" width="268" height="44" rx="22" fill="#091524" stroke="#57dfbd" stroke-width="2"/>
+    <text x="168" y="302" text-anchor="middle" fill="#9cece0" font-size="14" font-weight="800" font-family="system-ui, sans-serif">เวลาเปลี่ยน → แสง/อุณหภูมิเปลี่ยนเอง</text>
+  </g>
+</svg>

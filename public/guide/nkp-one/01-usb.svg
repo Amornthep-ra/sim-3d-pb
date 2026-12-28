@@ -1,0 +1,126 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="เสียบสาย USB Type-C เข้าบอร์ด NKP_ONE">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="48%" r="58%">
+      <stop offset="0%" stop-color="#153953"/>
+      <stop offset="100%" stop-color="#091322"/>
+    </radialGradient>
+    <pattern id="dotGrid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#2d4c6b" opacity="0.45"/>
+    </pattern>
+    <linearGradient id="pcbGreen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#289459"/>
+      <stop offset="55%" stop-color="#126e3d"/>
+      <stop offset="100%" stop-color="#094827"/>
+    </linearGradient>
+    <linearGradient id="metal" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#b8c4c9"/>
+      <stop offset="45%" stop-color="#eef4f7"/>
+      <stop offset="100%" stop-color="#8b9aa3"/>
+    </linearGradient>
+    <linearGradient id="cable" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1c2738"/>
+      <stop offset="50%" stop-color="#33465e"/>
+      <stop offset="100%" stop-color="#141d2b"/>
+    </linearGradient>
+    <filter id="mintGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#57dfbd" flood-opacity="0.75"/>
+    </filter>
+    <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="16" stdDeviation="16" flood-color="#020710" flood-opacity="0.7"/>
+    </filter>
+  </defs>
+
+  <!-- Background -->
+  <rect width="800" height="450" fill="url(#bgGlow)"/>
+  <rect width="800" height="450" fill="url(#dotGrid)"/>
+
+  <!-- Step Badge -->
+  <g transform="translate(36, 30)">
+    <rect width="54" height="54" rx="16" fill="#57dfbd"/>
+    <text x="27" y="36" text-anchor="middle" fill="#06212c" font-size="28" font-weight="900" font-family="system-ui, sans-serif">1</text>
+  </g>
+
+  <!-- Top Status Pill Mockup -->
+  <g transform="translate(520, 32)">
+    <rect width="244" height="48" rx="24" fill="#10293d" stroke="#57dfbd" stroke-width="2.5" filter="url(#mintGlow)"/>
+    <circle cx="30" cy="24" r="9" fill="#22c55e"/>
+    <path d="M26 24 l3 3 l6 -7" fill="none" stroke="#052113" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="52" y="29" fill="#e8fff8" font-size="16" font-weight="800" font-family="system-ui, sans-serif">USB-C : เสียบอยู่</text>
+  </g>
+
+  <!-- NKP_ONE Board (Top Section Focusing on Bottom USB-C Edge) -->
+  <g transform="translate(150, 44)" filter="url(#cardShadow)">
+    <!-- PCB Base -->
+    <rect x="0" y="0" width="500" height="230" rx="22" fill="url(#pcbGreen)" stroke="#62c98e" stroke-width="3"/>
+    <!-- Decorative Copper Traces -->
+    <path d="M40 40 h80 l20 20 h110 M60 110 h70 l16 -16 h90 M360 150 h90 M320 65 h120" fill="none" stroke="#6cd498" stroke-width="2" opacity="0.28"/>
+    <!-- Corner Mounting Holes -->
+    <circle cx="24" cy="24" r="9" fill="#0b1726" stroke="#d5dcbe" stroke-width="3.5"/>
+    <circle cx="476" cy="24" r="9" fill="#0b1726" stroke="#d5dcbe" stroke-width="3.5"/>
+    <circle cx="24" cy="206" r="9" fill="#0b1726" stroke="#d5dcbe" stroke-width="3.5"/>
+    <circle cx="476" cy="206" r="9" fill="#0b1726" stroke="#d5dcbe" stroke-width="3.5"/>
+
+    <!-- Left JST Sockets -->
+    <g fill="#f0eee0" stroke="#9aa392" stroke-width="1.6">
+      <rect x="34" y="64" width="24" height="34" rx="4"/>
+      <rect x="34" y="108" width="24" height="34" rx="4"/>
+      <rect x="34" y="152" width="24" height="34" rx="4"/>
+      <rect x="74" y="64" width="24" height="34" rx="4"/>
+      <rect x="74" y="108" width="24" height="34" rx="4"/>
+      <rect x="74" y="152" width="24" height="34" rx="4"/>
+    </g>
+
+    <!-- ESP32 Module -->
+    <rect x="132" y="28" width="136" height="190" rx="10" fill="#1b242c" stroke="#475866" stroke-width="2"/>
+    <rect x="150" y="42" width="100" height="74" rx="6" fill="url(#metal)" stroke="#7c8b94" stroke-width="1.5"/>
+    <text x="200" y="84" text-anchor="middle" fill="#2e3b42" font-size="14" font-weight="800" font-family="monospace">ESP32</text>
+    <!-- Pin rows -->
+    <g fill="#e0be68">
+      <circle cx="141" cy="52" r="2.8"/><circle cx="141" cy="66" r="2.8"/><circle cx="141" cy="80" r="2.8"/><circle cx="141" cy="94" r="2.8"/><circle cx="141" cy="108" r="2.8"/><circle cx="141" cy="122" r="2.8"/><circle cx="141" cy="136" r="2.8"/><circle cx="141" cy="150" r="2.8"/>
+      <circle cx="259" cy="52" r="2.8"/><circle cx="259" cy="66" r="2.8"/><circle cx="259" cy="80" r="2.8"/><circle cx="259" cy="94" r="2.8"/><circle cx="259" cy="108" r="2.8"/><circle cx="259" cy="122" r="2.8"/><circle cx="259" cy="136" r="2.8"/><circle cx="259" cy="150" r="2.8"/>
+    </g>
+    <!-- EN & BOOT Buttons -->
+    <rect x="150" y="168" width="20" height="18" rx="4" fill="#c7d1d6"/><circle cx="160" cy="177" r="4.5" fill="#26313a"/>
+    <rect x="230" y="168" width="20" height="18" rx="4" fill="#c7d1d6"/><circle cx="240" cy="177" r="4.5" fill="#26313a"/>
+
+    <!-- USB-C Port on Board -->
+    <rect x="176" y="188" width="48" height="46" rx="7" fill="url(#metal)" stroke="#57dfbd" stroke-width="2.5"/>
+    <rect x="184" y="216" width="32" height="10" rx="5" fill="#18222e"/>
+
+    <!-- OLED Module -->
+    <rect x="292" y="26" width="130" height="72" rx="8" fill="#0d1826" stroke="#39729e" stroke-width="2"/>
+    <rect x="302" y="36" width="110" height="52" rx="4" fill="#050d17"/>
+
+    <!-- Red SW1 Button -->
+    <rect x="434" y="106" width="34" height="34" rx="7" fill="#2a343d"/>
+    <circle cx="451" cy="123" r="12" fill="#e13b3b" stroke="#ff9e9e" stroke-width="2"/>
+
+    <!-- Green Terminal Block -->
+    <rect x="288" y="182" width="142" height="38" rx="6" fill="#2f9e5d" stroke="#7be0a2" stroke-width="2"/>
+    <g fill="#d5e1df" stroke="#1f5e39" stroke-width="1.5">
+      <circle cx="308" cy="201" r="8"/><circle cx="342" cy="201" r="8"/><circle cx="376" cy="201" r="8"/><circle cx="410" cy="201" r="8"/>
+    </g>
+
+    <!-- Target Glow Ring on USB-C -->
+    <ellipse cx="200" cy="232" rx="44" ry="18" fill="none" stroke="#57dfbd" stroke-width="3.5" stroke-dasharray="7 5" filter="url(#mintGlow)"/>
+  </g>
+
+  <!-- Animated-Style Glowing Arrow Showing Plug Direction -->
+  <g transform="translate(350, 294)" filter="url(#mintGlow)">
+    <path d="M0 36 V4 M-16 18 L0 2 L16 18" fill="none" stroke="#57dfbd" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- USB-C Cable Plug -->
+  <g transform="translate(320, 338)" filter="url(#cardShadow)">
+    <!-- Metal Tip -->
+    <rect x="14" y="0" width="32" height="24" rx="5" fill="url(#metal)" stroke="#687a86" stroke-width="1.5"/>
+    <rect x="20" y="6" width="20" height="4" rx="2" fill="#465661"/>
+    <!-- Plug Grip -->
+    <rect x="4" y="22" width="52" height="62" rx="11" fill="url(#cable)" stroke="#5f7a96" stroke-width="2"/>
+    <rect x="14" y="34" width="32" height="4" rx="2" fill="#57dfbd" opacity="0.75"/>
+    <rect x="14" y="44" width="32" height="4" rx="2" fill="#57dfbd" opacity="0.45"/>
+    <!-- Strain Relief & Cable -->
+    <rect x="16" y="84" width="28" height="18" rx="4" fill="#182230"/>
+    <rect x="22" y="100" width="16" height="32" fill="#131c29"/>
+  </g>
+</svg>
