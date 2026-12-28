@@ -211,6 +211,10 @@ export function createNkp3d(element, overlay, boardId = 'nkp_one') {
       callback()
       render()
     },
+    setSupplied(value) {
+      screen.setSupplied(value)
+      render()
+    },
     setUsbConnected(connected) {
       screen.setUsbConnected(connected)
       render()

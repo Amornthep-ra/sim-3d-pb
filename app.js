@@ -1,4 +1,5 @@
-import { hasBoardPower, jstPowered, contactEdges, createSignalNetwork } from './circuit-power.js'
+import { hasBoardPower, hasSupply, NEEDS_BATTERY, batteryFeed, jstPowered, contactEdges, createSignalNetwork } from './circuit-power.js'
+import { wireFlows, offsetPath } from './wire-flow.js'
 import { connectFan } from './house-fans.js'
 import { houseBuilder } from './house-builder.js'
 import { createEnvironment } from './environment.js'
@@ -92,6 +93,7 @@ function selectBoard(index) {
   $('start').textContent = 'เริ่มทดลอง'
   activeBoardView?.dispose()
   activeBoardView = createModel(board)
+  activeBoardView.setSupplied?.(true)
   activeBoardView.setUsbConnected?.(true)
   activeBoardView.setBoardCallbacks?.({
     onSw1Change: pressed => { if (pressed) playSfx('tactile') },
@@ -303,19 +305,19 @@ const MANUAL_POINT_DETAILS = {
     title: 'ขั้วมอเตอร์ & ไฟ',
     tag: 'M1 · M2 · GND · 5V',
     img: './guide/nkp-one/05-wire-motor.svg',
-    flow: ['🔴 + เข้า M1/M2', '⚫ − เข้า GND'],
+    flow: ['🔋 แบต +→5V / −→GND', '⚙️ ปั๊มเข้า M1/M2'],
   },
   7: {
     title: 'USB-C & ไฟ PWR',
-    tag: '5V USB',
+    tag: '3.3V USB · 7.4V แบต',
     img: './guide/nkp-one/01-usb.svg',
-    flow: ['🔌 เสียบ USB-C', '🟢 ปุ่มขึ้นสีเขียว'],
+    flow: ['🔌 USB อัปโหลดโค้ด', '🔋 5V ต่อแบต 7.4V'],
   },
   8: {
     title: 'ช่อง Servo',
     tag: 'SERVO 1–4',
     img: './guide/nkp-one/04-wire-servo.svg',
-    flow: ['🟡🔴⚫ เสียบสาย Servo', '🦾 servo(1, 90)'],
+    flow: ['🟡🔴⚫ เสียบสาย Servo', '🔋 ใช้แบต 7.4V'],
   },
 }
 
@@ -371,7 +373,7 @@ document.querySelectorAll('[data-guide]').forEach(element => {
 
 // Tab 1: Interactive 4-Step Visual Storyboard
 const QUICK_VISUAL_STEPS = [
-  { img: './guide/nkp-one/01-usb.svg', pill: 'ขั้นที่ 1', title: 'เสียบสาย USB-C', cue: '🔌 ปุ่ม USB สีเขียว' },
+  { img: './guide/nkp-one/01-usb.svg', pill: 'ขั้นที่ 1', title: 'เสียบสาย USB-C / แบตเตอรี่', cue: '🔌 USB 3.3V · 🔋 อุปกรณ์ 5V ต่อแบต' },
   { img: './guide/nkp-one/02-power.svg', pill: 'ขั้นที่ 2', title: 'เลื่อนสวิตช์ POWER ON', cue: '🔴 ไฟแดง + 📺 OLED ติด' },
   { img: './guide/nkp-one/03-wire-jst.svg', pill: 'ขั้นที่ 3', title: 'เสียบสายอุปกรณ์', cue: '🟢 Smart Pin Guide สีเขียว' },
   { img: './guide/nkp-one/07-code-run.svg', pill: 'ขั้นที่ 4', title: 'ต่อบล็อก แล้วกด ▷ Run', cue: '▶ ดูผลสดบน OLED / Serial' },
@@ -675,6 +677,7 @@ const components = {
       princebot: true,
     }]),
   ),
+  battery: { label: 'แบตเตอรี่ 7.4V', pins: ['+', '-'] },
   led: { label: 'LED', pins: ['A', 'K'] },
   resistor: { label: 'ตัวต้านทาน 220 Ω', pins: ['1', '2'] },
   switch: { label: 'สวิตช์', pins: ['1', '2'] },
@@ -740,6 +743,9 @@ function loadExample(preset) {
       if (!a || !b) throw Error('ไม่พบพินของชุดทดลอง')
       connections.push({ a, b, kind, ...(kind === 'wire' ? {color: smartWireColor(a)} : {}), points: [] })
     }
+    const battery = place('battery', center + 210)
+    wire(battery.pins['+'], board.pins['5V'])
+    wire(battery.pins['-'], board.pins.GND)
     if (isHome) {
       const temp = place('dht11', center - 180)
       const light = place('ldr01', center - 180, left - 225)
@@ -850,6 +856,7 @@ const missionsPanel = createMissionsPanel({
     running,
     powerOn,
     usbConnected,
+    battery: hasBattery(),
   }),
   onSpawnMissingParts: partTypes => {
     selectMode()
@@ -889,6 +896,8 @@ let pendingCursor = null
 let jstMode = false
 let servoMode = false
 let usbConnected = true
+let uploadedSketch = null // what the board's flash holds
+let latchedShort = null // wiring that burnt the board while running
 let selectedUnit = null
 let selectedWire = -1
 let timer = null
@@ -933,7 +942,7 @@ function drawOledToCanvas(canvas) {
   ctx.clearRect(0, 0, w, h)
   ctx.fillStyle = '#071525'
   ctx.fillRect(0, 0, w, h)
-  if (!powerOn || !usbConnected) return
+  if (!boardPowered()) return
   if (isOledFrame(oledBuffer)) return drawOledFrame(ctx, oledBuffer, { ink: '#e0f7ff', paper: '#071525' })
   const currentBoard = boards[openedBoard >= 0 ? openedBoard : activeBoard]
   const isV2 = currentBoard?.id === 'nkp_v2'
@@ -949,7 +958,7 @@ function drawOledToCanvas(canvas) {
   ctx.lineTo(w - 18, 56)
   ctx.stroke()
   ctx.fillStyle = '#e0f7ff'
-  const lines = oledBuffer.length ? oledBuffer.slice(-3) : ['USB-C: READY', isV2 ? 'M1-M6 · S1-S5' : 'JST A0-A8 OK', 'Press Run']
+  const lines = oledBuffer.length ? oledBuffer.slice(-3) : ['BOARD: READY', isV2 ? 'M1-M6 · S1-S5' : 'JST A0-A8 OK', 'Press Run']
   const maxWidth = w - 40
   lines.forEach((text, index) => {
     drawFittedOledLine(ctx, text, 20, 102 + index * 52, maxWidth, 26, 13)
@@ -1327,6 +1336,7 @@ function validateSavedState(state) {
     blocks: state.blocks,
     editorExpanded: state.editorExpanded,
     usbConnected: typeof state.usbConnected === 'boolean' ? state.usbConnected : true,
+    uploadedSketch: typeof state.uploadedSketch === 'string' ? state.uploadedSketch : null,
     environment: state.environment && typeof state.environment === 'object' ? state.environment : null,
     camera,
   }
@@ -1393,6 +1403,7 @@ function serializeState() {
     blocks: blocksEditor.serializeBlocks(),
     editorExpanded,
     usbConnected,
+    uploadedSketch,
     environment: { ...environmentState, clock: weather.serialize() },
     camera: getCameraState(),
   }
@@ -1409,7 +1420,8 @@ function updateHistoryButtons() {
 
 function pushHistory() {
   if (restoringState || openedBoard < 0 || $('lab').hidden) return
-  const snapshot = JSON.stringify(serializeState())
+  // Undo edits the project; it cannot un-flash the board.
+  const snapshot = JSON.stringify({ ...serializeState(), uploadedSketch: undefined })
   if (historyStack[historyIndex] === snapshot) return
   historyStack.splice(historyIndex + 1)
   historyStack.push(snapshot)
@@ -1523,10 +1535,7 @@ function updateUsbUi() {
   }
   const boardUnit = units[0]
   boardUnit?.model.setUsbConnected?.(usbConnected)
-  if (!usbConnected && running) {
-    stop()
-    log('ถอดสาย USB Type-C แล้ว — หยุดการจำลอง')
-  }
+  if (!usbConnected && running && hasBattery()) log('ถอดสาย USB Type-C แล้ว — บอร์ดยังรันโค้ดที่อัปโหลดไว้ด้วยแบตเตอรี่')
   renderSignals()
   updateOledPopup()
 }
@@ -1535,7 +1544,7 @@ $('usb-toggle').onclick = () => {
   usbConnected = !usbConnected
   updateUsbUi()
   $('circuit-tip').textContent = usbConnected
-    ? 'เสียบสาย USB Type-C เข้าพอร์ต NKP_ONE แล้ว (จ่ายไฟ + เชื่อม Serial พร้อมใช้งาน)'
+    ? 'เสียบสาย USB Type-C แล้ว — อัปโหลดโค้ดได้ และจ่ายไฟ 3.3V ให้บอร์ด'
     : 'ถอดสาย USB Type-C ออกแล้ว — กดปุ่ม USB Type-C อีกครั้งเพื่อเสียบกลับ'
   scheduleSave()
 }
@@ -1646,6 +1655,7 @@ function openLab(restoredState = null) {
           return { a: first, b: second, kind, ...(color ? { color } : {}), points: points ?? [] }
         })
         usbConnected = restoredState.usbConnected
+        uploadedSketch = restoredState.uploadedSketch
         updateUsbUi()
         $('code').value = restoredState.code
         syncEnvironmentUnits()
@@ -1660,12 +1670,14 @@ function openLab(restoredState = null) {
         nextUnit = 0
         addUnit('board')
         usbConnected = true
+        uploadedSketch = null
         updateUsbUi()
         $('code').value = emptySketch(boards[openedBoard])
       }
     } else {
       addUnit('board')
       usbConnected = true
+      uploadedSketch = null
       updateUsbUi()
       $('code').value = emptySketch(boards[openedBoard])
     }
@@ -2355,7 +2367,6 @@ function setControlsFolded(folded) {
   controlsFolded = folded
   const stage = $('controls-panel')?.closest('.viewport-stage')
   const toggle = $('toggle-controls')
-  const topToggle = $('toggle-left-drawer')
   const panel = $('controls-panel')
   if (stage) stage.classList.toggle('controls-folded', folded)
   if (panel) {
@@ -2366,10 +2377,6 @@ function setControlsFolded(folded) {
     toggle.setAttribute('aria-expanded', String(!folded))
     toggle.title = folded ? 'เปิดแผงอุปกรณ์และปรับค่า' : 'พับแผงอุปกรณ์และปรับค่า'
     toggle.setAttribute('aria-label', toggle.title)
-  }
-  if (topToggle) {
-    topToggle.setAttribute('aria-expanded', String(!folded))
-    topToggle.textContent = folded ? '◧ เปิดอุปกรณ์' : '◧ อุปกรณ์'
   }
   requestAnimationFrame(() => { labScene?.resize?.(); labScene?.invalidate?.(); drawWires() })
   let finishTimer = null
@@ -2385,9 +2392,6 @@ function setControlsFolded(folded) {
 }
 
 $('toggle-controls')?.addEventListener('click', () => {
-  setControlsFolded(!controlsFolded)
-})
-$('toggle-left-drawer')?.addEventListener('click', () => {
   setControlsFolded(!controlsFolded)
 })
 
@@ -3995,7 +3999,7 @@ function addUnit(type, restoredUnit = null) {
         oledBuffer = [`${board.title} RESET`, 'Restarting...']
         unit.model.setOledLines?.(oledBuffer)
         updateOledPopup()
-        if (usbConnected && powerOn) start()
+        if (boardPowered()) start(true)
       },
       onBootChange: pressed => {
         bootPressed = Boolean(pressed)
@@ -4985,6 +4989,7 @@ function drawWires() {
   }
   const svg = $('wires')
   svg.replaceChildren()
+  $('flow-legend').hidden = !running
   if (!labScene || $('lab').hidden) return
   const preview = pendingPin && pendingCursor ? {
     a:pendingPin, b:pendingCursor, waypoints:pendingWaypoints,
@@ -4993,7 +4998,7 @@ function drawWires() {
   } : null
   labScene.sync(connections, selectedWire, preview, shortedWireIndices)
   // Project signal indicators and editing controls onto the same 3D cable path.
-  const level = running && usbConnected && units.length ? signalNetwork() : () => undefined
+  const level = running && units.length ? signalNetwork() : null
   connections.forEach((conn, index) => {
     const path = labScene.path(index)
     if (!path.length) return
@@ -5043,12 +5048,19 @@ function drawWires() {
       highlight(true)
     }
     svg.append(hit)
-    if (!shortedWireIndices.has(index) && (level(conn.a) > 0 || level(conn.b) > 0)) {
-      svg.append(svgEl('path', {
-        d:dMain, class:'wire-flow', fill:'none', stroke:'#fff7b2',
-        'stroke-width': (conn.kind === 'jst' || conn.kind === 'servo') ? 3 : 2.4, 'stroke-linecap':'round',
-        'stroke-dasharray':'5 10', 'pointer-events':'none',
-      }))
+    if (level && !shortedWireIndices.has(index) && ![conn.a.unit, conn.b.unit].some(underPowered)) {
+      const flows = wireFlows(conn, { units, connections, modes, level, isRelayEnergized })
+      flows.forEach(({ role, reverse }, lane) => {
+        const points = offsetPath(path, (lane - (flows.length - 1) / 2) * 4)
+        const flow = reverse ? points.toReversed() : points
+        const line = svgEl('path', {
+          d:'M' + flow.map(p => p.x + ' ' + p.y).join(' L'), class:'wire-flow flow-' + role, fill:'none',
+          'stroke-width':2.4, 'stroke-linecap':'round', 'stroke-dasharray':'5 10', 'pointer-events':'none',
+        })
+        // Redraws rebuild the SVG; keep the dashes where the clock says they are.
+        line.style.animationDelay = -(performance.now() % 550) + 'ms'
+        svg.append(line)
+      })
     }
     if (conn.kind === 'wire') {
       for (const point of [path[0], path.at(-1)]) {
@@ -5133,7 +5145,30 @@ function findJstSensorOnPin(pinName) {
 }
 
 function boardPowered() {
-  return hasBoardPower(powerOn, usbConnected)
+  return hasBoardPower(powerOn, batteryFeed(units, connections).state, usbConnected)
+}
+
+const hasBattery = () => batteryFeed(units, connections).state === 'ok'
+const underPowered = unit => NEEDS_BATTERY.has(unit.type) && !hasBattery()
+
+function needsUpload() {
+  return !inspection.circuitOnlyMode && savedSketch !== uploadedSketch
+}
+
+const wiringKey = () => JSON.stringify(connections.map(({ a, b }) => [a.unit.id, a.name, b.unit.id, b.name]))
+
+function setShortEffect(active) {
+  const board = units[0]?.element
+  if (!board) return
+  const shown = board.querySelector('.short-fx')
+  if (!active) return shown?.remove()
+  if (shown) return
+  const fx = document.createElement('div')
+  fx.className = 'short-fx'
+  fx.setAttribute('role', 'alert')
+  fx.innerHTML = '<b>⚡ บอร์ดช็อต!</b>' + '<i></i>'.repeat(5) + '<s></s>'.repeat(8)
+  board.append(fx)
+  playSfx('short')
 }
 
 function isJstUnitPowered(unit) {
@@ -5236,6 +5271,17 @@ function diagnoseCircuit(level) {
   // Clear previous unit warning/error classes
   for (const unit of units) {
     unit.element.classList.remove('diag-warn-unit', 'diag-error-unit')
+  }
+
+  const battery = batteryFeed(units, connections)
+  if (battery.state === 'short') {
+    battery.wires.forEach(index => nextShorted.add(index))
+    issues.push({
+      severity: 'error',
+      title: '🔥 บอร์ดช็อต: ต่อแบตเตอรี่ผิด',
+      detail: 'สายแดง (+) เข้าช่อง 5V และสายดำ (−) เข้าช่อง GND เท่านั้น',
+      wireIndex: [...battery.wires][0],
+    })
   }
 
   if (board && boardPowered()) {
@@ -5365,21 +5411,42 @@ function diagnoseCircuit(level) {
     }
   }
 
+  for (const unit of units) {
+    if (!boardPowered() || !underPowered(unit)) continue
+    if (!connections.some(c => c.a.unit === unit || c.b.unit === unit)) continue
+    unit.element.classList.add('diag-warn-unit')
+    issues.push({
+      severity: 'warn',
+      title: `🔋 ${components[unit.type].shortLabel ?? components[unit.type].label} ต้องใช้แบตเตอรี่`,
+      detail: 'ไฟจาก USB มีแค่ 3.3V · ต่อแบตเตอรี่ + เข้าช่อง 5V และ − เข้าช่อง GND',
+      unit,
+    })
+  }
+
   const prevShortKey = [...shortedWireIndices].join(',')
   shortedWireIndices = nextShorted
   currentDiagnostics = issues
   if (prevShortKey !== [...shortedWireIndices].join(',')) drawWires()
 
   refreshChecks()
+  const shorted = issues.some(issue => issue.severity === 'error')
+  if (running && shorted) latchedShort = wiringKey()
+  setShortEffect(shorted || latchedShort === wiringKey())
+  units[0]?.model.setSupplied?.(hasSupply(battery.state, usbConnected))
+  if (running && !shorted && !boardPowered()) {
+    stop()
+    log('ไฟเลี้ยงบอร์ดหลุด — หยุดการจำลอง ตรวจแบตเตอรี่หรือสาย USB')
+  }
   if (running && shortedWireIndices.size > 0) {
     stop()
     log('⚡ หยุดอัตโนมัติ: ตรวจพบการลัดวงจร (Short Circuit) กรุณาแก้ไขสายสีแดงก่อนรันใหม่')
   }
 }
 
-function readiness() {
+function readiness(overrides) {
   return runReadiness({ usbConnected, powerOn, issues: currentDiagnostics,
-    dirty: sketchDirty(), running, compileError: inspection.error, runtimeError })
+    hasPower: hasSupply(batteryFeed(units, connections).state, usbConnected), needsUpload: needsUpload(),
+    dirty: sketchDirty(), running, compileError: inspection.error, runtimeError, ...overrides })
 }
 
 function goToSketch(line) {
@@ -5401,7 +5468,7 @@ function refreshChecks() {
   const error = dirty ? null : inspection.error ?? runtimeError
   const state = readiness()
   // Keep the focused action alive when the simulator repaints the same circuit.
-  const key = JSON.stringify([usbConnected, powerOn, dirty, running, state.label,
+  const key = JSON.stringify([usbConnected, powerOn, needsUpload(), boardPowered(), hasBattery(), dirty, running, state.label,
     inspection.circuitOnlyMode, error?.message, error?.line,
     issues.map(i => [i.title, i.detail, i.wireIndex])])
   const targets = issues.map(i => i.unit ?? connections[i.wireIndex])
@@ -5410,7 +5477,8 @@ function refreshChecks() {
   const badge = $('diag-badge')
   const list = $('diag-list')
   if (badge && list) {
-    const usbOk = usbConnected
+    const usbOk = usbConnected || !needsUpload()
+    const batteryOk = hasBattery()
     const powerOk = powerOn
     const hasButtonWait = /\b(IO15|SW1|wait)\s*\(/i.test(savedSketch ?? '')
     const wiringOk = !issues.length
@@ -5419,9 +5487,16 @@ function refreshChecks() {
       : inspection.circuitOnlyMode ? 'ทดลองวงจรได้โดยไม่ต้องเขียนโค้ด' : 'ตรวจไวยากรณ์ผ่านแล้ว'
     const checklist = [
       {
+        ok: batteryOk || (usbConnected && !units.some(underPowered)),
+        title: 'แบตเตอรี่',
+        detail: batteryOk ? 'จ่ายไฟให้บอร์ดแล้ว' : usbConnected ? 'ใช้ไฟ USB 3.3V อยู่ · อุปกรณ์ 5V ต้องต่อแบต' : 'ต่อ + เข้าช่อง 5V และ − เข้าช่อง GND',
+        actionLabel: units.some(unit => unit.type === 'battery') ? null : 'เพิ่มแบตเตอรี่',
+        action: () => { addUnit('battery'); renderSignals() },
+      },
+      {
         ok: usbOk,
-        title: 'USB Type-C',
-        detail: usbOk ? 'เสียบสาย USB อยู่' : 'ยังไม่เสียบสาย USB เข้าบอร์ด',
+        title: 'USB Type-C (อัปโหลด)',
+        detail: usbConnected ? 'เสียบสาย USB อยู่' : usbOk ? 'ไม่ได้เสียบ · บอร์ดใช้โค้ดที่อัปโหลดไว้' : 'เสียบสาย USB เพื่ออัปโหลดโค้ดใหม่',
         actionLabel: usbOk ? null : 'เสียบ USB',
         action: () => $('usb-toggle')?.click(),
       },
@@ -5582,7 +5657,7 @@ function renderSignals() {
     const motorStates = {}
     for (const ch of activeBoardDef?.motorChannels ?? ['M1', 'M2']) {
       motorStates[ch] = {
-        active: Boolean(running && modes[ch] === 'OUTPUT' && (outputs[ch] || outputs[ch + '-'])),
+        active: Boolean(running && hasBattery() && modes[ch] === 'OUTPUT' && (outputs[ch] || outputs[ch + '-'])),
         dir: outputs[ch + '-'] ? -1 : motorDirs[ch] ?? 1,
       }
     }
@@ -5606,13 +5681,15 @@ function renderSignals() {
       }
     } else if (unit.type === 'water_pump') {
       const powered = level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
-      const active = powered && unit.dockedTank?.sim.level !== 0
+      const active = powered && !underPowered(unit) && unit.dockedTank?.sim.level !== 0
       const targetPot = resolvePumpTargetPot(unit)
       const fromTank = Boolean(unit.dockedTank)
       unit.element.classList.toggle('pump-active', active)
       unit.controlCard?.classList.toggle('pump-active', active)
       if (unit.statusEl) {
-        if (powered && !active) {
+        if (powered && underPowered(unit)) {
+          unit.statusEl.textContent = 'ไฟไม่พอ · ต้องต่อแบตเตอรี่'
+        } else if (powered && !active) {
           unit.statusEl.textContent = 'ถังน้ำหมด · เติมน้ำเพื่อสูบต่อ'
         } else if (active && targetPot) {
           unit.statusEl.textContent = fromTank
@@ -5661,7 +5738,7 @@ function renderSignals() {
       unit._wasRelayActive = active
       unit.model.setSimState?.({ active, powered })
     } else if (unit.type === 'buzzer') {
-      const active = level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
+      const active = level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0 && !underPowered(unit)
       const freq = unit.sim.freq ?? 1000
       unit.element.classList.toggle('pump-active', active)
       unit.controlCard?.classList.toggle('pump-active', active)
@@ -5676,7 +5753,7 @@ function renderSignals() {
       unit._wasBuzzerActive = active
       unit.model.setSimState?.({ active })
     } else if (unit.type === 'ultrasonic') {
-      const powered = level(unit.pins.VCC) === 1 && level(unit.pins.GND) === 0
+      const powered = level(unit.pins.VCC) === 1 && level(unit.pins.GND) === 0 && !underPowered(unit)
       const dist = unit.sim.distance ?? 45
       unit.element.classList.toggle('powered', powered)
       unit.controlCard?.classList.toggle('powered', powered)
@@ -5687,7 +5764,7 @@ function renderSignals() {
     } else if (unit.type === 'dc_motor') {
       const fwd = level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
       const rev = level(unit.pins['+']) === 0 && level(unit.pins['-']) === 1
-      const active = fwd || rev
+      const active = (fwd || rev) && !underPowered(unit)
       let dir = rev ? -1 : 1
       let speed = active ? 1 : 0
       if (active) {
@@ -5712,7 +5789,7 @@ function renderSignals() {
       if (active) maxMotorSpeed = Math.max(maxMotorSpeed, speed)
       unit.model.setSimState?.({ active, dir, speed })
     } else if (unit.type === 'mini_fan') {
-      const active = level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0
+      const active = level(unit.pins['+']) === 1 && level(unit.pins['-']) === 0 && !underPowered(unit)
       let speed = active ? 1 : 0
       if (active) {
         const board = units[0]
@@ -5886,7 +5963,7 @@ function stop() {
   $('run').classList.remove('is-running')
   $('run').textContent = '▷  Run'
   units[0]?.model.setSimState?.({ running: false })
-  units[0]?.model.setOledLines?.(['USB-C: READY', 'STOPPED'])
+  units[0]?.model.setOledLines?.(['BOARD: READY', 'STOPPED'])
   updateOledPopup()
   renderSignals()
 }
@@ -5903,7 +5980,7 @@ function updateSketchStatus() {
   status.dataset.state = message ? 'error' : dirty ? 'pending' : 'saved'
   status.textContent = message || (dirty
     ? (running ? 'ยังไม่บันทึก · กำลังใช้โค้ดเดิม' : 'ยังไม่บันทึก · บันทึกก่อน Run')
-    : (running ? 'กำลังใช้โค้ดล่าสุด' : 'บันทึกแล้ว') +
+    : (running ? (needsUpload() ? 'บันทึกแล้ว · ยังไม่อัปโหลด บอร์ดใช้โค้ดเดิม' : 'กำลังใช้โค้ดล่าสุด') : 'บันทึกแล้ว') +
       (inspection.pbide.length ? ` · ต้องแก้ ${inspection.pbide.length} จุดก่อนใช้ใน PBIDE` : ''))
   $('save-sketch').disabled = !dirty
   refreshChecks()
@@ -5925,7 +6002,8 @@ function restoreSketch(pending) {
 
 function saveSketch() {
   if (!sketchDirty() || openedBoard < 0) return
-  const restart = running
+  // Without USB the board cannot be flashed, so it carries on with its old program.
+  const restart = running && (usbConnected || inspectSketch($('code').value, boards[openedBoard]).circuitOnlyMode)
   // Retire the old timer and outputs before evaluating the new revision.
   if (restart) stop()
   restoreSketch(false)
@@ -5933,28 +6011,36 @@ function saveSketch() {
   if (inspection.error) return reportSketchError(inspection.error)
   if (restart) start()
   else {
-    $('console').textContent = 'บันทึกโค้ดแล้ว'
+    $('console').textContent = running ? 'บันทึกโค้ดแล้ว · เสียบ USB แล้ว Stop/Run เพื่ออัปโหลด' : 'บันทึกโค้ดแล้ว'
     renderSignals()
   }
 }
 
-function start() {
+function start(reset = false) {
   renderSignals()
-  if (readiness().blocked) {
+  // Without USB, a reset boots what the board already holds, whatever the editor says.
+  const fromFlash = reset && !usbConnected && uploadedSketch !== null && (needsUpload() || sketchDirty())
+  if (readiness(fromFlash ? { dirty: false, needsUpload: false, compileError: null } : {}).blocked) {
     $('diag-menu').open = true
     if (!sketchDirty() && inspection.error) return reportSketchError(inspection.error)
     playSfx('error')
     setOutputTab('console')
     $('console').textContent = shortedWireIndices.size ? '⚡ แก้สายสีแดงที่ลัดวงจรก่อนกด Run'
-      : !usbConnected ? 'เสียบสาย USB Type-C ก่อนกด Run'
-      : !powerOn ? 'เปิดสวิตช์ Power ก่อนกด Run' : 'กรุณาบันทึกโค้ดก่อน Run'
+      : !hasSupply(batteryFeed(units, connections).state, usbConnected) ? 'บอร์ดไม่มีไฟ · เสียบ USB หรือต่อแบตเตอรี่ (+ เข้า 5V, − เข้า GND)'
+      : !powerOn ? 'เปิดสวิตช์ Power ก่อนกด Run'
+      : sketchDirty() ? 'กรุณาบันทึกโค้ดก่อน Run' : 'เสียบสาย USB Type-C เพื่ออัปโหลดโค้ดลงบอร์ด'
     return
   }
   $('diag-menu').open = false
   runtimeError = null
   markSketchError()
+  latchedShort = null
+  if (usbConnected) {
+    uploadedSketch = savedSketch
+    scheduleSave()
+  }
   const board = boards[openedBoard]
-  const {program, circuitOnlyMode} = inspection
+  const {program, circuitOnlyMode} = fromFlash ? inspectSketch(uploadedSketch, board) : inspection
   modes = {}
   outputs = {}
   pwmOutputs = {}
@@ -5976,7 +6062,7 @@ function start() {
   $('run').textContent = '■  Stop'
   $('console').textContent = circuitOnlyMode
     ? 'พร้อมทดลองวงจร (ไม่มีโค้ด) — ปรับค่าเซนเซอร์และดูสถานะไฟ/อุปกรณ์ได้ทันที'
-    : 'อัปโหลดผ่าน USB-C และเริ่มจำลอง ' + board.title
+    : (usbConnected ? 'อัปโหลดผ่าน USB-C และเริ่มจำลอง ' : 'เริ่มจำลองด้วยโค้ดที่อัปโหลดไว้บน ') + board.title
   units[0]?.model.setSimState?.({ running: true })
   units[0]?.model.setOledLines?.(circuitOnlyMode ? ['NO CODE:', 'CIRCUIT MONITOR'] : ['RUNNING...'])
   updateOledPopup()
@@ -6015,7 +6101,9 @@ function start() {
         ((c.a === boardPin && c.b.unit === unit) || (c.b === boardPin && c.a.unit === unit))) ||
       directlyConnected(boardPin, unit.pins.SIG)
     ))
-    if (servo) {
+    if (servo && underPowered(servo)) {
+      warnServoOnce(warnKey, 'Servo ต้องใช้ไฟ 5V · ต่อแบตเตอรี่ก่อน')
+    } else if (servo) {
       setServoAngle(servo, Math.round(Math.max(0, Math.min(180, Number(angle) || 0))))
     } else {
       warnServoOnce(warnKey, `เสียบสาย Servo จาก ${pinName} (SERVO 1–4) เข้ากับ Servo Motor ก่อน`)
@@ -6064,6 +6152,10 @@ function start() {
         ? (directlyConnected(trigPin, unit.pins.TRIG) && directlyConnected(echoPin, unit.pins.ECHO))
         : (directlyConnected(echoPin, unit.pins.ECHO) || directlyConnected(trigPin, unit.pins.TRIG))
     ))
+    if (sensor && underPowered(sensor)) {
+      warnSensorOnce('ultrasonic:' + trigPinName, 'HC-SR04 ต้องใช้ไฟ 5V · ต่อแบตเตอรี่ก่อน')
+      return 0
+    }
     if (sensor && signalLevel(sensor.pins.VCC) === 1 && signalLevel(sensor.pins.GND) === 0) {
       return Math.round(sensor.sim.distance ?? 45)
     }
@@ -6675,6 +6767,7 @@ function createModel(item, unit) {
     getProjectedBounds: () => sceneModel?.getProjectedBounds?.() ?? null,
     setOnUpdate: callback => sceneModel?.setOnUpdate(callback),
     setSimState: state => sceneModel?.setSimState?.(state),
+    setSupplied: value => sceneModel?.setSupplied?.(value),
     setUsbConnected: connected => sceneModel?.setUsbConnected?.(connected),
     setOledLines: lines => sceneModel?.setOledLines?.(lines),
     setBoardCallbacks: callbacks => sceneModel?.setBoardCallbacks?.(callbacks),
@@ -6698,7 +6791,7 @@ const home = houseBuilder({
     const pin = getRelayBoardPin(relay)
     const automatic = pin && running && modes[pin.name] === 'OUTPUT'
     return {manual:boardPowered() && !automatic, active:isRelayEnergized(relay),
-      message: !usbConnected ? 'เสียบ USB-C ก่อนทดสอบ' : !powerOn ? 'เปิดสวิตช์ Power ก่อนทดสอบ' : automatic ? 'โค้ดกำลังควบคุม '+pin.port : ''}
+      message: !hasSupply(batteryFeed(units, connections).state, usbConnected) ? 'เสียบ USB หรือต่อแบตเตอรี่ก่อนทดสอบ' : !powerOn ? 'เปิดสวิตช์ Power ก่อนทดสอบ' : automatic ? 'โค้ดกำลังควบคุม '+pin.port : ''}
   },
   wireFan(existing, key, roomName) {
     pushHistory()

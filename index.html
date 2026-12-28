@@ -102,7 +102,6 @@
           <div><div class="eyebrow">4 VISUAL STEPS</div><h2 id="pre-run-heading">เริ่มใช้งาน NKP_ONE ใน 4 ภาพ</h2></div>
           <span class="manual-step-count" id="vguide-quick-counter">ภาพ 1 / 4</span>
         </div>
-
         <div class="vguide-hero-stage">
           <button type="button" class="vguide-hero-frame vguide-zoomable" id="vguide-quick-hero-btn" aria-label="ขยายภาพขั้นตอนปัจจุบัน">
             <img id="vguide-quick-hero-img" src="./guide/nkp-one/01-usb.svg" alt="ขั้นที่ 1 เสียบสาย USB-C">
@@ -111,8 +110,8 @@
           <div class="vguide-hero-bar">
             <div class="vguide-hero-meta">
               <span class="vguide-step-pill" id="vguide-quick-pill">ขั้นที่ 1</span>
-              <strong id="vguide-quick-title">เสียบสาย USB-C</strong>
-              <span class="vguide-cue-chip" id="vguide-quick-cue">🔌 ปุ่ม USB สีเขียว</span>
+              <strong id="vguide-quick-title">เสียบสาย USB-C / แบตเตอรี่</strong>
+              <span class="vguide-cue-chip" id="vguide-quick-cue">🔌 USB 3.3V · 🔋 อุปกรณ์ 5V ต่อแบต</span>
             </div>
             <div class="vguide-hero-nav">
               <button id="vguide-quick-prev" class="outline" type="button">← ภาพก่อน</button>
@@ -124,7 +123,7 @@
         <div class="vguide-thumb-grid" role="group" aria-label="เลือกดูภาพขั้นตอน 1 ถึง 4">
           <button type="button" class="vguide-thumb active" data-quick-step="0" aria-pressed="true">
             <img src="./guide/nkp-one/01-usb.svg" alt="ขั้นที่ 1 เสียบ USB-C">
-            <span class="vguide-thumb-cap"><b>1</b> เสียบ USB-C</span>
+            <span class="vguide-thumb-cap"><b>1</b> USB / แบต 7.4V</span>
           </button>
           <button type="button" class="vguide-thumb" data-quick-step="1" aria-pressed="false">
             <img src="./guide/nkp-one/02-power.svg" alt="ขั้นที่ 2 เปิดสวิตช์ ON">
@@ -315,7 +314,7 @@
           <div class="vguide-fix-card">
             <div class="vguide-fix-side is-problem"><span>🔌</span><strong>USB สีเทา</strong></div>
             <div class="vguide-fix-arrow">➜</div>
-            <div class="vguide-fix-side is-solution"><span>🟢</span><strong>คลิกให้เป็นสีเขียว</strong></div>
+            <div class="vguide-fix-side is-solution"><span>🟢</span><strong>คลิกให้เป็นสีเขียว / ต่อแบต</strong></div>
           </div>
           <div class="vguide-fix-card">
             <div class="vguide-fix-side is-problem"><span>⚫</span><strong>บอร์ดดับ</strong></div>
@@ -333,14 +332,14 @@
             <div class="vguide-fix-side is-solution"><span>⟲</span><strong>กดรีเซ็ตบอร์ด</strong></div>
           </div>
           <div class="vguide-fix-card">
-            <div class="vguide-fix-side is-problem"><span>💧</span><strong>ปั๊มไม่หมุน</strong></div>
+            <div class="vguide-fix-side is-problem"><span>💧</span><strong>ปั๊ม/มอเตอร์ไม่หมุน</strong></div>
             <div class="vguide-fix-arrow">➜</div>
-            <div class="vguide-fix-side is-solution"><span>⚙️</span><strong>ต่อ M1+GND &amp; <code>motor()</code></strong></div>
+            <div class="vguide-fix-side is-solution"><span>🔋</span><strong>ต่อแบต 7.4V + M1/GND</strong></div>
           </div>
           <div class="vguide-fix-card">
-            <div class="vguide-fix-side is-problem"><span>⚡</span><strong>สายขึ้นสีแดง</strong></div>
+            <div class="vguide-fix-side is-problem"><span>⚡</span><strong>บอร์ดช็อต / สายแดง</strong></div>
             <div class="vguide-fix-arrow">➜</div>
-            <div class="vguide-fix-side is-solution"><span>❌</span><strong>ลบสาย 5V ชน GND</strong></div>
+            <div class="vguide-fix-side is-solution"><span>❌</span><strong>เช็กขั้วแบต (+→5V, −→GND)</strong></div>
           </div>
         </div>
       </section>
@@ -534,7 +533,7 @@
           <div class="vguide-fix-card">
             <div class="vguide-fix-side is-problem"><span>▶️</span><strong>กด Run ไม่เริ่ม</strong></div>
             <div class="vguide-fix-arrow">➜</div>
-            <div class="vguide-fix-side is-solution"><span>💾</span><strong>บันทึกโค้ด + เช็ก USB/ON</strong></div>
+            <div class="vguide-fix-side is-solution"><span>💾</span><strong>บันทึกโค้ด + USB/แบต/ON</strong></div>
           </div>
           <div class="vguide-fix-card">
             <div class="vguide-fix-side is-problem"><span>💡</span><strong>อุปกรณ์ไม่ทำงาน</strong></div>
@@ -555,7 +554,6 @@
   <div class="lab-top">
     <div class="lab-top-left">
       <button class="outline" id="back" type="button">‹ เลือกบอร์ด</button>
-      <button class="outline" id="toggle-left-drawer" type="button" aria-controls="controls-panel" aria-expanded="true" title="เปิด/พับแผงอุปกรณ์และปรับค่า">◧ อุปกรณ์</button>
       <button type="button" class="outline" id="house-toggle" aria-pressed="false" aria-controls="house-builder">Smart Home</button>
       <strong id="lab-board"></strong>
       <button id="exit-dev" type="button" data-dev-only hidden disabled aria-label="ออกจาก Dev Mode">DEV MODE <span>ออก</span></button>
@@ -577,6 +575,11 @@
   <div class="lab-columns">
     <section class="viewport" aria-label="พื้นที่ต่อวงจร">
       <div class="viewport-stage">
+        <div id="flow-legend" hidden>
+          <span><i class="flow-power"></i>ไฟเลี้ยง</span>
+          <span><i class="flow-signal"></i>สัญญาณ</span>
+          <span><i class="flow-ground"></i>กราวด์</span>
+        </div>
         <aside id="controls-panel" class="controls-panel smart-drawer" aria-label="อุปกรณ์และปรับค่าจำลอง">
           <div class="controls-inner">
             <div class="drawer-tabs" role="tablist" aria-label="สลับรายการอุปกรณ์และปรับค่า">
@@ -970,7 +973,7 @@
     </section>
     <section class="help-group">
       <h3>3. เขียนโค้ด &amp; รัน</h3>
-      <p>เลือกเขียนแบบ <b>Code</b> หรือ <b>Block Code</b> (มีเทมเพลต NKP_ONE / Smart Farm) เช็ก USB + Power ON แล้วกด <b>▷ Run</b></p>
+      <p>เลือกเขียนแบบ <b>Code</b> หรือ <b>Block Code</b> (มีเทมเพลต NKP_ONE / Smart Farm) เสียบ USB เปิด Power (อุปกรณ์ 5V ต้องต่อแบตเตอรี่) แล้วกด <b>▷ Run</b></p>
     </section>
   </div>
   <form method="dialog" class="help-actions">

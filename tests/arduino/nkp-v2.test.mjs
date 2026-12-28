@@ -199,6 +199,8 @@ test('NKP_V2 3D board builds geometry, controls, OLED, and 4-channel motor LEDs 
   assert.equal(board.getPowerState(), false)
 
   board.setUsbConnected(true)
+  assert.equal(board.getPowerState(), false) // USB alone does not power it
+  board.setSupplied(true)
   assert.equal(board.getPowerState(), true)
 
   let swState = null
