@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="ควบคุมมุมกล้อง 3D ด้วยเมาส์ซ้าย ขวา ล้อเลื่อน และคีย์ลัด">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="46%" r="58%">
+      <stop offset="0%" stop-color="#153c54"/>
+      <stop offset="100%" stop-color="#091322"/>
+    </radialGradient>
+    <pattern id="dotGrid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#2d4c6b" opacity="0.45"/>
+    </pattern>
+    <filter id="mintGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="0" stdDeviation="7" flood-color="#57dfbd" flood-opacity="0.75"/>
+    </filter>
+    <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="12" stdDeviation="12" flood-color="#020710" flood-opacity="0.65"/>
+    </filter>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#bgGlow)"/>
+  <rect width="800" height="450" fill="url(#dotGrid)"/>
+
+  <!-- 3 Visual Mouse Gesture Cards -->
+  <!-- CARD 1: Left Click = Select / Drag -->
+  <g transform="translate(36, 42)" filter="url(#cardShadow)">
+    <rect width="224" height="266" rx="22" fill="#102136" stroke="#2c4c6b" stroke-width="2.5"/>
+    <!-- Mouse Graphic -->
+    <g transform="translate(112, 114)">
+      <rect x="-42" y="-68" width="84" height="128" rx="40" fill="#182b40" stroke="#5b7c9c" stroke-width="3"/>
+      <!-- Left Button Highlighted -->
+      <path d="M-40 -14 V-30 A38 38 0 0 1 -2 -66 V-14 Z" fill="#38bdf8"/>
+      <line x1="0" y1="-68" x2="0" y2="-14" stroke="#0b1829" stroke-width="3"/>
+      <line x1="-42" y1="-14" x2="42" y2="-14" stroke="#0b1829" stroke-width="3"/>
+      <rect x="-6" y="-46" width="12" height="24" rx="6" fill="#0b1829"/>
+    </g>
+    <text x="112" y="218" text-anchor="middle" fill="#e0f2fe" font-size="18" font-weight="900" font-family="system-ui, sans-serif">คลิกซ้าย</text>
+    <text x="112" y="244" text-anchor="middle" fill="#7dd3fc" font-size="14" font-weight="700" font-family="system-ui, sans-serif">เลือก · ย้าย · ต่อสาย</text>
+  </g>
+
+  <!-- CARD 2: Right Drag = 360 Orbit -->
+  <g transform="translate(288, 42)" filter="url(#cardShadow)">
+    <rect width="224" height="266" rx="22" fill="#102136" stroke="#57dfbd" stroke-width="2.5"/>
+    <!-- 360 Orbit Ring Behind Mouse -->
+    <ellipse cx="112" cy="112" rx="82" ry="30" fill="none" stroke="#57dfbd" stroke-width="3.5" stroke-dasharray="8 6" filter="url(#mintGlow)"/>
+    <!-- Mouse Graphic -->
+    <g transform="translate(112, 114)">
+      <rect x="-42" y="-68" width="84" height="128" rx="40" fill="#182b40" stroke="#5b7c9c" stroke-width="3"/>
+      <!-- Right Button Highlighted -->
+      <path d="M2 -66 A38 38 0 0 1 40 -30 V-14 H2 Z" fill="#57dfbd"/>
+      <line x1="0" y1="-68" x2="0" y2="-14" stroke="#0b1829" stroke-width="3"/>
+      <line x1="-42" y1="-14" x2="42" y2="-14" stroke="#0b1829" stroke-width="3"/>
+      <rect x="-6" y="-46" width="12" height="24" rx="6" fill="#0b1829"/>
+    </g>
+    <text x="112" y="218" text-anchor="middle" fill="#e8fff8" font-size="18" font-weight="900" font-family="system-ui, sans-serif">คลิกขวาลาก</text>
+    <text x="112" y="244" text-anchor="middle" fill="#57dfbd" font-size="14" font-weight="800" font-family="system-ui, sans-serif">หมุนดู 3D 360°</text>
+  </g>
+
+  <!-- CARD 3: Scroll Wheel = Zoom -->
+  <g transform="translate(540, 42)" filter="url(#cardShadow)">
+    <rect width="224" height="266" rx="22" fill="#102136" stroke="#2c4c6b" stroke-width="2.5"/>
+    <!-- Mouse Graphic -->
+    <g transform="translate(112, 114)">
+      <rect x="-42" y="-68" width="84" height="128" rx="40" fill="#182b40" stroke="#5b7c9c" stroke-width="3"/>
+      <line x1="0" y1="-68" x2="0" y2="-14" stroke="#0b1829" stroke-width="3"/>
+      <line x1="-42" y1="-14" x2="42" y2="-14" stroke="#0b1829" stroke-width="3"/>
+      <!-- Scroll Wheel Highlighted -->
+      <rect x="-8" y="-50" width="16" height="30" rx="8" fill="#fbbf24"/>
+      <!-- Up/Down Arrows -->
+      <path d="M0 -84 L-8 -74 H8 Z" fill="#fbbf24"/>
+      <path d="M0 -4 L-8 -14 H8 Z" fill="#fbbf24"/>
+    </g>
+    <text x="112" y="218" text-anchor="middle" fill="#fef3c7" font-size="18" font-weight="900" font-family="system-ui, sans-serif">ล้อเมาส์</text>
+    <text x="112" y="244" text-anchor="middle" fill="#fbbf24" font-size="14" font-weight="800" font-family="system-ui, sans-serif">ซูมเข้า − / + ออก</text>
+  </g>
+
+  <!-- Bottom Visual Keycaps Strip -->
+  <g transform="translate(36, 338)">
+    <rect width="728" height="74" rx="20" fill="#0d1b2d" stroke="#2a4866" stroke-width="2"/>
+    <!-- Key R -->
+    <g transform="translate(26, 15)">
+      <rect width="46" height="44" rx="10" fill="#1a2f47" stroke="#57dfbd" stroke-width="2"/>
+      <text x="23" y="29" text-anchor="middle" fill="#57dfbd" font-size="18" font-weight="900" font-family="monospace">R</text>
+      <text x="58" y="28" fill="#dcefff" font-size="15" font-weight="800" font-family="system-ui, sans-serif">หมุน 90°</text>
+    </g>
+    <!-- Key F -->
+    <g transform="translate(206, 15)">
+      <rect width="46" height="44" rx="10" fill="#1a2f47" stroke="#38bdf8" stroke-width="2"/>
+      <text x="23" y="29" text-anchor="middle" fill="#38bdf8" font-size="18" font-weight="900" font-family="monospace">F</text>
+      <text x="58" y="28" fill="#dcefff" font-size="15" font-weight="800" font-family="system-ui, sans-serif">พลิกหน้า/หลัง</text>
+    </g>
+    <!-- Reset Icon -->
+    <g transform="translate(414, 15)">
+      <rect width="46" height="44" rx="10" fill="#1a2f47" stroke="#57dfbd" stroke-width="2"/>
+      <text x="23" y="30" text-anchor="middle" fill="#57dfbd" font-size="22" font-weight="900">⟲</text>
+      <text x="58" y="28" fill="#dcefff" font-size="15" font-weight="800" font-family="system-ui, sans-serif">ตั้งบอร์ดตรง</text>
+    </g>
+    <!-- Del Key -->
+    <g transform="translate(596, 15)">
+      <rect width="54" height="44" rx="10" fill="#2b1720" stroke="#ef4444" stroke-width="2"/>
+      <text x="27" y="29" text-anchor="middle" fill="#fca5a5" font-size="15" font-weight="900" font-family="monospace">Del</text>
+      <text x="66" y="28" fill="#fecaca" font-size="15" font-weight="800" font-family="system-ui, sans-serif">ลบ</text>
+    </g>
+  </g>
+</svg>

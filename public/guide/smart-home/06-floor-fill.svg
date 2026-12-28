@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="เลือกวัสดุพื้นและเติมพื้นภายในห้องที่ปิดครบทุกด้าน">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="50%" r="58%">
+      <stop offset="0%" stop-color="#153c52"/>
+      <stop offset="100%" stop-color="#091322"/>
+    </radialGradient>
+    <pattern id="tilePat" width="28" height="28" patternUnits="userSpaceOnUse">
+      <rect width="28" height="28" fill="#cbd5e1" stroke="#94a3b8" stroke-width="1.5"/>
+    </pattern>
+    <filter id="mintGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#57dfbd" flood-opacity="0.8"/>
+    </filter>
+    <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#020710" flood-opacity="0.7"/>
+    </filter>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#bgGlow)"/>
+
+  <!-- Top Material Swatches Bar -->
+  <g transform="translate(56, 36)" filter="url(#cardShadow)">
+    <rect width="688" height="78" rx="20" fill="#102136" stroke="#2c4e6b" stroke-width="2"/>
+    <g transform="translate(22, 17)">
+      <rect width="44" height="44" rx="10" fill="#22864d" stroke="#86efac" stroke-width="2"/>
+      <text x="56" y="28" fill="#dcfce7" font-size="14" font-weight="800" font-family="system-ui, sans-serif">หญ้า</text>
+    </g>
+    <g transform="translate(136, 17)">
+      <rect width="44" height="44" rx="10" fill="#9a6842" stroke="#f0c89c" stroke-width="2"/>
+      <text x="56" y="28" fill="#fde68a" font-size="14" font-weight="800" font-family="system-ui, sans-serif">ไม้</text>
+    </g>
+    <g transform="translate(242, 17)">
+      <rect width="44" height="44" rx="10" fill="#cbd5e1" stroke="#57dfbd" stroke-width="3.5" filter="url(#mintGlow)"/>
+      <text x="56" y="28" fill="#57dfbd" font-size="14" font-weight="900" font-family="system-ui, sans-serif">กระเบื้อง ✓</text>
+    </g>
+    <g transform="translate(414, 17)">
+      <rect width="44" height="44" rx="10" fill="#64748b" stroke="#cbd5e1" stroke-width="2"/>
+      <text x="56" y="28" fill="#e2e8f0" font-size="14" font-weight="800" font-family="system-ui, sans-serif">ทางเดิน</text>
+    </g>
+    <g transform="translate(550, 17)">
+      <rect width="44" height="44" rx="10" fill="#0ea5e9" stroke="#7dd3fc" stroke-width="2"/>
+      <text x="56" y="28" fill="#bae6fd" font-size="14" font-weight="800" font-family="system-ui, sans-serif">สระน้ำ</text>
+    </g>
+  </g>
+
+  <!-- BEFORE Room (Wood Floor) -->
+  <g transform="translate(64, 152)" filter="url(#cardShadow)">
+    <rect width="262" height="236" rx="18" fill="#1b4d38" stroke="#3c735a" stroke-width="2.5"/>
+    <rect x="30" y="30" width="202" height="176" rx="6" fill="#9a6842" stroke="#e2f2eb" stroke-width="10"/>
+    <!-- Sofa inside (stays in place!) -->
+    <rect x="64" y="54" width="84" height="36" rx="8" fill="#334155" stroke="#94a3b8" stroke-width="2"/>
+    <circle cx="174" cy="148" r="18" fill="#f59e0b" stroke="#fde68a" stroke-width="2"/>
+    <text x="131" y="226" text-anchor="middle" fill="#a7f3d0" font-size="13" font-weight="800" font-family="system-ui, sans-serif">ห้องปิดครบ 4 ด้าน</text>
+  </g>
+
+  <!-- Center Arrow: Fill Bucket -->
+  <g transform="translate(342, 232)" filter="url(#mintGlow)">
+    <rect x="0" y="0" width="116" height="68" rx="18" fill="#0d2c2e" stroke="#57dfbd" stroke-width="2.5"/>
+    <text x="58" y="30" text-anchor="middle" fill="#57dfbd" font-size="16" font-weight="900" font-family="system-ui, sans-serif">เติมพื้น</text>
+    <path d="M36 48 H80 M68 40 L82 48 L68 56" fill="none" stroke="#57dfbd" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- AFTER Room (Tile Floor, Furniture Preserved!) -->
+  <g transform="translate(474, 152)" filter="url(#cardShadow)">
+    <rect width="262" height="236" rx="18" fill="#1b4d38" stroke="#57dfbd" stroke-width="3"/>
+    <rect x="30" y="30" width="202" height="176" rx="6" fill="url(#tilePat)" stroke="#e2f2eb" stroke-width="10"/>
+    <!-- Same Sofa + Table untouched -->
+    <rect x="64" y="54" width="84" height="36" rx="8" fill="#334155" stroke="#94a3b8" stroke-width="2"/>
+    <circle cx="174" cy="148" r="18" fill="#f59e0b" stroke="#fde68a" stroke-width="2"/>
+    <!-- Click ripple inside -->
+    <circle cx="106" cy="144" r="20" fill="none" stroke="#57dfbd" stroke-width="3.5" filter="url(#mintGlow)"/>
+    <text x="131" y="226" text-anchor="middle" fill="#57dfbd" font-size="13" font-weight="900" font-family="system-ui, sans-serif">เปลี่ยนเฉพาะพื้น · ของอยู่ครบ ✓</text>
+  </g>
+</svg>

@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="เปิดสวิตช์ Power ON จนไฟแดงและจอ OLED ติด">
+  <defs>
+    <radialGradient id="bgGlow" cx="55%" cy="48%" r="58%">
+      <stop offset="0%" stop-color="#163c52"/>
+      <stop offset="100%" stop-color="#091322"/>
+    </radialGradient>
+    <pattern id="dotGrid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#2d4c6b" opacity="0.45"/>
+    </pattern>
+    <linearGradient id="pcbGreen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#289459"/>
+      <stop offset="55%" stop-color="#126e3d"/>
+      <stop offset="100%" stop-color="#094827"/>
+    </linearGradient>
+    <radialGradient id="redLedGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#ff6b6b" stop-opacity="1"/>
+      <stop offset="45%" stop-color="#ef4444" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#ef4444" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="oledGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#38bdf8" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="mintGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#57dfbd" flood-opacity="0.8"/>
+    </filter>
+    <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="16" stdDeviation="16" flood-color="#020710" flood-opacity="0.7"/>
+    </filter>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#bgGlow)"/>
+  <rect width="800" height="450" fill="url(#dotGrid)"/>
+
+  <!-- Contextual Badge -->
+  <g transform="translate(32, 20)">
+    <rect width="114" height="44" rx="22" fill="#10293d" stroke="#57dfbd" stroke-width="2"/>
+    <text x="57" y="28" text-anchor="middle" fill="#57dfbd" font-size="16" font-weight="900" font-family="monospace">POWER</text>
+  </g>
+
+  <!-- NKP_ONE Board -->
+  <g transform="translate(110, 82)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="530" height="330" rx="24" fill="url(#pcbGreen)" stroke="#62c98e" stroke-width="3"/>
+    <!-- Mounting holes -->
+    <circle cx="24" cy="24" r="9" fill="#0b1726" stroke="#d5dcbe" stroke-width="3.5"/>
+    <circle cx="506" cy="24" r="9" fill="#0b1726" stroke="#d5dcbe" stroke-width="3.5"/>
+    <circle cx="24" cy="306" r="9" fill="#0b1726" stroke="#d5dcbe" stroke-width="3.5"/>
+    <circle cx="506" cy="306" r="9" fill="#0b1726" stroke="#d5dcbe" stroke-width="3.5"/>
+
+    <!-- KNOB 36 -->
+    <circle cx="72" cy="48" r="24" fill="#232c33" stroke="#99a8b2" stroke-width="3"/>
+    <line x1="72" y1="48" x2="58" y2="32" stroke="#dce5ea" stroke-width="3.5" stroke-linecap="round"/>
+
+    <!-- Left JST Sockets -->
+    <g fill="#f0eee0" stroke="#9aa392" stroke-width="1.5">
+      <rect x="30" y="96" width="22" height="32" rx="4"/><rect x="70" y="96" width="22" height="32" rx="4"/>
+      <rect x="30" y="140" width="22" height="32" rx="4"/><rect x="70" y="140" width="22" height="32" rx="4"/>
+      <rect x="30" y="184" width="22" height="32" rx="4"/><rect x="70" y="184" width="22" height="32" rx="4"/>
+      <rect x="30" y="228" width="22" height="32" rx="4"/><rect x="70" y="228" width="22" height="32" rx="4"/>
+    </g>
+
+    <!-- ESP32 -->
+    <rect x="130" y="54" width="136" height="230" rx="10" fill="#1c252e" stroke="#475866" stroke-width="2"/>
+    <rect x="148" y="84" width="100" height="84" rx="6" fill="#cdd6da" stroke="#7c8b94" stroke-width="1.5"/>
+    <text x="198" y="132" text-anchor="middle" fill="#2e3b42" font-size="14" font-weight="800" font-family="monospace">ESP32</text>
+
+    <!-- Glowing Red Power LED (Bottom Left) -->
+    <circle cx="54" cy="290" r="46" fill="url(#redLedGlow)"/>
+    <circle cx="54" cy="290" r="11" fill="#ff4d4d" stroke="#ffd1d1" stroke-width="2.5"/>
+    <circle cx="51" cy="287" r="3.5" fill="#ffffff"/>
+    <rect x="24" y="264" width="60" height="52" rx="14" fill="none" stroke="#ff7a7a" stroke-width="2.5" stroke-dasharray="5 4"/>
+
+    <!-- Glowing OLED Display (Top Right) -->
+    <ellipse cx="364" cy="94" rx="105" ry="62" fill="url(#oledGlow)"/>
+    <rect x="294" y="42" width="144" height="94" rx="10" fill="#0d1b2a" stroke="#38bdf8" stroke-width="3"/>
+    <rect x="305" y="54" width="122" height="70" rx="5" fill="#041120"/>
+    <!-- OLED Active Visual Graphics (no messy text) -->
+    <path d="M316 98 Q332 68 348 92 T380 86 T416 74" fill="none" stroke="#38bdf8" stroke-width="3.5" stroke-linecap="round"/>
+    <rect x="316" y="108" width="76" height="8" rx="4" fill="#57dfbd"/>
+    <circle cx="410" cy="64" r="4" fill="#57dfbd"/>
+
+    <!-- Red SW1 -->
+    <rect x="456" y="160" width="38" height="38" rx="8" fill="#27323b"/>
+    <circle cx="475" cy="179" r="13" fill="#e13b3b" stroke="#ff9e9e" stroke-width="2"/>
+
+    <!-- Green Terminal -->
+    <rect x="292" y="274" width="146" height="40" rx="6" fill="#2f9e5d" stroke="#7be0a2" stroke-width="2"/>
+
+    <!-- POWER SWITCH Zoom Callout Box on Right -->
+    <rect x="468" y="228" width="44" height="76" rx="10" fill="#0b1522" stroke="#57dfbd" stroke-width="3" filter="url(#mintGlow)"/>
+    <!-- Switch Track -->
+    <rect x="480" y="238" width="20" height="56" rx="6" fill="#1b2a3b"/>
+    <!-- Switch Slider in ON (Up) position -->
+    <rect x="478" y="240" width="24" height="28" rx="6" fill="#57dfbd" stroke="#e3fff7" stroke-width="2"/>
+  </g>
+
+  <!-- Big Visual Callout: Switch ON -->
+  <g transform="translate(658, 178)">
+    <rect width="114" height="172" rx="18" fill="#102136" stroke="#57dfbd" stroke-width="2.5" filter="url(#cardShadow)"/>
+    <text x="57" y="34" text-anchor="middle" fill="#57dfbd" font-size="18" font-weight="900" font-family="monospace">ON</text>
+    <!-- Enlarged Slide Switch -->
+    <rect x="35" y="48" width="44" height="90" rx="12" fill="#081320" stroke="#3b5b78" stroke-width="2.5"/>
+    <rect x="39" y="52" width="36" height="42" rx="9" fill="#57dfbd" filter="url(#mintGlow)"/>
+    <line x1="49" y1="68" x2="65" y2="68" stroke="#082930" stroke-width="3" stroke-linecap="round"/>
+    <line x1="49" y1="77" x2="65" y2="77" stroke="#082930" stroke-width="3" stroke-linecap="round"/>
+    <!-- Up Arrow -->
+    <path d="M57 128 V104 M48 113 L57 103 L66 113" fill="none" stroke="#57dfbd" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <text x="57" y="158" text-anchor="middle" fill="#6d87a1" font-size="13" font-weight="700" font-family="monospace">OFF</text>
+  </g>
+
+  <!-- Connector Line from Switch to Zoom Callout -->
+  <path d="M622 346 H658" fill="none" stroke="#57dfbd" stroke-width="3" stroke-dasharray="6 4"/>
+</svg>

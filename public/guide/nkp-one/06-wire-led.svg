@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="ต่อหลอด LED ผ่านตัวต้านทาน 220 โอห์ม เข้าขา A4 และ GND">
+  <defs>
+    <radialGradient id="bgGlow" cx="55%" cy="50%" r="58%">
+      <stop offset="0%" stop-color="#143a50"/>
+      <stop offset="100%" stop-color="#091322"/>
+    </radialGradient>
+    <pattern id="dotGrid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#2d4c6b" opacity="0.45"/>
+    </pattern>
+    <linearGradient id="pcbGreen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#289459"/>
+      <stop offset="100%" stop-color="#0a4c29"/>
+    </linearGradient>
+    <radialGradient id="ledAura" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#6effb8" stop-opacity="0.95"/>
+      <stop offset="45%" stop-color="#22c55e" stop-opacity="0.45"/>
+      <stop offset="100%" stop-color="#22c55e" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#020710" flood-opacity="0.7"/>
+    </filter>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#bgGlow)"/>
+  <rect width="800" height="450" fill="url(#dotGrid)"/>
+
+  <!-- Badge -->
+  <g transform="translate(32, 28)">
+    <rect width="174" height="42" rx="21" fill="#10293d" stroke="#57dfbd" stroke-width="2"/>
+    <text x="87" y="27" text-anchor="middle" fill="#57dfbd" font-size="16" font-weight="900" font-family="monospace">LED + 220Ω</text>
+  </g>
+
+  <!-- Left: NKP_ONE Edge with A4 & GND Pins -->
+  <g transform="translate(56, 98)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="172" height="262" rx="22" fill="url(#pcbGreen)" stroke="#62c98e" stroke-width="3"/>
+    <text x="86" y="42" text-anchor="middle" fill="#dcffea" font-size="16" font-weight="900" font-family="monospace">NKP_ONE</text>
+    <!-- A4 Pin -->
+    <rect x="34" y="72" width="104" height="48" rx="10" fill="#0d2922" stroke="#38bdf8" stroke-width="2.5"/>
+    <circle cx="118" cy="96" r="9" fill="#38bdf8"/>
+    <text x="70" y="102" text-anchor="middle" fill="#e0f2fe" font-size="18" font-weight="900" font-family="monospace">A4</text>
+    <!-- GND Pin -->
+    <rect x="34" y="178" width="104" height="48" rx="10" fill="#182230" stroke="#94a3b8" stroke-width="2.5"/>
+    <circle cx="118" cy="202" r="9" fill="#94a3b8"/>
+    <text x="68" y="208" text-anchor="middle" fill="#f1f5f9" font-size="18" font-weight="900" font-family="monospace">GND</text>
+  </g>
+
+  <!-- Circuit Wires -->
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- A4 to Resistor -->
+    <path d="M174 194 H322" stroke="#38bdf8" stroke-width="8"/>
+    <!-- Resistor to LED Anode (+) -->
+    <path d="M466 194 H552 V224" stroke="#f59e0b" stroke-width="8"/>
+    <!-- LED Cathode (-) to GND -->
+    <path d="M612 224 V300 H174" stroke="#1e293b" stroke-width="10"/>
+    <path d="M612 224 V300 H174" stroke="#64748b" stroke-width="2.5"/>
+  </g>
+
+  <!-- Flow Direction Arrows -->
+  <g fill="#57dfbd">
+    <polygon points="262,184 278,194 262,204"/>
+    <polygon points="512,184 528,194 512,204"/>
+    <polygon points="392,290 376,300 392,310"/>
+  </g>
+
+  <!-- 220 Ohm Resistor -->
+  <g transform="translate(322, 166)" filter="url(#cardShadow)">
+    <rect x="0" y="24" width="144" height="8" rx="4" fill="#cbd5e1"/>
+    <rect x="24" y="6" width="96" height="44" rx="16" fill="#e9c893" stroke="#b58d52" stroke-width="2.5"/>
+    <!-- Color Bands: Red Red Brown Gold -->
+    <rect x="42" y="7" width="10" height="42" fill="#dc2626"/>
+    <rect x="60" y="7" width="10" height="42" fill="#dc2626"/>
+    <rect x="78" y="7" width="10" height="42" fill="#78350f"/>
+    <rect x="100" y="7" width="8" height="42" fill="#eab308"/>
+    <text x="72" y="-10" text-anchor="middle" fill="#fde68a" font-size="16" font-weight="900" font-family="monospace">220 Ω</text>
+  </g>
+
+  <!-- Glowing Green LED -->
+  <g transform="translate(510, 74)">
+    <circle cx="72" cy="96" r="92" fill="url(#ledAura)"/>
+    <!-- LED Legs -->
+    <rect x="38" y="136" width="8" height="58" rx="4" fill="#cbd5e1"/>
+    <rect x="98" y="136" width="8" height="48" rx="4" fill="#cbd5e1"/>
+    <!-- LED Dome -->
+    <path d="M30 132 V86 A42 42 0 0 1 114 86 V132 Z" fill="#22c55e" stroke="#bbf7d0" stroke-width="3"/>
+    <rect x="22" y="128" width="100" height="14" rx="6" fill="#16a34a" stroke="#bbf7d0" stroke-width="2"/>
+    <ellipse cx="56" cy="80" rx="10" ry="18" fill="#ffffff" opacity="0.45" transform="rotate(-18 56 80)"/>
+    <!-- + and - Badges -->
+    <circle cx="24" cy="176" r="14" fill="#ef4444"/><text x="24" y="182" text-anchor="middle" fill="#fff" font-size="18" font-weight="900">+</text>
+    <circle cx="122" cy="176" r="14" fill="#1e293b" stroke="#94a3b8" stroke-width="2"/><text x="122" y="182" text-anchor="middle" fill="#fff" font-size="18" font-weight="900">−</text>
+  </g>
+
+  <!-- Bottom Code Pill -->
+  <g transform="translate(278, 372)">
+    <rect width="268" height="46" rx="23" fill="#0e1e33" stroke="#57dfbd" stroke-width="2"/>
+    <text x="134" y="28" text-anchor="middle" fill="#57dfbd" font-size="15" font-weight="900" font-family="monospace">digitalWrite(A4, HIGH)</text>
+  </g>
+</svg>

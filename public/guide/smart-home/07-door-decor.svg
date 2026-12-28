@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="วางประตูและหน้าต่างบนช่วงผนังตรงและวางของตกแต่งในห้อง">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="50%" r="58%">
+      <stop offset="0%" stop-color="#153c52"/>
+      <stop offset="100%" stop-color="#091322"/>
+    </radialGradient>
+    <pattern id="dotGrid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#2d4c6b" opacity="0.45"/>
+    </pattern>
+    <filter id="mintGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#57dfbd" flood-opacity="0.8"/>
+    </filter>
+    <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#020710" flood-opacity="0.7"/>
+    </filter>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#bgGlow)"/>
+  <rect width="800" height="450" fill="url(#dotGrid)"/>
+
+  <!-- LEFT: Wall Straight Segment Rule (Door & Window) -->
+  <g transform="translate(46, 52)" filter="url(#cardShadow)">
+    <rect width="340" height="346" rx="22" fill="#102136" stroke="#315473" stroke-width="2.5"/>
+    <text x="170" y="42" text-anchor="middle" fill="#57dfbd" font-size="18" font-weight="900" font-family="system-ui, sans-serif">ประตู &amp; หน้าต่าง</text>
+
+    <!-- Room Outline Showing Straight Walls vs Corners -->
+    <g transform="translate(56, 78)">
+      <rect width="228" height="196" rx="6" fill="#7c5233" stroke="#dceee5" stroke-width="12"/>
+      <!-- Red X on Corners (Don't place on corners) -->
+      <circle cx="0" cy="0" r="14" fill="#ef4444"/>
+      <path d="M-5 -5 L5 5 M5 -5 L-5 5" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="228" cy="0" r="14" fill="#ef4444"/>
+      <path d="M223 -5 L233 5 M233 -5 L223 5" stroke="#fff" stroke-width="3" stroke-linecap="round"/>
+
+      <!-- Window on Top Straight Wall (Green Check) -->
+      <rect x="74" y="-8" width="80" height="16" rx="4" fill="#38bdf8" stroke="#57dfbd" stroke-width="3" filter="url(#mintGlow)"/>
+      <circle cx="114" cy="-24" r="13" fill="#22c55e"/>
+      <path d="M108 -24 l4 4 l8 -8" fill="none" stroke="#052110" stroke-width="3" stroke-linecap="round"/>
+
+      <!-- Door on Bottom Straight Wall (Green Check) -->
+      <rect x="76" y="188" width="76" height="16" rx="4" fill="#f59e0b" stroke="#57dfbd" stroke-width="3" filter="url(#mintGlow)"/>
+      <!-- Door swing arc -->
+      <path d="M76 188 A70 70 0 0 1 146 122" fill="none" stroke="#fde68a" stroke-width="2.5" stroke-dasharray="6 5"/>
+      <circle cx="114" cy="222" r="13" fill="#22c55e"/>
+      <path d="M108 222 l4 4 l8 -8" fill="none" stroke="#052110" stroke-width="3" stroke-linecap="round"/>
+    </g>
+
+    <text x="170" y="326" text-anchor="middle" fill="#a7f3d0" font-size="14" font-weight="800" font-family="system-ui, sans-serif">วางบนผนังตรง · เว้นมุม</text>
+  </g>
+
+  <!-- RIGHT: Furniture & Color Palette + Multi-place -->
+  <g transform="translate(414, 52)" filter="url(#cardShadow)">
+    <rect width="340" height="346" rx="22" fill="#102136" stroke="#315473" stroke-width="2.5"/>
+    <text x="170" y="42" text-anchor="middle" fill="#fbbf24" font-size="18" font-weight="900" font-family="system-ui, sans-serif">ของตกแต่ง 3D</text>
+
+    <!-- Color Palette Dots -->
+    <g transform="translate(64, 68)">
+      <circle cx="24" cy="16" r="14" fill="#ef4444"/>
+      <circle cx="68" cy="16" r="14" fill="#f59e0b"/>
+      <circle cx="112" cy="16" r="14" fill="#22c55e" stroke="#ffffff" stroke-width="3"/>
+      <circle cx="156" cy="16" r="14" fill="#38bdf8"/>
+      <circle cx="200" cy="16" r="14" fill="#a855f7"/>
+    </g>
+
+    <!-- 3 Furniture Icon Boxes -->
+    <g transform="translate(36, 120)">
+      <!-- Sofa -->
+      <rect x="0" y="0" width="80" height="86" rx="14" fill="#182e46" stroke="#57dfbd" stroke-width="2"/>
+      <rect x="14" y="28" width="52" height="30" rx="8" fill="#22c55e"/>
+      <rect x="18" y="18" width="44" height="16" rx="5" fill="#16a34a"/>
+      <!-- Bed -->
+      <rect x="94" y="0" width="80" height="86" rx="14" fill="#182e46" stroke="#38bdf8" stroke-width="2"/>
+      <rect x="110" y="18" width="48" height="52" rx="8" fill="#38bdf8"/>
+      <rect x="116" y="22" width="36" height="14" rx="4" fill="#e0f2fe"/>
+      <!-- Plant -->
+      <rect x="188" y="0" width="80" height="86" rx="14" fill="#182e46" stroke="#fbbf24" stroke-width="2"/>
+      <circle cx="228" cy="36" r="18" fill="#4ade80"/>
+      <rect x="216" y="52" width="24" height="18" rx="4" fill="#d97706"/>
+    </g>
+
+    <!-- Click Multiple + Esc Pill -->
+    <rect x="44" y="246" width="252" height="48" rx="24" fill="#091626" stroke="#57dfbd" stroke-width="2"/>
+    <text x="170" y="276" text-anchor="middle" fill="#e8fff8" font-size="14" font-weight="800" font-family="system-ui, sans-serif">คลิกวางหลายชิ้น · กด Esc เลิก</text>
+  </g>
+</svg>

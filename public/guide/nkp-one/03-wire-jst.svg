@@ -1,0 +1,116 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="ต่อสาย JST 2.0 3 เส้นจากเซนเซอร์เข้าพอร์ต A0 ถึง A8">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="50%" r="58%">
+      <stop offset="0%" stop-color="#143a52"/>
+      <stop offset="100%" stop-color="#091322"/>
+    </radialGradient>
+    <pattern id="dotGrid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#2d4c6b" opacity="0.45"/>
+    </pattern>
+    <linearGradient id="pcbGreen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#289459"/>
+      <stop offset="60%" stop-color="#126e3d"/>
+      <stop offset="100%" stop-color="#094827"/>
+    </linearGradient>
+    <filter id="mintGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#57dfbd" flood-opacity="0.8"/>
+    </filter>
+    <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#020710" flood-opacity="0.7"/>
+    </filter>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#bgGlow)"/>
+  <rect width="800" height="450" fill="url(#dotGrid)"/>
+
+  <!-- Badge -->
+  <g transform="translate(32, 28)">
+    <rect width="126" height="42" rx="21" fill="#10293d" stroke="#57dfbd" stroke-width="2"/>
+    <text x="63" y="27" text-anchor="middle" fill="#57dfbd" font-size="16" font-weight="900" font-family="monospace">JST 2.0</text>
+  </g>
+
+  <!-- Left: Sensor Module (Soil01 / LDR01) -->
+  <g transform="translate(56, 118)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="146" height="196" rx="18" fill="#132234" stroke="#3c6282" stroke-width="2.5"/>
+    <!-- Sensor PCB -->
+    <rect x="26" y="24" width="94" height="114" rx="10" fill="#17202b" stroke="#57dfbd" stroke-width="2"/>
+    <!-- LDR / Sensor Dome -->
+    <circle cx="73" cy="68" r="26" fill="#2c3e50" stroke="#7fb3d5" stroke-width="2.5"/>
+    <path d="M56 68 q8 -12 17 0 t17 0" fill="none" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
+    <path d="M56 76 q8 -12 17 0 t17 0" fill="none" stroke="#fbbf24" stroke-width="3" stroke-linecap="round"/>
+    <!-- White JST Header on Sensor -->
+    <rect x="96" y="96" width="28" height="36" rx="5" fill="#f2efe4" stroke="#9aa392" stroke-width="2"/>
+    <text x="73" y="170" text-anchor="middle" fill="#dcefff" font-size="16" font-weight="800" font-family="system-ui, sans-serif">เซนเซอร์</text>
+  </g>
+
+  <!-- Right: NKP_ONE Left Side (JST A0-A8 Column) -->
+  <g transform="translate(476, 54)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="274" height="342" rx="24" fill="url(#pcbGreen)" stroke="#62c98e" stroke-width="3"/>
+    <text x="150" y="42" fill="#e5fff0" font-size="18" font-weight="900" font-family="monospace">NKP_ONE</text>
+    <!-- ESP32 edge -->
+    <rect x="176" y="64" width="98" height="240" rx="10" fill="#1c252e" stroke="#475866" stroke-width="2"/>
+    <rect x="196" y="96" width="78" height="90" rx="6" fill="#cdd6da"/>
+
+    <!-- JST Sockets A1/A0, A3/A2, A5/A4, A7/A6 -->
+    <g fill="#f0eee0" stroke="#9aa392" stroke-width="2">
+      <!-- Row 1 Highlighted Target -->
+      <rect x="28" y="80" width="38" height="52" rx="6" stroke="#57dfbd" stroke-width="3.5" filter="url(#mintGlow)"/>
+      <rect x="96" y="80" width="38" height="52" rx="6"/>
+      <!-- Row 2 -->
+      <rect x="28" y="152" width="38" height="52" rx="6"/>
+      <rect x="96" y="152" width="38" height="52" rx="6"/>
+      <!-- Row 3 -->
+      <rect x="28" y="224" width="38" height="52" rx="6"/>
+      <rect x="96" y="224" width="38" height="52" rx="6"/>
+    </g>
+    <!-- Pin holes inside target socket -->
+    <circle cx="47" cy="94" r="3.5" fill="#1a242b"/>
+    <circle cx="47" cy="106" r="3.5" fill="#1a242b"/>
+    <circle cx="47" cy="118" r="3.5" fill="#1a242b"/>
+
+    <!-- Clean Labels -->
+    <g fill="#e9fff2" font-size="14" font-weight="800" font-family="monospace">
+      <text x="47" y="72" text-anchor="middle" fill="#57dfbd">A1</text>
+      <text x="115" y="72" text-anchor="middle">A0</text>
+      <text x="47" y="146" text-anchor="middle">A3</text>
+      <text x="115" y="146" text-anchor="middle">A2</text>
+      <text x="47" y="218" text-anchor="middle">A5</text>
+      <text x="115" y="218" text-anchor="middle">A4</text>
+      <text x="47" y="294" text-anchor="middle">A7</text>
+      <text x="115" y="294" text-anchor="middle">A6 / A8</text>
+    </g>
+  </g>
+
+  <!-- 3-Wire JST Cable (Red / White / Black) Flowing Across -->
+  <g fill="none" stroke-linecap="round">
+    <!-- Red Wire -->
+    <path d="M182 222 C285 222, 330 148, 446 148" stroke="#ef4444" stroke-width="8"/>
+    <!-- White Wire -->
+    <path d="M182 234 C290 234, 334 160, 446 160" stroke="#f8fafc" stroke-width="8"/>
+    <!-- Black Wire -->
+    <path d="M182 246 C295 246, 338 172, 446 172" stroke="#1e293b" stroke-width="9"/>
+    <path d="M182 246 C295 246, 338 172, 446 172" stroke="#475569" stroke-width="2" stroke-dasharray="1 0"/>
+  </g>
+
+  <!-- White JST Plug Head About to Click In -->
+  <g transform="translate(432, 134)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="38" height="52" rx="6" fill="#f5f3ea" stroke="#57dfbd" stroke-width="2.5"/>
+    <rect x="34" y="10" width="12" height="6" rx="2" fill="#d8b25c"/>
+    <rect x="34" y="23" width="12" height="6" rx="2" fill="#d8b25c"/>
+    <rect x="34" y="36" width="12" height="6" rx="2" fill="#d8b25c"/>
+  </g>
+
+  <!-- Glowing Arrow -->
+  <g transform="translate(462, 92)" filter="url(#mintGlow)">
+    <path d="M0 16 H48 M36 5 L49 16 L36 27" fill="none" stroke="#57dfbd" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+
+  <!-- Bottom Color-Code Visual Legend (Purely Visual Dots) -->
+  <g transform="translate(196, 368)">
+    <rect width="260" height="46" rx="23" fill="#0e1e33" stroke="#2c4e6b" stroke-width="2"/>
+    <circle cx="34" cy="23" r="8" fill="#ef4444"/>
+    <circle cx="62" cy="23" r="8" fill="#f8fafc"/>
+    <circle cx="90" cy="23" r="8" fill="#334155" stroke="#94a3b8" stroke-width="2"/>
+    <text x="116" y="28" fill="#57dfbd" font-size="15" font-weight="800" font-family="system-ui, sans-serif">คลิกเดียว 3 เส้น</text>
+  </g>
+</svg>

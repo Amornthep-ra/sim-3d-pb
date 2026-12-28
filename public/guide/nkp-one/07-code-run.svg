@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="ต่อบล็อกหรือเขียนโค้ด แล้วกด Run เพื่อดูผลสดบน OLED และ Serial">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="50%" r="58%">
+      <stop offset="0%" stop-color="#153c54"/>
+      <stop offset="100%" stop-color="#091322"/>
+    </radialGradient>
+    <pattern id="dotGrid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#2d4c6b" opacity="0.45"/>
+    </pattern>
+    <filter id="mintGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="0" stdDeviation="10" flood-color="#57dfbd" flood-opacity="0.85"/>
+    </filter>
+    <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#020710" flood-opacity="0.7"/>
+    </filter>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#bgGlow)"/>
+  <rect width="800" height="450" fill="url(#dotGrid)"/>
+
+  <!-- Contextual Badge -->
+  <g transform="translate(36, 30)">
+    <rect width="118" height="44" rx="22" fill="#10293d" stroke="#57dfbd" stroke-width="2"/>
+    <text x="59" y="28" text-anchor="middle" fill="#57dfbd" font-size="16" font-weight="900" font-family="monospace">▷ RUN</text>
+  </g>
+
+  <!-- LEFT PANEL: Block Code Stack -->
+  <g transform="translate(46, 108)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="234" height="266" rx="20" fill="#101f33" stroke="#2c4b68" stroke-width="2.5"/>
+    <!-- Tab Pill -->
+    <rect x="18" y="16" width="96" height="28" rx="14" fill="#57dfbd"/>
+    <text x="66" y="35" text-anchor="middle" fill="#06212c" font-size="13" font-weight="900" font-family="system-ui, sans-serif">Block Code</text>
+    <rect x="122" y="16" width="92" height="28" rx="14" fill="#192d45"/>
+    <text x="168" y="35" text-anchor="middle" fill="#94b3cc" font-size="13" font-weight="700" font-family="monospace">C++ Code</text>
+
+    <!-- Colorful Interlocking Blocks -->
+    <g transform="translate(22, 64)">
+      <!-- Block 1: Start / wait() -->
+      <path d="M0 10 Q0 0 10 0 H178 Q188 0 188 10 V38 Q188 46 178 46 H54 L46 54 H28 L20 46 H10 Q0 46 0 38 Z" fill="#f59e0b"/>
+      <text x="16" y="29" fill="#1f1300" font-size="14" font-weight="900" font-family="monospace">⚡ wait() SW1</text>
+
+      <!-- Block 2: OLED -->
+      <path d="M0 54 H20 L28 62 H46 L54 54 H178 Q188 54 188 64 V92 Q188 100 178 100 H54 L46 108 H28 L20 100 H10 Q0 100 0 92 Z" fill="#38bdf8"/>
+      <text x="16" y="83" fill="#051c2c" font-size="14" font-weight="900" font-family="monospace">📺 OLED Show</text>
+
+      <!-- Block 3: Motor -->
+      <path d="M0 108 H20 L28 116 H46 L54 108 H178 Q188 108 188 118 V146 Q188 154 178 154 H10 Q0 154 0 146 Z" fill="#22c55e"/>
+      <text x="16" y="137" fill="#052110" font-size="14" font-weight="900" font-family="monospace">⚙ motor(1,100)</text>
+    </g>
+  </g>
+
+  <!-- Arrow 1 -->
+  <path d="M292 240 H334 M322 228 L336 240 L322 252" fill="none" stroke="#57dfbd" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- CENTER: Big Glowing RUN Button -->
+  <g transform="translate(346, 174)" filter="url(#mintGlow)">
+    <circle cx="56" cy="66" r="56" fill="#57dfbd"/>
+    <polygon points="44,42 84,66 44,90" fill="#06212c"/>
+    <text x="56" y="148" text-anchor="middle" fill="#e8fff8" font-size="20" font-weight="900" font-family="system-ui, sans-serif">▷ Run</text>
+  </g>
+
+  <!-- Arrow 2 -->
+  <path d="M470 240 H512 M500 228 L514 240 L500 252" fill="none" stroke="#57dfbd" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- RIGHT PANEL: Live Output (OLED + Live Graph) -->
+  <g transform="translate(526, 108)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="228" height="266" rx="20" fill="#101f33" stroke="#57dfbd" stroke-width="2.5"/>
+
+    <!-- Live OLED Screen Preview -->
+    <rect x="20" y="22" width="188" height="104" rx="12" fill="#04111f" stroke="#38bdf8" stroke-width="2.5"/>
+    <circle cx="38" cy="40" r="5" fill="#22c55e"/>
+    <text x="52" y="45" fill="#7dd3fc" font-size="13" font-weight="800" font-family="monospace">OLED 128×64</text>
+    <text x="34" y="76" fill="#e0f2fe" font-size="18" font-weight="900" font-family="monospace">VAL: 2450</text>
+    <rect x="34" y="92" width="140" height="12" rx="6" fill="#0f2b42"/>
+    <rect x="34" y="92" width="96" height="12" rx="6" fill="#57dfbd"/>
+
+    <!-- Live Graph Bars -->
+    <rect x="20" y="144" width="188" height="100" rx="12" fill="#081626" stroke="#2c4b68" stroke-width="2"/>
+    <path d="M34 218 L66 198 L98 206 L130 172 L162 184 L194 162" fill="none" stroke="#57dfbd" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="130" cy="172" r="5" fill="#57dfbd"/>
+    <circle cx="194" cy="162" r="6" fill="#38bdf8"/>
+    <text x="34" y="236" fill="#94b3cc" font-size="12" font-weight="800" font-family="monospace">SERIAL · GRAPH LIVE</text>
+  </g>
+</svg>

@@ -1,0 +1,104 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="ต่อมอเตอร์หรือปั๊มน้ำเข้าช่อง M1 M2 และ GND">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="50%" r="58%">
+      <stop offset="0%" stop-color="#153953"/>
+      <stop offset="100%" stop-color="#091322"/>
+    </radialGradient>
+    <pattern id="dotGrid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#2d4c6b" opacity="0.45"/>
+    </pattern>
+    <linearGradient id="pcbGreen" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#289459"/>
+      <stop offset="60%" stop-color="#126e3d"/>
+      <stop offset="100%" stop-color="#094827"/>
+    </linearGradient>
+    <linearGradient id="motorYellow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde047"/>
+      <stop offset="100%" stop-color="#ca8a04"/>
+    </linearGradient>
+    <filter id="mintGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#57dfbd" flood-opacity="0.8"/>
+    </filter>
+    <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#020710" flood-opacity="0.7"/>
+    </filter>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#bgGlow)"/>
+  <rect width="800" height="450" fill="url(#dotGrid)"/>
+
+  <!-- Badge (Cleanly above board) -->
+  <g transform="translate(32, 16)">
+    <rect width="186" height="42" rx="21" fill="#10293d" stroke="#57dfbd" stroke-width="2"/>
+    <text x="93" y="27" text-anchor="middle" fill="#57dfbd" font-size="16" font-weight="900" font-family="monospace">M1 · M2 · GND</text>
+  </g>
+
+  <!-- Top: NKP_ONE Bottom Terminal Strip -->
+  <g transform="translate(150, 74)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="500" height="170" rx="22" fill="url(#pcbGreen)" stroke="#62c98e" stroke-width="3"/>
+    <text x="250" y="30" text-anchor="middle" fill="#dcffea" font-size="15" font-weight="900" font-family="monospace">NKP_ONE TERMINAL</text>
+
+    <!-- Terminal Labels Cleanly ABOVE Terminal Block -->
+    <g font-size="15" font-weight="900" font-family="monospace">
+      <text x="116" y="58" text-anchor="middle" fill="#ffffff">M1 (+)</text>
+      <text x="206" y="58" text-anchor="middle" fill="#d1fae5">M2</text>
+      <text x="296" y="58" text-anchor="middle" fill="#ffffff">GND (−)</text>
+      <text x="386" y="58" text-anchor="middle" fill="#fde047">5V</text>
+    </g>
+
+    <!-- Green Screw Terminal Block -->
+    <rect x="66" y="70" width="368" height="84" rx="12" fill="#2c9959" stroke="#86efac" stroke-width="2.5"/>
+    <!-- 4 Terminals: M1, M2, GND, 5V -->
+    <g transform="translate(116, 112)">
+      <circle cx="0" cy="0" r="24" fill="#d9e3e1" stroke="#185432" stroke-width="3"/>
+      <line x1="-14" y1="-8" x2="14" y2="8" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="0" cy="0" r="29" fill="none" stroke="#ef4444" stroke-width="3" stroke-dasharray="6 4"/>
+    </g>
+    <g transform="translate(206, 112)">
+      <circle cx="0" cy="0" r="24" fill="#d9e3e1" stroke="#185432" stroke-width="3"/>
+      <line x1="-12" y1="10" x2="12" y2="-10" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
+    </g>
+    <g transform="translate(296, 112)">
+      <circle cx="0" cy="0" r="24" fill="#d9e3e1" stroke="#185432" stroke-width="3"/>
+      <line x1="-14" y1="-6" x2="14" y2="6" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
+      <circle cx="0" cy="0" r="29" fill="none" stroke="#94a3b8" stroke-width="3" stroke-dasharray="6 4"/>
+    </g>
+    <g transform="translate(386, 112)">
+      <circle cx="0" cy="0" r="24" fill="#d9e3e1" stroke="#185432" stroke-width="3"/>
+      <line x1="-8" y1="14" x2="8" y2="-14" stroke="#475569" stroke-width="4" stroke-linecap="round"/>
+    </g>
+  </g>
+
+  <!-- Jumper Wires from M1 (+) and GND (-) down to Motor / Pump -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M266 226 C266 292, 232 296, 232 332" stroke="#ef4444" stroke-width="9"/>
+    <path d="M446 226 C446 292, 360 294, 360 332" stroke="#1e293b" stroke-width="10"/>
+    <path d="M446 226 C446 292, 360 294, 360 332" stroke="#64748b" stroke-width="2.5"/>
+  </g>
+
+  <!-- Bottom Left: Yellow DC Gear Motor -->
+  <g transform="translate(150, 314)" filter="url(#cardShadow)">
+    <rect x="0" y="16" width="234" height="84" rx="18" fill="url(#motorYellow)" stroke="#fef08a" stroke-width="2.5"/>
+    <!-- Motor Axle & Spinning Wheel -->
+    <circle cx="54" cy="58" r="34" fill="#1e293b" stroke="#fde047" stroke-width="6"/>
+    <circle cx="54" cy="58" r="12" fill="#facc15"/>
+    <!-- Spin Arrow -->
+    <path d="M18 32 A44 44 0 0 1 88 26" fill="none" stroke="#57dfbd" stroke-width="4.5" stroke-linecap="round" filter="url(#mintGlow)"/>
+    <path d="M88 26 l-14 -3 m14 3 l-5 13" fill="none" stroke="#57dfbd" stroke-width="4" stroke-linecap="round"/>
+    <!-- + / - Labels -->
+    <circle cx="82" cy="18" r="13" fill="#ef4444"/><text x="82" y="24" text-anchor="middle" fill="#fff" font-size="18" font-weight="900">+</text>
+    <circle cx="210" cy="18" r="13" fill="#1e293b" stroke="#94a3b8" stroke-width="2"/><text x="210" y="24" text-anchor="middle" fill="#fff" font-size="18" font-weight="900">−</text>
+  </g>
+
+  <!-- Bottom Right: Mini Water Pump Icon + Command Pill -->
+  <g transform="translate(476, 294)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="246" height="114" rx="18" fill="#102136" stroke="#305475" stroke-width="2"/>
+    <!-- Mini Pump Cylinder -->
+    <rect x="24" y="24" width="52" height="66" rx="12" fill="#e2e8f0" stroke="#7dd3fc" stroke-width="2.5"/>
+    <rect x="38" y="10" width="24" height="16" rx="4" fill="#38bdf8"/>
+    <path d="M50 8 C50 -6, 76 -6, 86 8" fill="none" stroke="#38bdf8" stroke-width="4" stroke-dasharray="4 4"/>
+    <!-- Command Badge -->
+    <rect x="94" y="34" width="134" height="44" rx="12" fill="#081624" stroke="#57dfbd" stroke-width="2"/>
+    <text x="161" y="62" text-anchor="middle" fill="#57dfbd" font-size="15" font-weight="900" font-family="monospace">motor(1,100)</text>
+  </g>
+</svg>

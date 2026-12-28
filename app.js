@@ -238,6 +238,20 @@ document.querySelectorAll('[data-guide-choice]').forEach(button => button.addEve
   window.scrollTo(0, 0)
 }))
 $('manual-start-lab')?.addEventListener('click', startLabFromManual)
+$('manual-start-house')?.addEventListener('click', () => {
+  $('manual').hidden = true
+  $('house-manual').hidden = true
+  document.querySelector('footer')?.removeAttribute('hidden')
+  if (openedBoard < 0) openLab(null)
+  else {
+    $('picker').hidden = true
+    $('lab').hidden = false
+  }
+  if (!home.open()) $('house-toggle')?.click()
+  syncTopActions('smart')
+  history.replaceState(null, '', '#lab')
+  requestAnimationFrame(() => { labScene?.resize?.(); labScene?.invalidate?.() })
+})
 $('help-open-manual')?.addEventListener('click', () => {
   $('help')?.close?.()
   openManual()
@@ -257,15 +271,77 @@ syncTopActions('picker')
 drawBoardPreview($('guide-choice-board'), ALL_BOARDS.find(board => board.id === 'nkp_one'), true)
 
 const MANUAL_POINT_DETAILS = {
-  1: { title: 'สวิตช์เปิด/ปิดบอร์ด (POWER ON/OFF)', what: 'สวิตช์หลักสำหรับจ่ายไฟเลี้ยงเข้าบอร์ด NKP_ONE', how: 'เลื่อนไปที่ ON ก่อนกด ▷ Run และตรวจว่าไฟ Power LED สีแดงติดสว่าง' },
-  2: { title: 'ปุ่มกดสีแดง SW1 (IO15)', what: 'ปุ่มอินพุตดิจิทัลบนบอร์ด (ขา GPIO15)', how: 'คลิกที่ปุ่มแดงบนบอร์ดเมื่อโค้ดมีคำสั่ง wait() หรืออ่านด้วย digitalRead(15) == LOW' },
-  3: { title: 'หน้าจอ OLED 128×64 (I2C)', what: 'จอแสดงผลข้อความและค่าตัวแปรบนตัวบอร์ด', how: 'ใช้คำสั่ง display.drawString(x, y, ข้อความ) แล้วตามด้วย display.display() และดูภาพใหญ่ได้ที่แท็บ จอ OLED สด' },
-  4: { title: 'ลูกบิด KNOB 36', what: 'ตัวต้านทานปรับค่าได้ (Analog ขา 36)', how: 'หมุนเพื่อเปลี่ยนค่า 0–4095 แล้วอ่านด้วย _Knob() หรือ analogRead(36)' },
-  5: { title: 'พอร์ต JST A0–A8 (3 ช่อง)', what: 'ช่องต่อเซนเซอร์แบบ 3 เส้น (แดง/ขาว/ดำ)', how: 'กดปุ่ม JST บนแถบเครื่องมือล่างแล้วคลิกพอร์ต A0–A8 เพื่อเสียบสายเซนเซอร์' },
-  6: { title: 'เทอร์มินัล M1 | M2 | GND | 5V', what: 'ขั้วต่อไฟเลี้ยงและขับมอเตอร์/ปั๊มน้ำ', how: 'ต่อสายจัมเปอร์ขั้ว + เข้า M1/M2 และขั้ว - เข้า GND แล้วสั่งด้วยโค้ด motor(1, 100) · ช่อง 5V จ่ายไฟตลอด ไม่ต้องเขียนโค้ด' },
-  7: { title: 'พอร์ต USB-C & Power LED', what: 'ช่องเชื่อมต่อโปรแกรมและไฟแสดงสถานะไฟเลี้ยง', how: 'เสียบ USB เพื่ออัปโหลดโค้ดและจ่ายไฟ 3.3V ไฟสีแดงติดเมื่อมีไฟและเปิดสวิตช์ อุปกรณ์ 5V ต้องต่อแบตเตอรี่' },
-  8: { title: 'แถบเครื่องมือ Lab ด้านล่าง', what: 'ปุ่มต่อสาย, รีเซ็ตบอร์ด, ซูม, มุมมอง 3D และป้ายชื่อ', how: 'ใช้จัดการพื้นที่ 3D และต่อสายให้ครบก่อนกด ▷ Run' },
+  1: {
+    title: 'สวิตช์ POWER',
+    tag: 'ON / OFF',
+    img: './guide/nkp-one/02-power.svg',
+    flow: ['⏻ เลื่อน ON', '🔴 PWR ติด', '📺 OLED ติด'],
+  },
+  2: {
+    title: 'ปุ่มแดง SW1',
+    tag: 'IO15',
+    img: './guide/nkp-one/08-sw1-knob.svg',
+    flow: ['🔴 กดปุ่มแดง', '▶ เริ่ม wait()'],
+  },
+  3: {
+    title: 'จอ OLED 0.96"',
+    tag: '128×64 I2C',
+    img: './guide/nkp-one/07-code-run.svg',
+    flow: ['📺 แสดงค่าสด', '⤢ คลิกขยายใหญ่'],
+  },
+  4: {
+    title: 'ลูกบิด KNOB 36',
+    tag: '0–4095',
+    img: './guide/nkp-one/08-sw1-knob.svg',
+    flow: ['🎛️ หมุนซ้าย/ขวา', '📊 _Knob()'],
+  },
+  5: {
+    title: 'ช่องเซนเซอร์ JST',
+    tag: 'A0–A8',
+    img: './guide/nkp-one/03-wire-jst.svg',
+    flow: ['🔌 กดปุ่ม JST', '🔴⚪⚫ เสียบ 3 เส้น'],
+  },
+  6: {
+    title: 'ขั้วมอเตอร์ & แบตเตอรี่',
+    tag: 'M1 · M2 · GND · 5V',
+    img: './guide/nkp-one/11-battery-power.svg',
+    flow: ['🔋 แบต +→5V / −→GND', '⚙️ ปั๊มเข้า M1/M2'],
+  },
+  7: {
+    title: 'USB-C & ไฟ PWR',
+    tag: '3.3V USB · 7.4V แบต',
+    img: './guide/nkp-one/01-usb.svg',
+    flow: ['🔌 USB อัปโหลดโค้ด', '🔋 5V ต่อแบต 7.4V'],
+  },
+  8: {
+    title: 'ช่อง Servo',
+    tag: 'SERVO 1–4',
+    img: './guide/nkp-one/04-wire-servo.svg',
+    flow: ['🟡🔴⚫ เสียบสาย Servo', '🔋 ใช้แบต 7.4V'],
+  },
 }
+
+const guideLightbox = $('guide-lightbox')
+const guideLightboxImg = $('guide-lightbox-img')
+const guideLightboxTitle = $('guide-lightbox-title')
+function openGuideLightbox(src, title) {
+  if (!guideLightbox || !guideLightboxImg || !src) return
+  guideLightboxImg.src = src
+  guideLightboxImg.alt = title || 'ภาพประกอบคู่มือ NKP_ONE'
+  if (guideLightboxTitle) guideLightboxTitle.textContent = title || 'ภาพประกอบ'
+  if (!guideLightbox.open) guideLightbox.showModal()
+}
+$('guide-lightbox-close')?.addEventListener('click', () => guideLightbox?.close())
+guideLightbox?.addEventListener('click', event => {
+  if (event.target === guideLightbox) guideLightbox.close()
+})
+document.addEventListener('click', event => {
+  const trigger = event.target.closest?.('.vguide-zoomable')
+  if (!trigger) return
+  const src = trigger.dataset.zoomSrc || trigger.querySelector('img')?.getAttribute('src')
+  const title = trigger.dataset.zoomTitle || trigger.querySelector('img')?.getAttribute('alt') || ''
+  if (src) openGuideLightbox(src, title)
+})
 
 function activateManualPoint(number) {
   const key = String(number)
@@ -275,7 +351,17 @@ function activateManualPoint(number) {
   const info = MANUAL_POINT_DETAILS[key]
   const detailEl = $('manual-point-detail')
   if (info && detailEl) {
-    detailEl.innerHTML = `<div class="eyebrow">จุดที่ ${key}</div><h3>${info.title}</h3><p><b>คืออะไร:</b> ${info.what}</p><p><b>ใช้งานยังไง:</b> ${info.how}</p>`
+    const flowHtml = info.flow.map((step, i) => `${i > 0 ? '<i>→</i>' : ''}<span>${step}</span>`).join('')
+    detailEl.innerHTML = `
+      <button type="button" class="vguide-point-img-btn vguide-zoomable" data-zoom-src="${info.img}" data-zoom-title="จุดที่ ${key}: ${info.title}">
+        <img src="${info.img}" alt="${info.title}">
+      </button>
+      <div class="vguide-point-head">
+        <h3>${key}. ${info.title}</h3>
+        <span class="vguide-port-tag">${info.tag}</span>
+      </div>
+      <div class="vguide-point-flow">${flowHtml}</div>
+    `
   }
 }
 document.querySelectorAll('[data-guide]').forEach(element => {
@@ -285,7 +371,48 @@ document.querySelectorAll('[data-guide]').forEach(element => {
   })
 })
 
-const MANUAL_TABS = ['quick', 'board', 'camera', 'wiring', 'coding', 'faq']
+// Tab 1: Interactive 5-Step Visual Storyboard
+const QUICK_VISUAL_STEPS = [
+  { img: './guide/nkp-one/01-usb.svg', pill: 'ขั้นที่ 1', title: 'เสียบสาย USB-C', cue: '🔌 อัปโหลดโค้ด · ไฟ 3.3V' },
+  { img: './guide/nkp-one/11-battery-power.svg', pill: 'ขั้นที่ 2', title: 'ต่อแบตเตอรี่ 7.4V', cue: '🔋 +→5V · −→GND (สำหรับอุปกรณ์ 5V)' },
+  { img: './guide/nkp-one/02-power.svg', pill: 'ขั้นที่ 3', title: 'เลื่อนสวิตช์ POWER ON', cue: '🔴 ไฟแดง + 📺 OLED ติด' },
+  { img: './guide/nkp-one/03-wire-jst.svg', pill: 'ขั้นที่ 4', title: 'เสียบสายอุปกรณ์', cue: '🟢 Smart Pin Guide สีเขียว' },
+  { img: './guide/nkp-one/07-code-run.svg', pill: 'ขั้นที่ 5', title: 'ต่อบล็อก แล้วกด ▷ Run', cue: '▶ ดูเส้นกระแสไหล 3 สี & OLED' },
+]
+let quickStepIdx = 0
+function setQuickVisualStep(index) {
+  quickStepIdx = Math.max(0, Math.min(QUICK_VISUAL_STEPS.length - 1, index))
+  const step = QUICK_VISUAL_STEPS[quickStepIdx]
+  const img = $('vguide-quick-hero-img')
+  const heroBtn = $('vguide-quick-hero-btn')
+  if (img) {
+    img.src = step.img
+    img.alt = `${step.pill} ${step.title}`
+  }
+  if (heroBtn) {
+    heroBtn.dataset.zoomSrc = step.img
+    heroBtn.dataset.zoomTitle = `${step.pill}: ${step.title}`
+  }
+  if ($('vguide-quick-counter')) $('vguide-quick-counter').textContent = `ภาพ ${quickStepIdx + 1} / ${QUICK_VISUAL_STEPS.length}`
+  if ($('vguide-quick-pill')) $('vguide-quick-pill').textContent = step.pill
+  if ($('vguide-quick-title')) $('vguide-quick-title').textContent = step.title
+  if ($('vguide-quick-cue')) $('vguide-quick-cue').textContent = step.cue
+  if ($('vguide-quick-prev')) $('vguide-quick-prev').disabled = quickStepIdx === 0
+  if ($('vguide-quick-next')) $('vguide-quick-next').disabled = quickStepIdx === QUICK_VISUAL_STEPS.length - 1
+  document.querySelectorAll('[data-quick-step]').forEach(btn => {
+    const active = Number(btn.dataset.quickStep) === quickStepIdx
+    btn.classList.toggle('active', active)
+    btn.setAttribute('aria-pressed', String(active))
+  })
+}
+document.querySelectorAll('[data-quick-step]').forEach(btn => {
+  btn.addEventListener('click', () => setQuickVisualStep(Number(btn.dataset.quickStep)))
+})
+$('vguide-quick-prev')?.addEventListener('click', () => setQuickVisualStep(quickStepIdx - 1))
+$('vguide-quick-next')?.addEventListener('click', () => setQuickVisualStep(quickStepIdx + 1))
+setQuickVisualStep(0)
+
+const MANUAL_TABS = ['quick', 'board', 'wiring', 'coding', 'camera', 'faq']
 let activeManualTab = 'quick'
 function setManualTab(tabId) {
   if (!MANUAL_TABS.includes(tabId)) return
@@ -314,95 +441,45 @@ $('manual-next-tab')?.addEventListener('click', () => {
 })
 setManualTab('quick')
 
-// A visual walkthrough complements the full reference below each section.
-const guideVisuals = {
-  quick: ['เริ่มทดลองใน 4 ขั้น', ['เช็ก USB / แบต', 'เปิด Power', 'ต่ออุปกรณ์', 'บันทึกและ Run']],
-  camera: ['จัดมุมมองให้พร้อม', ['เลือกอุปกรณ์', 'เลื่อนฉาก', 'ซูม − / +', 'มุมมอง 3D']],
-  wiring: ['เลือกสายให้ตรงอุปกรณ์', ['เซนเซอร์', 'สาย JST', 'พอร์ตบนบอร์ด', 'ตรวจสาย']],
-  coding: ['จากโค้ดสู่ผลลัพธ์', ['Code / Block', 'บันทึกโค้ด', 'กด Run', 'Serial / OLED']],
-  faq: ['ตรวจทีละจุด', ['ไฟเลี้ยง', 'Power', 'สายและพอร์ต', 'บันทึกโค้ด']],
-}
-const houseVisuals = {
-  start: ['เริ่มจากบ้านไปสู่วงจร', ['สร้างบ้าน', 'วางอุปกรณ์', 'ต่อวงจร', 'ทดลอง Run']],
-  tools: ['เครื่องมือบนผัง', ['เลือก', 'เลื่อนและซูม', 'ทาสี', 'หมุน / ลบ']],
-  decorate: ['ออกแบบพื้นที่ของคุณ', ['เลือกวัสดุ', 'สร้างห้อง', 'เพิ่มประตู', 'วางของตกแต่ง']],
-  settings: ['เชื่อมอุปกรณ์เข้าด้วยกัน', ['วางเซนเซอร์', 'ต่อพอร์ต JST', 'ปรับค่า', 'ดูผล']],
-  faq: ['ตรวจบ้านและวงจร', ['ช่องว่าง', 'ผนังปิดครบ', 'สายและพอร์ต', 'บันทึกและ Run']],
-}
-function addGuideVisual(panel, data) {
-  if (!panel || !data) return
-  const figure = document.createElement('figure')
-  figure.className = 'guide-visual'
-  const isHouse = panel.hasAttribute('data-house-panel')
-  const [title, steps] = data
-  const caption = document.createElement('figcaption')
-  caption.textContent = title
-  const layout = document.createElement('div')
-  layout.className = 'guide-walkthrough'
-  const screen = document.createElement('div')
-  screen.className = 'guide-mock-screen ' + (isHouse ? 'is-house' : 'is-lab')
-  screen.setAttribute('aria-hidden', 'true')
-  screen.innerHTML = isHouse
-    ? '<div class="guide-mock-bar"><b>SMART HOME</b><span>สร้างบ้าน</span><span>ต่อวงจร</span><span>ตั้งค่า</span><em>▶ Run</em></div><div class="guide-mock-body"><div class="guide-mock-tools"><i>เลือก</i><i>สร้างห้อง</i><i>พื้น</i><i>อุปกรณ์</i></div><div class="guide-mock-plan"><div class="guide-mock-room"><span>⌂</span><b>💡</b><i>▣</i></div></div><div class="guide-mock-side">อุปกรณ์<br><br>หลอดไฟ<br><br>เซนเซอร์</div></div>'
-    : '<div class="guide-mock-bar"><b>CIRCUIT</b><span>อุปกรณ์</span><span>USB Type-C</span><em>▶ Run</em></div><div class="guide-mock-body"><div class="guide-mock-tools"><i>อุปกรณ์</i><i>JST</i><i>Servo</i><i>จัมเปอร์</i></div><div class="guide-mock-board"><canvas></canvas></div><div class="guide-mock-side">CODE EDITOR<br><br>Code<br>Block Code<br><br>Serial</div></div>'
-  if (!isHouse) drawBoardPreview(screen.querySelector('canvas'), ALL_BOARDS.find(board => board.id === 'nkp_one'), true)
-  const detail = document.createElement('div')
-  detail.className = 'guide-walkthrough-detail'
-  const counter = document.createElement('span')
-  counter.className = 'guide-walkthrough-counter'
-  const label = document.createElement('h3')
-  const hint = document.createElement('p')
-  hint.textContent = 'ภาพจำลองแสดงองค์ประกอบที่เกี่ยวข้อง เลือกขั้นตอนถัดไปเพื่อเรียนรู้ต่อ'
-  const controls = document.createElement('div')
-  controls.className = 'guide-walkthrough-controls'
-  const previous = document.createElement('button')
-  previous.type = 'button'
-  previous.className = 'outline'
-  previous.textContent = '← ก่อนหน้า'
-  const next = document.createElement('button')
-  next.type = 'button'
-  next.className = 'outline'
-  next.textContent = 'ถัดไป →'
-  controls.append(previous, next)
-  detail.append(counter, label, hint, controls)
-  layout.append(screen, detail)
-  const diagram = document.createElement('div')
-  diagram.className = 'guide-visual-flow'
-  const markers = []
-  steps.forEach((step, index) => {
-    const item = document.createElement('button')
-    item.type = 'button'
-    item.className = 'guide-visual-item'
-    const number = document.createElement('span')
-    number.textContent = String(index + 1)
-    const label = document.createElement('strong')
-    label.textContent = step
-    item.append(number, label)
-    diagram.append(item)
-    markers.push(item)
-  })
-  let active = 0
-  function setStep(index) {
-    active = index
-    screen.dataset.step = String(index)
-    counter.textContent = 'ขั้นตอน ' + (index + 1) + ' / ' + steps.length
-    label.textContent = steps[index]
-    markers.forEach((item, i) => {
-      item.classList.toggle('active', i === index)
-      item.setAttribute('aria-pressed', String(i === index))
-    })
-    previous.disabled = index === 0
-    next.disabled = index === steps.length - 1
+// Tab 1 (Smart Home): Interactive 4-Step Visual Storyboard
+const HOUSE_VISUAL_STEPS = [
+  { img: './guide/smart-home/01-build-room.svg', pill: 'ขั้นที่ 1', title: 'ลากสร้างห้อง', cue: '📐 ลากมุม → มุม (≥ 3×3)' },
+  { img: './guide/smart-home/02-place-devices.svg', pill: 'ขั้นที่ 2', title: 'วางอุปกรณ์ IoT ในบ้าน', cue: '💡 ไฟ · 🌀 พัดลม · DHT11 · LDR01' },
+  { img: './guide/smart-home/03-wire-circuit.svg', pill: 'ขั้นที่ 3', title: 'เชื่อมเข้าบอร์ด NKP_ONE', cue: '🔌 กดเสียบ JST (A0–A8)' },
+  { img: './guide/smart-home/04-env-run.svg', pill: 'ขั้นที่ 4', title: 'ปรับค่าแล้วกด ▷ Run', cue: '💾 บันทึกโค้ด → ไฟติด พัดลมหมุน!' },
+]
+let houseStepIdx = 0
+function setHouseVisualStep(index) {
+  houseStepIdx = Math.max(0, Math.min(HOUSE_VISUAL_STEPS.length - 1, index))
+  const step = HOUSE_VISUAL_STEPS[houseStepIdx]
+  const img = $('hguide-quick-hero-img')
+  const heroBtn = $('hguide-quick-hero-btn')
+  if (img) {
+    img.src = step.img
+    img.alt = `${step.pill} ${step.title}`
   }
-  markers.forEach((item, i) => item.addEventListener('click', () => setStep(i)))
-  previous.addEventListener('click', () => setStep(Math.max(0, active - 1)))
-  next.addEventListener('click', () => setStep(Math.min(steps.length - 1, active + 1)))
-  setStep(0)
-  figure.append(caption, layout, diagram)
-  panel.querySelector('.manual-section-head')?.after(figure)
+  if (heroBtn) {
+    heroBtn.dataset.zoomSrc = step.img
+    heroBtn.dataset.zoomTitle = `${step.pill}: ${step.title}`
+  }
+  if ($('hguide-quick-counter')) $('hguide-quick-counter').textContent = `ภาพ ${houseStepIdx + 1} / ${HOUSE_VISUAL_STEPS.length}`
+  if ($('hguide-quick-pill')) $('hguide-quick-pill').textContent = step.pill
+  if ($('hguide-quick-title')) $('hguide-quick-title').textContent = step.title
+  if ($('hguide-quick-cue')) $('hguide-quick-cue').textContent = step.cue
+  if ($('hguide-quick-prev')) $('hguide-quick-prev').disabled = houseStepIdx === 0
+  if ($('hguide-quick-next')) $('hguide-quick-next').disabled = houseStepIdx === HOUSE_VISUAL_STEPS.length - 1
+  document.querySelectorAll('[data-house-step]').forEach(btn => {
+    const active = Number(btn.dataset.houseStep) === houseStepIdx
+    btn.classList.toggle('active', active)
+    btn.setAttribute('aria-pressed', String(active))
+  })
 }
-Object.entries(guideVisuals).forEach(([key, data]) => addGuideVisual($('manual-tab-' + key), data))
-Object.entries(houseVisuals).forEach(([key, data]) => addGuideVisual(document.querySelector('[data-house-panel="' + key + '"]'), data))
+document.querySelectorAll('[data-house-step]').forEach(btn => {
+  btn.addEventListener('click', () => setHouseVisualStep(Number(btn.dataset.houseStep)))
+})
+$('hguide-quick-prev')?.addEventListener('click', () => setHouseVisualStep(houseStepIdx - 1))
+$('hguide-quick-next')?.addEventListener('click', () => setHouseVisualStep(houseStepIdx + 1))
+setHouseVisualStep(0)
 
 // Pin buttons follow the coordinates of the simulator's flat NKP_ONE rendering.
 const boardVisual = document.querySelector('#manual-tab-board .manual-board')
@@ -417,8 +494,8 @@ if (boardVisual) {
   drawBoardPreview(canvas, ALL_BOARDS.find(board => board.id === 'nkp_one'), true)
   photo.append(canvas)
   const points = [
-    [1, 94, 79], [2, 91, 54], [3, 70, 20], [4, 14, 7],
-    [5, 6, 38], [6, 64, 87], [7, 35, 83],
+    [1, 94, 79], [2, 91, 55], [3, 70, 20], [4, 14, 9],
+    [5, 11, 50], [6, 68, 88], [7, 37, 86], [8, 91, 24],
   ]
   points.forEach(([number, x, y]) => {
     const button = document.createElement('button')
@@ -476,17 +553,10 @@ document.querySelectorAll('[data-wire-filter]').forEach(btn => {
   btn.addEventListener('click', () => {
     const filter = btn.dataset.wireFilter
     document.querySelectorAll('[data-wire-filter]').forEach(b => b.classList.toggle('active', b === btn))
-    document.querySelectorAll('#manual-wiring-tbody tr').forEach(row => {
-      const types = (row.dataset.wire || '').split(' ')
-      row.hidden = filter !== 'all' && !types.includes(filter)
+    document.querySelectorAll('#vguide-wiring-grid .vguide-wire-card').forEach(card => {
+      const types = (card.dataset.wire || '').split(' ')
+      card.hidden = filter !== 'all' && !types.includes(filter)
     })
-  })
-})
-
-$('manual-faq-search')?.addEventListener('input', event => {
-  const q = event.target.value.trim().toLowerCase()
-  document.querySelectorAll('#manual-faq-list .manual-faq-item').forEach(item => {
-    item.hidden = q.length > 0 && !item.textContent.toLowerCase().includes(q)
   })
 })
 $('oled-close')?.addEventListener('click', () => $('oled-dialog').close())
@@ -654,6 +724,7 @@ function loadExample(preset) {
   const previous = historyStack[historyIndex]
   restoringState = true // Commit the complete kit as one undo step.
   try {
+    if (home.open()) home.close()
     clearCircuit()
     selectMode()
     board.element.style.left = '50%'
@@ -679,7 +750,9 @@ function loadExample(preset) {
     wire(battery.pins['-'], board.pins.GND)
     if (isHome) {
       const temp = place('dht11', center - 180)
-      const light = place('ldr01', center - 180, left - 225)
+      const torch = place('light_source', center - 180, left - 225)
+      const light = place('ldr01', torch.element.offsetTop, left - 225)
+      if (!bindSensorToEnvironment(light, torch)) throw Error('จับคู่เซ็นเซอร์ไม่ได้')
       const relay = place('relay01', center)
       const fan = place('mini_fan', center, left - 225)
       const resistor = place('resistor', center + 175)
@@ -694,7 +767,8 @@ function loadExample(preset) {
       wire(resistor.pins['2'], lamp.pins.A)
       wire(lamp.pins.K, board.pins.GND)
       syncClimatePair(temp, 33, 60)
-      syncLightPair(light, 20)
+      syncLightPair(torch, 20)
+      syncEnvironmentUnits()
       home.setupDemo({board, temp, light, relay, fan, lamp})
       setDrawerTab('controls')
     } else if (preset.host) {
@@ -756,7 +830,6 @@ function loadExample(preset) {
     restoringState = false
   }
   saveState()
-  if (isHome) home.show()
 }
 
 let units = []

@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="กดปุ่มแดง SW1 เพื่อเริ่มและหมุนลูกบิด KNOB 36 ปรับค่า 0 ถึง 4095">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="50%" r="58%">
+      <stop offset="0%" stop-color="#153c54"/>
+      <stop offset="100%" stop-color="#091322"/>
+    </radialGradient>
+    <pattern id="dotGrid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#2d4c6b" opacity="0.45"/>
+    </pattern>
+    <filter id="redGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="0" stdDeviation="10" flood-color="#ef4444" flood-opacity="0.8"/>
+    </filter>
+    <filter id="mintGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="0" stdDeviation="8" flood-color="#57dfbd" flood-opacity="0.8"/>
+    </filter>
+    <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="14" flood-color="#020710" flood-opacity="0.7"/>
+    </filter>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#bgGlow)"/>
+  <rect width="800" height="450" fill="url(#dotGrid)"/>
+
+  <!-- LEFT CARD: Red Button SW1 (IO15) -->
+  <g transform="translate(46, 56)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="336" height="338" rx="24" fill="#102136" stroke="#345373" stroke-width="2.5"/>
+    <rect x="24" y="22" width="132" height="34" rx="17" fill="#2b141a" stroke="#ef4444" stroke-width="2"/>
+    <text x="90" y="44" text-anchor="middle" fill="#fca5a5" font-size="14" font-weight="900" font-family="monospace">SW1 (IO15)</text>
+
+    <!-- Tactile Button Switch -->
+    <g transform="translate(168, 162)">
+      <!-- Ripple Rings -->
+      <circle cx="0" cy="0" r="82" fill="none" stroke="#ef4444" stroke-width="2.5" opacity="0.35"/>
+      <circle cx="0" cy="0" r="64" fill="none" stroke="#ef4444" stroke-width="3" opacity="0.6" stroke-dasharray="8 6"/>
+      <!-- Switch Housing -->
+      <rect x="-48" y="-48" width="96" height="96" rx="18" fill="#1e293b" stroke="#64748b" stroke-width="3"/>
+      <!-- Red Cap -->
+      <circle cx="0" cy="0" r="34" fill="#e11d48" stroke="#fda4af" stroke-width="3" filter="url(#redGlow)"/>
+      <ellipse cx="-10" cy="-12" rx="10" ry="6" fill="#ffffff" opacity="0.35" transform="rotate(-30 -10 -12)"/>
+      <!-- Click Cursor Icon -->
+      <polygon points="24,18 54,32 39,40 46,56 36,61 29,45 18,54" fill="#ffffff" stroke="#091322" stroke-width="2.5"/>
+    </g>
+
+    <!-- Bottom Pill -->
+    <rect x="54" y="270" width="228" height="44" rx="22" fill="#091524" stroke="#57dfbd" stroke-width="2"/>
+    <text x="168" y="298" text-anchor="middle" fill="#57dfbd" font-size="15" font-weight="900" font-family="monospace">กดเริ่ม wait()</text>
+  </g>
+
+  <!-- RIGHT CARD: KNOB 36 Rotary Dial -->
+  <g transform="translate(418, 56)" filter="url(#cardShadow)">
+    <rect x="0" y="0" width="336" height="338" rx="24" fill="#102136" stroke="#345373" stroke-width="2.5"/>
+    <rect x="24" y="22" width="144" height="34" rx="17" fill="#0c2a30" stroke="#57dfbd" stroke-width="2"/>
+    <text x="96" y="44" text-anchor="middle" fill="#57dfbd" font-size="14" font-weight="900" font-family="monospace">KNOB (IO36)</text>
+
+    <!-- Rotary Knob -->
+    <g transform="translate(168, 162)">
+      <!-- Circular Gauge Track -->
+      <path d="M-64 46 A78 78 0 1 1 64 46" fill="none" stroke="#1e354d" stroke-width="10" stroke-linecap="round"/>
+      <path d="M-64 46 A78 78 0 1 1 36 -68" fill="none" stroke="#57dfbd" stroke-width="10" stroke-linecap="round" filter="url(#mintGlow)"/>
+      <!-- Turn Arrow -->
+      <path d="M36 -68 l-14 -4 m14 4 l-4 14" fill="none" stroke="#57dfbd" stroke-width="4" stroke-linecap="round"/>
+      <!-- Dial Cap -->
+      <circle cx="0" cy="0" r="46" fill="#18232d" stroke="#8aa0b2" stroke-width="4"/>
+      <circle cx="0" cy="0" r="34" fill="#0f1720" stroke="#334759" stroke-width="2"/>
+      <!-- Pointer Line -->
+      <line x1="0" y1="0" x2="22" y2="-24" stroke="#57dfbd" stroke-width="6" stroke-linecap="round"/>
+      <circle cx="0" cy="0" r="6" fill="#57dfbd"/>
+      <!-- 0 / 4095 Markers -->
+      <text x="-68" y="72" text-anchor="middle" fill="#94b3cc" font-size="14" font-weight="800" font-family="monospace">0</text>
+      <text x="68" y="72" text-anchor="middle" fill="#57dfbd" font-size="14" font-weight="900" font-family="monospace">4095</text>
+    </g>
+
+    <!-- Bottom Pill -->
+    <rect x="54" y="270" width="228" height="44" rx="22" fill="#091524" stroke="#38bdf8" stroke-width="2"/>
+    <text x="168" y="298" text-anchor="middle" fill="#7dd3fc" font-size="15" font-weight="900" font-family="monospace">หมุนปรับ _Knob()</text>
+  </g>
+</svg>

@@ -1,0 +1,59 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" role="img" aria-label="Smart Pin Guide สีเขียวต่อได้ สีแดงห้ามช็อต">
+  <defs>
+    <radialGradient id="bgGlow" cx="50%" cy="50%" r="58%">
+      <stop offset="0%" stop-color="#153953"/>
+      <stop offset="100%" stop-color="#091322"/>
+    </radialGradient>
+    <pattern id="dotGrid" width="22" height="22" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#2d4c6b" opacity="0.45"/>
+    </pattern>
+    <filter id="greenGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="0" stdDeviation="10" flood-color="#22c55e" flood-opacity="0.8"/>
+    </filter>
+    <filter id="redGlow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="0" stdDeviation="10" flood-color="#ef4444" flood-opacity="0.85"/>
+    </filter>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#bgGlow)"/>
+  <rect width="800" height="450" fill="url(#dotGrid)"/>
+
+  <!-- LEFT: GREEN = SAFE TO CONNECT -->
+  <g transform="translate(42, 46)">
+    <rect width="342" height="358" rx="26" fill="#0d2624" stroke="#22c55e" stroke-width="3"/>
+    <!-- Checkmark Badge -->
+    <circle cx="171" cy="78" r="36" fill="#22c55e" filter="url(#greenGlow)"/>
+    <path d="M154 78 L166 90 L190 64" fill="none" stroke="#052110" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <!-- Visual Pin Connection -->
+    <g transform="translate(46, 152)">
+      <rect x="0" y="24" width="76" height="58" rx="12" fill="#133a34" stroke="#57dfbd" stroke-width="2.5"/>
+      <text x="38" y="59" text-anchor="middle" fill="#dcffea" font-size="15" font-weight="900" font-family="monospace">Sensor</text>
+      <path d="M84 53 H164" stroke="#22c55e" stroke-width="8" stroke-linecap="round"/>
+      <polygon points="158,42 174,53 158,64" fill="#22c55e"/>
+      <rect x="174" y="24" width="76" height="58" rx="12" fill="#134e30" stroke="#4ade80" stroke-width="3" filter="url(#greenGlow)"/>
+      <text x="212" y="59" text-anchor="middle" fill="#ffffff" font-size="18" font-weight="900" font-family="monospace">A0</text>
+    </g>
+    <text x="171" y="294" text-anchor="middle" fill="#86efac" font-size="22" font-weight="900" font-family="system-ui, sans-serif">เรืองแสงสีเขียว = ต่อได้</text>
+    <text x="171" y="326" text-anchor="middle" fill="#a7f3d0" font-size="15" font-weight="700" font-family="system-ui, sans-serif">Smart Pin Guide ช่วยชี้ช่องถูก</text>
+  </g>
+
+  <!-- RIGHT: RED = SHORT CIRCUIT WARNING -->
+  <g transform="translate(416, 46)">
+    <rect width="342" height="358" rx="26" fill="#29121a" stroke="#ef4444" stroke-width="3"/>
+    <!-- Cross Badge -->
+    <circle cx="171" cy="78" r="36" fill="#ef4444" filter="url(#redGlow)"/>
+    <path d="M156 63 L186 93 M186 63 L156 93" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>
+    <!-- Visual Short Warning -->
+    <g transform="translate(46, 152)">
+      <rect x="0" y="24" width="76" height="58" rx="12" fill="#451a1a" stroke="#f87171" stroke-width="2.5"/>
+      <text x="38" y="59" text-anchor="middle" fill="#fde047" font-size="18" font-weight="900" font-family="monospace">5V</text>
+      <path d="M84 53 H164" stroke="#ef4444" stroke-width="8" stroke-dasharray="10 8" stroke-linecap="round"/>
+      <!-- Spark bolt in middle -->
+      <polygon points="128,28 114,54 126,54 118,78 138,48 125,48" fill="#fde047"/>
+      <rect x="174" y="24" width="76" height="58" rx="12" fill="#1e293b" stroke="#ef4444" stroke-width="3" filter="url(#redGlow)"/>
+      <text x="212" y="59" text-anchor="middle" fill="#fca5a5" font-size="18" font-weight="900" font-family="monospace">GND</text>
+    </g>
+    <text x="171" y="294" text-anchor="middle" fill="#fca5a5" font-size="22" font-weight="900" font-family="system-ui, sans-serif">เรืองแสงสีแดง = ห้ามต่อ</text>
+    <text x="171" y="326" text-anchor="middle" fill="#fecaca" font-size="15" font-weight="700" font-family="system-ui, sans-serif">ป้องกันสายช็อต 5V ชน GND</text>
+  </g>
+</svg>
