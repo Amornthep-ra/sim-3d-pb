@@ -2286,7 +2286,6 @@ function setControlsFolded(folded) {
   controlsFolded = folded
   const stage = $('controls-panel')?.closest('.viewport-stage')
   const toggle = $('toggle-controls')
-  const topToggle = $('toggle-left-drawer')
   const panel = $('controls-panel')
   if (stage) stage.classList.toggle('controls-folded', folded)
   if (panel) {
@@ -2297,10 +2296,6 @@ function setControlsFolded(folded) {
     toggle.setAttribute('aria-expanded', String(!folded))
     toggle.title = folded ? 'เปิดแผงอุปกรณ์และปรับค่า' : 'พับแผงอุปกรณ์และปรับค่า'
     toggle.setAttribute('aria-label', toggle.title)
-  }
-  if (topToggle) {
-    topToggle.setAttribute('aria-expanded', String(!folded))
-    topToggle.textContent = folded ? '◧ เปิดอุปกรณ์' : '◧ อุปกรณ์'
   }
   requestAnimationFrame(() => { labScene?.resize?.(); labScene?.invalidate?.(); drawWires() })
   let finishTimer = null
@@ -2316,9 +2311,6 @@ function setControlsFolded(folded) {
 }
 
 $('toggle-controls')?.addEventListener('click', () => {
-  setControlsFolded(!controlsFolded)
-})
-$('toggle-left-drawer')?.addEventListener('click', () => {
   setControlsFolded(!controlsFolded)
 })
 
