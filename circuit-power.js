@@ -6,17 +6,18 @@ export const NEEDS_BATTERY = new Set(['servo', 'mini_fan', 'dc_motor', 'water_pu
 export const hasSupply = (battery, usbConnected) => battery !== 'short' && (battery === 'ok' || usbConnected)
 export const hasBoardPower = (powerOn, battery, usbConnected) => powerOn && hasSupply(battery, usbConnected)
 
-// '+' belongs on the board's 5V terminal and '-' on GND. Anything else on the board, or
+// '+' belongs on the board's 5V terminal and '-' on GND. A lead on the wrong terminal, or
 // the two leads joined together, is a short. `wires` lists what to paint red.
 export function batteryFeed(units, connections) {
   const board = units[0]
   const batteries = units.filter(unit => unit.type === 'battery')
   if (!board?.sockets || !batteries.length) return { state: 'none', wires: new Set() }
   const edges = contactEdges(units, connections, () => false)
-  function reach(start) {
+  function reach(start, throughBoard) {
     const pins = new Set([start])
     const wires = new Set()
     for (const current of pins) {
+      if (!throughBoard && current.unit === board) continue
       for (const { a, b, idx } of edges) {
         const next = current === a ? b : current === b ? a : null
         if (!next) continue
@@ -29,11 +30,14 @@ export function batteryFeed(units, connections) {
   let state = 'none'
   const bad = new Set()
   for (const battery of batteries) {
-    const plus = reach(battery.pins['+'])
-    const minus = reach(battery.pins['-'])
-    const shorted = plus.pins.has(battery.pins['-'])
+    // What hangs off the 5V terminal is not on the lead itself, such as a button to a GPIO.
+    const plus = reach(battery.pins['+'], false)
+    const minus = reach(battery.pins['-'], true)
+    const shorted = minus.pins.has(battery.pins['+'])
     if (shorted || plus.names.some(name => name !== '5V')) plus.wires.forEach(i => bad.add(i))
-    if (shorted || minus.names.some(name => name !== 'GND')) minus.wires.forEach(i => bad.add(i))
+    // Grounding a GPIO is how a pull-up button works, so only 5V or a missing GND is wrong.
+    const misplaced = minus.names.length && (!minus.names.includes('GND') || minus.names.includes('5V'))
+    if (shorted || misplaced) minus.wires.forEach(i => bad.add(i))
     if (state === 'none' && plus.names.length && minus.names.length) state = 'ok'
   }
   return { state: bad.size ? 'short' : state, wires: bad }

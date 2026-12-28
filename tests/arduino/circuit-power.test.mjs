@@ -74,6 +74,23 @@ test('A battery feeds the board only when + reaches 5V and - reaches GND', () =>
   assert.equal(feed(null, null, [wire(battery.pins['+'], battery.pins['-'])]), 'short')
 })
 
+test('Buttons to 5V or GND do not short a good battery, a lead on the wrong terminal does', () => {
+  const board = part('board', ['5V','GND','GPIO1'])
+  const battery = part('battery', ['+','-'])
+  const button = Object.assign(part('switch', ['1','2']), {closed:true})
+  const {'5V': vcc, GND: gnd, GPIO1: gpio} = board.pins
+  const {'+': plus, '-': minus} = battery.pins
+  const state = connections => batteryFeed([board, battery, button], connections).state
+  const good = [wire(plus, vcc), wire(minus, gnd)]
+  const press = from => [wire(from, button.pins['1']), wire(button.pins['2'], gpio)]
+  assert.equal(state([...good, ...press(gnd)]), 'ok')
+  assert.equal(state([...good, ...press(minus)]), 'ok')
+  assert.equal(state([...good, ...press(vcc)]), 'ok')
+  assert.equal(state([...good, ...press(plus)]), 'short') // 7.4V straight into a GPIO
+  assert.equal(state([wire(plus, vcc), wire(minus, gpio)]), 'short')
+  assert.equal(state([...good, wire(vcc, button.pins['1']), wire(button.pins['2'], gnd)]), 'short')
+})
+
 test('USB or a good battery powers the board, a miswired battery never does', () => {
   assert.equal(hasBoardPower(true, 'none', true), true)
   assert.equal(hasBoardPower(true, 'ok', false), true)

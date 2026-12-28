@@ -1351,7 +1351,8 @@ function updateHistoryButtons() {
 
 function pushHistory() {
   if (restoringState || openedBoard < 0 || $('lab').hidden) return
-  const snapshot = JSON.stringify(serializeState())
+  // Undo edits the project; it cannot un-flash the board.
+  const snapshot = JSON.stringify({ ...serializeState(), uploadedSketch: undefined })
   if (historyStack[historyIndex] === snapshot) return
   historyStack.splice(historyIndex + 1)
   historyStack.push(snapshot)
@@ -1395,7 +1396,6 @@ function applyHistorySnapshot(rawSnapshot) {
     })
     home.restore(parsed.house)
     usbConnected = parsed.usbConnected
-    uploadedSketch = parsed.uploadedSketch
     updateUsbUi()
     $('code').value = parsed.code
     $('code').dispatchEvent(new Event('input'))
@@ -1586,6 +1586,7 @@ function openLab(restoredState = null) {
           return { a: first, b: second, kind, ...(color ? { color } : {}), points: points ?? [] }
         })
         usbConnected = restoredState.usbConnected
+        uploadedSketch = restoredState.uploadedSketch
         updateUsbUi()
         $('code').value = restoredState.code
         syncEnvironmentUnits()
@@ -3929,7 +3930,7 @@ function addUnit(type, restoredUnit = null) {
         oledBuffer = [`${board.title} RESET`, 'Restarting...']
         unit.model.setOledLines?.(oledBuffer)
         updateOledPopup()
-        if (boardPowered()) start()
+        if (boardPowered()) start(true)
       },
       onBootChange: pressed => {
         bootPressed = Boolean(pressed)
@@ -5373,10 +5374,10 @@ function diagnoseCircuit(level) {
   }
 }
 
-function readiness() {
+function readiness(overrides) {
   return runReadiness({ usbConnected, powerOn, issues: currentDiagnostics,
     hasPower: hasSupply(batteryFeed(units, connections).state, usbConnected), needsUpload: needsUpload(),
-    dirty: sketchDirty(), running, compileError: inspection.error, runtimeError })
+    dirty: sketchDirty(), running, compileError: inspection.error, runtimeError, ...overrides })
 }
 
 function goToSketch(line) {
@@ -5946,9 +5947,11 @@ function saveSketch() {
   }
 }
 
-function start() {
+function start(reset = false) {
   renderSignals()
-  if (readiness().blocked) {
+  // Without USB, a reset boots what the board already holds, whatever the editor says.
+  const fromFlash = reset && !usbConnected && uploadedSketch !== null && (needsUpload() || sketchDirty())
+  if (readiness(fromFlash ? { dirty: false, needsUpload: false, compileError: null } : {}).blocked) {
     $('diag-menu').open = true
     if (!sketchDirty() && inspection.error) return reportSketchError(inspection.error)
     playSfx('error')
@@ -5968,7 +5971,7 @@ function start() {
     scheduleSave()
   }
   const board = boards[openedBoard]
-  const {program, circuitOnlyMode} = inspection
+  const {program, circuitOnlyMode} = fromFlash ? inspectSketch(uploadedSketch, board) : inspection
   modes = {}
   outputs = {}
   pwmOutputs = {}
