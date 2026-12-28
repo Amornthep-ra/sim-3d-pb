@@ -33,7 +33,7 @@ function socketOf({ port, name }) {
 function plugIn(port, kind) {
   const scene = new THREE.Scene()
   const from = socketOf(port)
-  const to = { ...from, plug: undefined, lead: 0, exitDir: new THREE.Vector3(0, 0, 1), pos: from.pos.clone().setZ(400) }
+  const to = { ...from, plug: undefined, xh: undefined, lead: 0, exitDir: new THREE.Vector3(0, 0, 1), pos: from.pos.clone().setZ(400) }
   createLabWires(scene).update([{ a: from, b: to, kind }], null, end => end, null, new Set())
   scene.updateMatrixWorld(true)
   const solids = []
@@ -97,7 +97,7 @@ test('NKP_ONE servo plugs rest on the header and cover its pins', () => {
 })
 
 test('NKP_ONE terminal wires enter from the USB edge and clear the board', () => {
-  const terminals = ports.filter(port => !port.isJst && !port.isServo)
+  const terminals = ports.filter(port => !port.isJst && !port.isServo && !port.battery)
   assert.deepEqual(terminals.map(({ name }) => name), ['M1', 'M2', 'GND', '5V'])
   for (const port of terminals) {
     const { from, starts: [start] } = plugIn(port, 'wire')
@@ -108,4 +108,18 @@ test('NKP_ONE terminal wires enter from the USB edge and clear the board', () =>
     assert.ok(from.exitDir.y < -0.99, `${port.name} leaves towards the USB edge`)
     assert.ok(from.pos.y - from.lead < -90, `${port.name} turns past the board edge`)
   }
+})
+
+test('the battery plug is one XH housing that covers both header pins', () => {
+  const [minus, plus] = ['BAT-', 'BAT+'].map(port => socketOf({ port }))
+  const { body, starts } = plugIn({ port: 'BAT+' }, 'wire')
+  for (const pin of [minus, plus]) {
+    const { x, y } = pin.pos
+    near(surface(x, y), 23, 0.3, 'header pin under the plug')
+    assert.ok(body.min.x < x && body.max.x > x && body.min.y < y && body.max.y > y, 'housing covers the pin')
+    assert.ok(body.max.z > 23, 'housing reaches over the pin tip')
+  }
+  near((body.min.y + body.max.y) / 2, (minus.pos.y + plus.pos.y) / 2, 0.1, 'centred on the header')
+  near(body.min.z, 9, 0.4, 'seated on the header base')
+  near(starts[0].z, body.max.z, 0.1, 'wire leaves the top of the housing')
 })

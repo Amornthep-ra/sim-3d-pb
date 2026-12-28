@@ -57,6 +57,8 @@ export const portAliases = {
   SERVO4: 'GPIO5',
   M1: 'M1',
   M2: 'M2',
+  'BAT+': '5V',
+  'BAT-': 'GND',
 }
 
 export const nkpV2PortAliases = {
@@ -199,6 +201,10 @@ export function nkpSockets() {
     { name: 'M2', x: 168.2, y: 169.8, z: 7.8, entry: [0, -1, 0] },
     { name: 'GND', x: 197.1, y: 169.8, z: 7.8, entry: [0, -1, 0] },
     { name: '5V', x: 211.5, y: 169.8, z: 7.8, entry: [0, -1, 0] },
+    // 2-pin battery header beside the switch, electrically the same as the screw terminals.
+    // Listed after them so the plain GND / 5V names keep meaning the terminals.
+    { name: 'GND', port: 'BAT-', battery: true, x: 225.2, y: 150, z: 20 },
+    { name: '5V', port: 'BAT+', battery: true, x: 225.2, y: 157.2, z: 20 },
   ]
 }
 

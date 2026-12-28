@@ -428,6 +428,7 @@ export function createLabScene(world) {
       plug: meta.plug && Object.fromEntries(Object.entries(meta.plug).map(([key, value]) => [key, value * scale])),
       lead: (meta.lead ?? 0) * scale,
       bareWire: Boolean(meta.bareWire),
+      xh: meta.xh,
       scale,
     }
   }

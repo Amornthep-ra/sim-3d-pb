@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { hasBoardPower, batteryFeed, jstPowered, createSignalNetwork } from '../../circuit-power.js'
+import { getBoardSockets } from '../../nkp-board.js'
 
 function part(type, names) {
   const unit = {type, pins:{}, sockets:[]}
@@ -97,4 +98,24 @@ test('USB or a good battery powers the board, a miswired battery never does', ()
   assert.equal(hasBoardPower(true, 'none', false), false)
   assert.equal(hasBoardPower(true, 'short', true), false)
   assert.equal(hasBoardPower(false, 'ok', true), false)
+})
+
+test('the battery header powers like the screw terminals, and using both is flagged', () => {
+  const unit = { type: 'board', pins: {} }
+  unit.sockets = getBoardSockets('nkp_one').map(meta => ({ unit, name: meta.name, isBattery: meta.battery }))
+  for (const socket of unit.sockets) unit.pins[socket.name] ??= socket
+  const header = name => unit.sockets.find(s => s.isBattery && s.name === name)
+  const battery = () => {
+    const b = { type: 'battery', pins: {} }
+    for (const name of ['+', '-']) b.pins[name] = { unit: b, name }
+    return b
+  }
+  const wire = (a, b) => ({ a, b, kind: 'wire' })
+  const [one, two] = [battery(), battery()]
+  const plug = [wire(one.pins['+'], header('5V')), wire(one.pins['-'], header('GND'))]
+  const plugged = batteryFeed([unit, one], plug)
+  assert.deepEqual([plugged.state, plugged.dual], ['ok', false])
+  const both = batteryFeed([unit, one, two],
+    [...plug, wire(two.pins['+'], unit.pins['5V']), wire(two.pins['-'], unit.pins.GND)])
+  assert.deepEqual([both.state, both.dual], ['ok', true])
 })
