@@ -84,8 +84,8 @@ export const MISSIONS = [
         check: ctx => isUnitConnectedToBoard(ctx, 'ldr01', 'jst'),
       },
       {
-        label: 'เปิดไฟเลี้ยง + เสียบ USB-C แล้วกด Run เพื่อเริ่มอ่านค่าแสง',
-        check: ctx => ctx.running && ctx.powerOn && ctx.usbConnected && isUnitConnectedToBoard(ctx, 'ldr01', 'jst'),
+        label: 'เปิดไฟเลี้ยง (USB-C หรือแบต) แล้วกด Run เพื่อเริ่มอ่านค่าแสง',
+        check: ctx => ctx.running && ctx.powerOn && isUnitConnectedToBoard(ctx, 'ldr01', 'jst'),
       },
     ],
   },

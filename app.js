@@ -1065,6 +1065,10 @@ function sendSerialInput() {
   if (!input) return
   const text = input.value
   if (!text.length) return
+  if (!usbConnected) {
+    log('ส่ง Serial ไม่ได้ · เสียบสาย USB Type-C ก่อน', { mirrorOled: false, plot: false })
+    return
+  }
   input.value = ''
   serialRxBuffer += text + '\n'
   const output = $('console')
@@ -1466,7 +1470,7 @@ function updateUsbUi() {
   }
   const boardUnit = units[0]
   boardUnit?.model.setUsbConnected?.(usbConnected)
-  if (!usbConnected && running && hasBattery()) log('ถอดสาย USB Type-C แล้ว — บอร์ดยังรันโค้ดที่อัปโหลดไว้ด้วยแบตเตอรี่')
+  if (!usbConnected && running && hasBattery()) log('ถอดสาย USB Type-C แล้ว — บอร์ดยังรันโค้ดที่อัปโหลดไว้ด้วยแบตเตอรี่ แต่ Serial Monitor จะไม่รับข้อความ')
   renderSignals()
   updateOledPopup()
 }
@@ -5848,14 +5852,14 @@ function reportSketchError(error) {
   if (!sketchDirty()) markSketchError(error.line)
 }
 
-function log(message, { mirrorOled = true, plot = true } = {}) {
+function log(message, { mirrorOled = true, plot = true, toConsole = true } = {}) {
   const str = String(message)
   const output = $('console')
-  if (output) {
+  if (output && toConsole) {
     output.textContent = [...output.textContent.split('\n').slice(-24), str].join('\n')
     output.scrollTop = output.scrollHeight
   }
-  if (plot) pushPlotterSample(str)
+  if (plot && toConsole) pushPlotterSample(str)
   if (mirrorOled && !oledExplicitlyUsed) {
     oledBuffer = [...oledLines().slice(-2), str]
     units[0]?.model.setOledLines?.(oledBuffer)
@@ -5993,7 +5997,8 @@ function start(reset = false) {
   $('run').textContent = '■  Stop'
   $('console').textContent = circuitOnlyMode
     ? 'พร้อมทดลองวงจร (ไม่มีโค้ด) — ปรับค่าเซนเซอร์และดูสถานะไฟ/อุปกรณ์ได้ทันที'
-    : (usbConnected ? 'อัปโหลดผ่าน USB-C และเริ่มจำลอง ' : 'เริ่มจำลองด้วยโค้ดที่อัปโหลดไว้บน ') + board.title
+    : usbConnected ? 'อัปโหลดผ่าน USB-C และเริ่มจำลอง ' + board.title
+    : 'เริ่มจำลองด้วยโค้ดที่อัปโหลดไว้บน ' + board.title + ' · เสียบ USB เพื่อดู Serial Monitor'
   units[0]?.model.setSimState?.({ running: true })
   units[0]?.model.setOledLines?.(circuitOnlyMode ? ['NO CODE:', 'CIRCUIT MONITOR'] : ['RUNNING...'])
   updateOledPopup()
@@ -6302,7 +6307,8 @@ function start(reset = false) {
     beep(freq, dur) { playBeepSound(freq, dur) },
     printRaw(chunk) { serialLineBuf += chunk },
     print(chunk) {
-      log(serialLineBuf + chunk)
+      // Serial travels over USB; the on-board OLED mirror keeps working on battery.
+      log(serialLineBuf + chunk, { toConsole: usbConnected })
       serialLineBuf = ''
     },
     oledPrint: oledPrintLine,
