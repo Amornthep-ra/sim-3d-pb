@@ -724,6 +724,7 @@ function loadExample(preset) {
   const previous = historyStack[historyIndex]
   restoringState = true // Commit the complete kit as one undo step.
   try {
+    if (home.open()) home.close()
     clearCircuit()
     selectMode()
     board.element.style.left = '50%'
@@ -749,7 +750,9 @@ function loadExample(preset) {
     wire(battery.pins['-'], board.pins.GND)
     if (isHome) {
       const temp = place('dht11', center - 180)
-      const light = place('ldr01', center - 180, left - 225)
+      const torch = place('light_source', center - 180, left - 225)
+      const light = place('ldr01', torch.element.offsetTop, left - 225)
+      if (!bindSensorToEnvironment(light, torch)) throw Error('จับคู่เซ็นเซอร์ไม่ได้')
       const relay = place('relay01', center)
       const fan = place('mini_fan', center, left - 225)
       const resistor = place('resistor', center + 175)
@@ -764,7 +767,8 @@ function loadExample(preset) {
       wire(resistor.pins['2'], lamp.pins.A)
       wire(lamp.pins.K, board.pins.GND)
       syncClimatePair(temp, 33, 60)
-      syncLightPair(light, 20)
+      syncLightPair(torch, 20)
+      syncEnvironmentUnits()
       home.setupDemo({board, temp, light, relay, fan, lamp})
       setDrawerTab('controls')
     } else if (preset.host) {
@@ -826,7 +830,6 @@ function loadExample(preset) {
     restoringState = false
   }
   saveState()
-  if (isHome) home.show()
 }
 
 let units = []
