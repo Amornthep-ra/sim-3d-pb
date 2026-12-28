@@ -2,6 +2,7 @@
   position: relative;
   display: block;
   overflow: hidden;
+  height: max(440px, calc(100dvh - 190px));
 }
 
 .lab-columns > .viewport {
@@ -13,7 +14,8 @@
   position: absolute;
   right: var(--editor-width, 400px);
   top: 50%;
-  z-index: 16;
+  /* Remain clickable above the editor, drawer, dock, and scene overlays. */
+  z-index: 40;
   transform: translateY(-50%);
   display: grid;
   place-items: center;
@@ -160,6 +162,16 @@
 
 .lab-columns.editor-folded > #toggle-editor {
   right: 8px;
+}
+
+/* The left drawer is an overlay.  Keep its only toggle above all workspace UI. */
+#toggle-controls {
+  z-index: 40;
+  pointer-events: auto;
+}
+
+.viewport-stage.controls-folded #toggle-controls {
+  left: 8px;
 }
 
 #toggle-editor {

@@ -16,6 +16,9 @@
   background-image: radial-gradient(circle, color-mix(in srgb,var(--muted) 38%,transparent) .75px, transparent 1.2px);
   background-position: 0 0;
   background-repeat: repeat;
+  /* Keep the board clear of the bottom dock, including M1/M2 terminals. */
+  padding-bottom: 64px;
+  box-sizing: border-box;
 }
 #world {
   transform-origin: 0 0;
@@ -127,6 +130,12 @@
   gap: 5px;
   overflow-x: auto;
   scrollbar-width: none;
+}
+
+@media (max-width: 700px) {
+  .viewport .world-wrap {
+    padding-bottom: 72px;
+  }
 }
 .lab-dock::-webkit-scrollbar {
   display: none;
