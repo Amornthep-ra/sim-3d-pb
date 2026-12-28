@@ -17,7 +17,7 @@ import {
   syncActuatorSounds,
   toggleSoundMuted,
 } from './sound-fx.js'
-import { createPinGuide } from './pin-guide.js'
+import { batteryPlugError, createPinGuide } from './pin-guide.js'
 import { createMissionsPanel } from './missions.js'
 import { markSketchError } from './editor.js'
 import { createWaterLab, waterReading } from './water-ui.js'
@@ -1327,8 +1327,9 @@ function serializeState() {
       ...(unit.type === 'servo' ? {servoAngle: unit.servoAngle} : {}),
     })),
     connections: connections.map(conn => ({
-      a: { unitId: conn.a.unit.id, name: conn.a.name },
-      b: { unitId: conn.b.unit.id, name: conn.b.name },
+      // The battery header shares its pin names with the screw terminals, so save it by port.
+      a: { unitId: conn.a.unit.id, name: conn.a.isBattery ? conn.a.port : conn.a.name },
+      b: { unitId: conn.b.unit.id, name: conn.b.isBattery ? conn.b.port : conn.b.name },
       kind: conn.kind,
       ...(conn.color ? { color: conn.color } : {}),
       ...(conn.points?.length ? { points: conn.points.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) } : {}),
@@ -1881,7 +1882,7 @@ if (partCardsEl) {
 
 function attachBoardPins(unit, board) {
   const overlay = unit.visual.querySelector('.model-object')
-  for (const { name, port, isJst = false, isServo = false, x, y, z = 8 } of getBoardSockets(board)) {
+  for (const { name, port, isJst = false, isServo = false, battery: isBattery = false, x, y, z = 8 } of getBoardSockets(board)) {
     const pin = document.createElement('button')
     const classes = ['pin', 'board-pin']
     if (isJst) classes.push('jst-socket')
@@ -1894,7 +1895,7 @@ function attachBoardPins(unit, board) {
     pin.setAttribute('aria-label', board.title + ' ' + displayLabel)
     pin.title = displayLabel + ' · ' + board.pins[name]
     pin.style.transform = 'translate(-50%,-50%)'
-    const socket = { unit, name, port, isJst, isServo, element: pin, x, y, z }
+    const socket = { unit, name, port, isJst, isServo, isBattery, element: pin, x, y, z }
     unit.pins[name] ??= socket
     if (port) unit.pins[port] = socket
     unit.sockets.push(socket)
@@ -4546,7 +4547,7 @@ $('remove').onclick = () => {
   pushHistory()
   const hadWire = selectedWire !== -1
   const hadUnit = Boolean(selectedUnit && selectedUnit.type !== 'board')
-  if (hadWire) connections.splice(selectedWire, 1)
+  if (hadWire) removeConnection(selectedWire)
   if (hadWire) playSfx('wireDisconnect')
   else if (hadUnit) playSfx('remove')
   if (selectedUnit && selectedUnit.type !== 'board') {
@@ -4638,6 +4639,15 @@ function clearCircuit() {
   $('circuit-tip').textContent = 'ล้างอุปกรณ์และสายไฟแล้ว'
   saveState()
 }
+const isPlugWire = c => c.a.isBattery || c.b.isBattery
+
+// Pulling either lead of the 2-pin battery plug pulls both.
+function removeConnection(index) {
+  if (!connections[index]) return
+  if (isPlugWire(connections[index])) connections = connections.filter(c => !isPlugWire(c))
+  else connections.splice(index, 1)
+}
+
 function cancelPin() {
   movingWire = null
   pendingPin?.element.classList.remove('active')
@@ -4738,7 +4748,22 @@ function connect(pin) {
     return
   }
 
-  if (movingWire) {
+  const refused = batteryPlugError(pendingPin, pin, movingWire)
+  if (refused) {
+    $('circuit-tip').textContent = refused
+    return
+  }
+  const batteryPin = [pendingPin, pin].find(p => p.unit.type === 'battery')
+  const usesHeader = pendingPin.isBattery || pin.isBattery
+
+  if (usesHeader) {
+    // One plug carries both leads; the header holds only one plug.
+    const board = units[0]
+    connections = connections.filter(c => !isPlugWire(c))
+    for (const [lead, port, color] of [['+', 'BAT+', '#ef4444'], ['-', 'BAT-', '#1f2937']]) {
+      connections.push({ a: batteryPin.unit.pins[lead], b: board.pins[port], kind: 'wire', color, points: [] })
+    }
+  } else if (movingWire) {
     const { wire, end } = movingWire
     if (wire.kind === 'jst') {
       if (!pin.isJst || (pin.unit.type === 'board') === (pendingPin.unit.type === 'board') ||
@@ -4964,7 +4989,7 @@ function drawWires() {
       event.preventDefault()
       pushHistory()
       clearSelection()
-      connections.splice(index, 1)
+      removeConnection(index)
       drawWires()
       renderSignals()
       scheduleSave()
@@ -5219,6 +5244,14 @@ function diagnoseCircuit(level) {
     })
   }
 
+  if (battery.dual) {
+    issues.push({
+      severity: 'warn',
+      title: '⚠️ ต่อแบตเตอรี่สองช่องพร้อมกัน',
+      detail: 'ใช้แหล่งไฟทางเดียว: เลือกช่องข้างสวิตช์ หรือช่องขันสกรู อย่างใดอย่างหนึ่ง',
+    })
+  }
+
   if (board && boardPowered()) {
     // 1. Detect zero-resistance direct short circuits (5V/HIGH <-> GND/LOW or conflicting OUTPUTs)
     const directEdges = contactEdges(units, connections, isRelayEnergized)
@@ -5424,7 +5457,7 @@ function refreshChecks() {
       {
         ok: batteryOk || (usbConnected && !units.some(underPowered)),
         title: 'แบตเตอรี่',
-        detail: batteryOk ? 'จ่ายไฟให้บอร์ดแล้ว' : usbConnected ? 'ใช้ไฟ USB 3.3V อยู่ · อุปกรณ์ 5V ต้องต่อแบต' : 'ต่อ + เข้าช่อง 5V และ − เข้าช่อง GND',
+        detail: batteryOk ? 'จ่ายไฟให้บอร์ดแล้ว' : usbConnected ? 'ใช้ไฟ USB 3.3V อยู่ · อุปกรณ์ 5V ต้องต่อแบต' : boards[openedBoard]?.id === 'nkp_one' ? 'เสียบช่องข้างสวิตช์ หรือต่อ + เข้า 5V และ − เข้า GND' : 'ต่อ + เข้าช่อง 5V และ − เข้าช่อง GND',
         actionLabel: units.some(unit => unit.type === 'battery') ? null : 'เพิ่มแบตเตอรี่',
         action: () => { addUnit('battery'); renderSignals() },
       },

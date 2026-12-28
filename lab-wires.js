@@ -265,10 +265,39 @@ export function createLabWires(scene) {
     }
   }
 
+  // White JST XH: a box with two ribs on one face and a wire window per pin.
+  function addXhHousing(group, socket, { x, y, z }, selected) {
+    const { plug, scale } = socket
+    const half = 3.6 * scale
+    const housing = new THREE.Group()
+    housing.position.copy(socket.pos).addScaledVector(x, half).addScaledVector(y, plug.seat)
+    housing.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z))
+    const part = (geometry, color, size, position) => {
+      const mesh = new THREE.Mesh(geometry, material(color))
+      mesh.scale.set(...size.map(v => v * scale))
+      mesh.position.set(...position.map(v => v * scale))
+      mesh.userData.shared = true
+      housing.add(mesh)
+    }
+    const white = selected ? '#57dfbd' : '#f4f1e6'
+    part(unitPlug, white, [17, plug.length / scale, 8.6], [0, 0, 0])
+    for (const side of [-1, 1]) {
+      part(unitContact, white, [1.6, plug.length / scale * 0.8, 1.4], [side * 5.4, -1, 4.8])
+      part(unitContact, '#8a877c', [3, 0.6, 3], [side * 3.6, plug.length / scale * 0.5, 0])
+    }
+    group.add(housing)
+  }
+
   function addJumperBoot(group, socket, selected) {
     // Screw terminals clamp the wire itself.
     if (socket.bareWire) return { exitOffset: 0, exitDir: socket.exitDir }
     const { x, y, z } = makeSocketBasis(socket.rowAxis, socket.exitDir)
+    if (socket.xh) {
+      const { plug, scale } = socket
+      // Both wires use this; only one of them draws the shared 2-pin housing.
+      if (socket.xh === 'body') addXhHousing(group, socket, { x, y, z }, selected)
+      return { exitOffset: plug.seat + plug.length * 0.5, exitDir: y }
+    }
     const { plug } = socket
     const bootLen = plug ? plug.length : 7.2
     const bootW = plug ? 5.4 * socket.scale : 3.2
