@@ -46,3 +46,15 @@ test('evaluatePinCompatibility highlights valid JST, Servo, Power/GND, and flags
   assert.equal(classifyPinRole(pinM6Return), 'motor-return')
   assert.equal(evaluatePinCompatibility(pinM6Return, pinPumpNeg).status, 'recommended')
 })
+
+test('hover advice follows the battery header rules that connect() enforces', () => {
+  const pin = (type, name, extra = {}) => ({ name, unit: { type }, ...extra })
+  const header = pin('board', '5V', { isBattery: true })
+  const status = (a, b, options) => evaluatePinCompatibility(a, b, options).status
+  assert.equal(status(pin('fan', '+'), header), 'incompatible')
+  assert.equal(status(pin('battery', '+'), pin('board', 'GPIO32', { isJst: true })), 'incompatible')
+  assert.equal(status(pin('battery', '+'), header), 'recommended')
+  assert.equal(status(pin('battery', '-'), header), 'recommended')
+  const movingWire = { end: 'b', wire: { kind: 'wire', a: pin('battery', '+'), b: header } }
+  assert.equal(status(pin('battery', '+'), pin('board', '5V'), { movingWire }), 'incompatible')
+})

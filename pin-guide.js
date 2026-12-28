@@ -132,6 +132,19 @@ export function describePin(pin, { board, componentLabel } = {}) {
   }
 }
 
+// Why the battery header rules refuse this pair, or '' if they allow it. connect() uses it too.
+export function batteryPlugError(a, b, movingWire = null) {
+  const ends = [a, b]
+  const battery = ends.some(p => p.unit?.type === 'battery')
+  if (battery && ends.some(p => p.unit?.type === 'board' && p.isJst)) {
+    return 'สายแบตเตอรี่เสียบพอร์ต JST (A0–A8, EXT) ไม่ได้ ใช้ช่องข้างสวิตช์หรือช่องขันสกรู'
+  }
+  const header = ends.some(p => p.isBattery) || movingWire?.wire.a.isBattery || movingWire?.wire.b.isBattery
+  if (header && movingWire) return 'หัวเสียบแบตย้ายทีละขาไม่ได้ ลบแล้วเสียบใหม่'
+  if (header && !battery) return 'ช่องข้างสวิตช์เสียบได้เฉพาะหัวแบตเตอรี่'
+  return ''
+}
+
 export function evaluatePinCompatibility(sourcePin, targetPin, {
   jstMode = false,
   servoMode = false,
@@ -157,6 +170,12 @@ export function evaluatePinCompatibility(sourcePin, targetPin, {
 
   if (sourcePin === targetPin) {
     return { status: 'source', reason: 'จุดเริ่มต้นของสาย (คลิกซ้ำเพื่อยกเลิก)' }
+  }
+
+  const refused = batteryPlugError(sourcePin, targetPin, movingWire)
+  if (refused) return { status: 'incompatible', reason: refused }
+  if (sourcePin.isBattery || targetPin.isBattery) {
+    return { status: 'recommended', reason: 'แนะนำ — เสียบหัวแบตครบทั้งสองขั้วในครั้งเดียว' }
   }
 
   const wantJst = movingWire

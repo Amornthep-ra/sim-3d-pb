@@ -473,7 +473,7 @@ function addPowerInput(group, batch) {
 
   // Power MOSFET and its bypass header
   addIc(batch, 223.8, 133.6, 12.6, 9.6, TOP, 4, 3.6, 'y')
-  addPinHeader(batch, [225.2], [146.6, 153.8, 160.2], { height: 7, tip: 23 })
+  addPinHeader(batch, [225.2], [150, 157.2], { height: 7, tip: 23 })
 
   const { batch: body } = controlGroup(group, 'power')
   const [sx, sy] = [239.2, 144.3]

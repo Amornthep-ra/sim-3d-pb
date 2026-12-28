@@ -11,7 +11,7 @@ export const hasBoardPower = (powerOn, battery, usbConnected) => powerOn && hasS
 export function batteryFeed(units, connections) {
   const board = units[0]
   const batteries = units.filter(unit => unit.type === 'battery')
-  if (!board?.sockets || !batteries.length) return { state: 'none', wires: new Set() }
+  if (!board?.sockets || !batteries.length) return { state: 'none', wires: new Set(), dual: false }
   const edges = contactEdges(units, connections, () => false)
   function reach(start, throughBoard) {
     const pins = new Set([start])
@@ -29,6 +29,7 @@ export function batteryFeed(units, connections) {
   }
   let state = 'none'
   const bad = new Set()
+  const inlets = new Set() // battery header and/or screw terminal
   for (const battery of batteries) {
     // What hangs off the 5V terminal is not on the lead itself, such as a button to a GPIO.
     const plus = reach(battery.pins['+'], false)
@@ -39,8 +40,9 @@ export function batteryFeed(units, connections) {
     const misplaced = minus.names.length && (!minus.names.includes('GND') || minus.names.includes('5V'))
     if (shorted || misplaced) minus.wires.forEach(i => bad.add(i))
     if (state === 'none' && plus.names.length && minus.names.length) state = 'ok'
+    for (const pin of plus.pins) if (pin.unit === board && pin.name === '5V') inlets.add(Boolean(pin.isBattery))
   }
-  return { state: bad.size ? 'short' : state, wires: bad }
+  return { state: bad.size ? 'short' : state, wires: bad, dual: inlets.size > 1 }
 }
 
 export function jstPowered(unit, connections, powered) {

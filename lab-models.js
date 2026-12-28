@@ -157,6 +157,8 @@ const V2_SERVO_PLUG = { plug: { row: 21.2, length: 16.2, thick: 6.4, seat: -1.7 
 const ONE_JST_PLUG = { plug: { row: 20.6, length: 18.3, thick: 11.4, seat: -4.15, shift: 0.6, contactSide: -1 }, lead: 9 }
 const ONE_SERVO_PLUG = { plug: { row: 21.2, length: 17.2, thick: 5.8, seat: -2.1 }, lead: 12 }
 const TERMINAL_LEAD = 12
+// One white JST XH housing covers both battery pins, from the header base to above the tips.
+const BATTERY_PLUG = { plug: { length: 16, seat: -3 } }
 
 export function buildLabModel(type, boardId = 'nkp_one') {
   if (Object.hasOwn(SCENARIOS, type)) return buildScenario(type)
@@ -171,7 +173,7 @@ export function buildLabModel(type, boardId = 'nkp_one') {
   const pinMetas = new Map()
   const isV2 = boardId === 'nkp_v2'
   if (board) {
-    for (const { name, port, isJst, isServo, x, y, z, rowAxis = [0, 1, 0], entry } of getBoardSockets(boardId)) {
+    for (const { name, port, isJst, isServo, battery, x, y, z, rowAxis = [0, 1, 0], entry } of getBoardSockets(boardId)) {
       const point = board.point(x, y, z)
       const meta = isJst
         ? { exitDir: [0, 0, 1], rowAxis, sideEntry: false, pinPitch: isV2 ? 5.75 : 7.1, ...(isV2 ? V2_JST_PLUG : ONE_JST_PLUG) }
@@ -184,11 +186,16 @@ export function buildLabModel(type, boardId = 'nkp_one') {
               isServoHeader: true,
               ...(isV2 ? V2_SERVO_PLUG : ONE_SERVO_PLUG),
             }
+          : battery
+            // The header runs along y; BAT+ draws the housing, centred towards BAT- at +y.
+            ? { exitDir: [0, 0, 1], rowAxis: [0, 1, 0], sideEntry: false, pinPitch: 0, ...BATTERY_PLUG, xh: port === 'BAT+' ? 'body' : 'mate' }
           : entry
             ? { exitDir: entry, rowAxis: [0, 0, 1], sideEntry: true, pinPitch: 0, bareWire: true, lead: TERMINAL_LEAD }
             : { exitDir: [0, 0, 1], rowAxis: [1, 0, 0], sideEntry: false, pinPitch: 0 }
-      pins.set(name, point)
-      pinMetas.set(name, meta)
+      if (!pins.has(name)) {
+        pins.set(name, point)
+        pinMetas.set(name, meta)
+      }
       if (port) {
         pins.set(port, point)
         pinMetas.set(port, meta)
