@@ -683,6 +683,7 @@ export function buildNkpV2Board(group) {
 
   const usbCable = addUsbCable(devkit, '#60a5fa')
   let usbConnected = false
+  let supplied = false // battery power
   let powerOn = true
   let isRunning = false
   let sw1Pressed = false
@@ -693,7 +694,7 @@ export function buildNkpV2Board(group) {
   let callbacks = {}
 
   function updateLedBlink(now = performance.now()) {
-    const powered = powerOn && usbConnected
+    const powered = powerOn && supplied
     if (!powered) {
       pwrLedMat.color.set('#d6a63a')
       pwrLedMat.emissive.set('#000000')
@@ -725,7 +726,7 @@ export function buildNkpV2Board(group) {
   }
 
   function setMotorStates(states = {}) {
-    const powered = powerOn && usbConnected
+    const powered = powerOn && supplied
     for (const [ch, lens] of Object.entries(motorLeds)) {
       const info = powered ? states[ch] : null
       const active = Boolean(info?.active)
@@ -739,7 +740,7 @@ export function buildNkpV2Board(group) {
   }
 
   function updatePower() {
-    const powered = powerOn && usbConnected
+    const powered = powerOn && supplied
     updateLedBlink()
     powerLever.position.x = powerOn ? 0 : -8.4
     drawOled(oledLines, powered)
@@ -804,8 +805,8 @@ export function buildNkpV2Board(group) {
     usbCable,
     point,
     tallBlocks: TALL_BLOCKS,
-    getPowerState() { return powerOn && usbConnected },
-    getHardwareState() { return { powerOn, usbConnected, sw1Pressed, enPressed, bootPressed, knobValue } },
+    getPowerState() { return powerOn && supplied },
+    getHardwareState() { return { powerOn, supplied, usbConnected, sw1Pressed, enPressed, bootPressed, knobValue } },
     setBoardCallbacks(next) {
       callbacks = next ?? {}
     },
@@ -826,7 +827,11 @@ export function buildNkpV2Board(group) {
     },
     setOledPopupLines(lines) {
       oledLines = lines
-      drawOled(oledLines, powerOn && usbConnected)
+      drawOled(oledLines, powerOn && supplied)
+    },
+    setSupplied(value) {
+      supplied = Boolean(value)
+      updatePower()
     },
     setUsbConnected(connected) {
       usbConnected = Boolean(connected)
@@ -836,7 +841,7 @@ export function buildNkpV2Board(group) {
     },
     setOledLines(lines) {
       oledLines = lines
-      drawOled(oledLines, powerOn && usbConnected)
+      drawOled(oledLines, powerOn && supplied)
     },
     setRunning(active) {
       isRunning = Boolean(active)

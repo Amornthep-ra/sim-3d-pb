@@ -600,6 +600,7 @@ export function buildNkpOneBoard(group) {
 
   const usbCable = addUsbCable(group)
   let usbConnected = false
+  let supplied = false // battery power
   let powerOn = true
   let isRunning = false
   let sw1Pressed = false
@@ -610,7 +611,7 @@ export function buildNkpOneBoard(group) {
   let callbacks = {}
 
   function updateLedBlink(now = performance.now()) {
-    const powered = powerOn && usbConnected
+    const powered = powerOn && supplied
     if (!powered) {
       pwrLedMat.color.set('#a81f26')
       pwrLedMat.emissive.set('#000000')
@@ -644,7 +645,7 @@ export function buildNkpOneBoard(group) {
   function updatePower() {
     updateLedBlink()
     powerLever.position.y = powerOn ? 0 : 7.2
-    drawOled(oledLines, powerOn && usbConnected)
+    drawOled(oledLines, powerOn && supplied)
   }
 
   function setKnobValue(value) {
@@ -706,15 +707,15 @@ export function buildNkpOneBoard(group) {
 
   function setOledLines(lines) {
     oledLines = lines
-    drawOled(oledLines, powerOn && usbConnected)
+    drawOled(oledLines, powerOn && supplied)
   }
 
   return {
     usbCable,
     point,
     tallBlocks: TALL_BLOCKS,
-    getPowerState() { return powerOn && usbConnected },
-    getHardwareState() { return { powerOn, usbConnected, sw1Pressed, enPressed, bootPressed, knobValue } },
+    getPowerState() { return powerOn && supplied },
+    getHardwareState() { return { powerOn, supplied, usbConnected, sw1Pressed, enPressed, bootPressed, knobValue } },
     setBoardCallbacks(next) {
       callbacks = next ?? {}
     },
@@ -734,6 +735,10 @@ export function buildNkpOneBoard(group) {
       updatePower()
     },
     setOledPopupLines: setOledLines,
+    setSupplied(value) {
+      supplied = Boolean(value)
+      updatePower()
+    },
     setUsbConnected(connected) {
       usbConnected = Boolean(connected)
       usbCable.visible = usbConnected

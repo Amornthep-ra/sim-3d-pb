@@ -6,6 +6,10 @@ const MOTOR_OUT_PIN = /^M[1-6]$/
 const MOTOR_RETURN_PIN = /^M[1-6]-$/
 
 const BASIC_PIN_HINTS = {
+  battery: {
+    '+': { badge: 'ขั้วบวก (+)', tone: 'power', desc: 'ไฟจากแบตเตอรี่ · ต่อเข้าช่อง 5V (+) ของบอร์ดเท่านั้น' },
+    '-': { badge: 'ขั้วลบ (-)', tone: 'gnd', desc: 'ขั้วลบแบตเตอรี่ · ต่อเข้าช่อง GND ของบอร์ดเท่านั้น' },
+  },
   led: {
     A: { badge: 'ขั้วบวก (+)', tone: 'signal', desc: 'ขาแอโนด (+) · ต่อผ่านตัวต้านทาน 220Ω เข้าขาสัญญาณหรือ 5V' },
     K: { badge: 'ขั้วลบ (-)', tone: 'gnd', desc: 'ขาแคโทด (-) · ต่อเข้าขั้ว GND ของบอร์ด' },

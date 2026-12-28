@@ -436,7 +436,44 @@ function buildServo(root) {
   root.userData.updateSim = ({ angle = 90 }) => { rotor.rotation.z = -THREE.MathUtils.degToRad(angle) }
 }
 
+// ---------- 7.4 V pack: two 18650 cells in a holder ----------
+
+function buildBattery(root, pin) {
+  const batch = createBatch(root)
+  const holder = '#1b1e23'
+  // Tray: floor, side rails, centre rib and both end walls
+  batch.box('plastic', holder, 0, 0, 100, 54, -12, -6, { r: 4 })
+  for (const y of [-25.5, 0, 25.5]) batch.box('plastic', holder, 0, y, 90, 3, -6, 2, { r: 1 })
+  for (const x of [-47, 47]) batch.box('plastic', holder, x, 0, 6, 54, -6, 9, { r: 1.5 })
+
+  // The cells sit head to tail, so the pair is in series.
+  for (const [y, side] of [[-12.5, 1], [12.5, -1]]) {
+    const cell = (color, finish, profile) =>
+      batch.add(finish, color, turned(profile.map(([r, x]) => [r, x * side]).sort((a, b) => (a[1] - b[1]) || 0), 'x', 28).translate(0, y, 4))
+    cell('#1668c7', 'gloss', [[10.6, -39], [11, -37], [11, 36], [10.4, 38]])
+    cell('#f4f1e8', 'plastic', [[0, 38], [8.4, 38], [8.4, 39.2], [0, 39.2]])
+    cell('#c8d0d6', 'metal', [[0, 39.2], [3.6, 39.2], [3.6, 42], [0, 42]])
+    cell('#c8d0d6', 'metal', [[0, -41], [9, -41], [9, -39], [0, -39]])
+    printed(root, 52, 11, -4 * side, y, 15.3, (ctx, w, h) => {
+      centredText(ctx, '18650  3.7V', w / 2, h / 2, 'bold 44px Arial, sans-serif', '#ffffff')
+    })
+  }
+
+  // Red and black leads out of the top edge
+  for (const [name, x, color] of [['+', -18, '#e0262f'], ['-', 18, '#2b2f36']]) {
+    batch.add('gloss', color, turned([[0, 25], [2.6, 25], [2.6, 38], [0, 38]], 'y', 14).translate(x, 0, -1))
+    batch.add('metal', TIN, turned([[0, 38], [1.4, 38], [1.4, 43], [0, 43]], 'y', 10).translate(x, 0, -1))
+    batch.box('plastic', color, x, 30, 11, 6, -6, 3, { r: 1.5 })
+    printed(root, 8, 6, x, 30, 3.3, (ctx, w, h) => {
+      centredText(ctx, name === '+' ? '+' : '−', w / 2, h / 2, 'bold 68px Arial, sans-serif', '#ffffff')
+    })
+    pin(name, x, 43, -1, [0, 1, 0])
+  }
+  batch.flush()
+}
+
 const PARTS = {
+  battery: { build: buildBattery, origin: vec(0, 8, 1.6), size: vec(100, 70, 27.5) },
   led: { build: buildLed, origin: vec(0, -18, 0), size: vec(34, 68, 34) },
   resistor: { build: buildResistor, origin: vec(0, 0, 0), size: vec(124, 20.3, 20.3) },
   switch: { build: buildSwitch, origin: vec(0, -11.25, 6.75), size: vec(47, 55.5, 34.5) },

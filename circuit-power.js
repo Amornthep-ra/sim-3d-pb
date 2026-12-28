@@ -1,4 +1,43 @@
-export const hasBoardPower = (powerOn, usbConnected) => powerOn && usbConnected
+// On USB alone the board supplies 3.3V: enough for itself, 3.3V sensors and the relay.
+// These are 5V parts, or motors that want more than that rail gives, so they need the battery.
+export const NEEDS_BATTERY = new Set(['servo', 'mini_fan', 'dc_motor', 'water_pump', 'buzzer', 'ultrasonic'])
+
+// A miswired battery takes the board down even while USB is plugged in.
+export const hasSupply = (battery, usbConnected) => battery !== 'short' && (battery === 'ok' || usbConnected)
+export const hasBoardPower = (powerOn, battery, usbConnected) => powerOn && hasSupply(battery, usbConnected)
+
+// '+' belongs on the board's 5V terminal and '-' on GND. Anything else on the board, or
+// the two leads joined together, is a short. `wires` lists what to paint red.
+export function batteryFeed(units, connections) {
+  const board = units[0]
+  const batteries = units.filter(unit => unit.type === 'battery')
+  if (!board?.sockets || !batteries.length) return { state: 'none', wires: new Set() }
+  const edges = contactEdges(units, connections, () => false)
+  function reach(start) {
+    const pins = new Set([start])
+    const wires = new Set()
+    for (const current of pins) {
+      for (const { a, b, idx } of edges) {
+        const next = current === a ? b : current === b ? a : null
+        if (!next) continue
+        if (idx >= 0) wires.add(idx)
+        pins.add(next)
+      }
+    }
+    return { pins, wires, names: [...pins].filter(pin => pin.unit === board).map(pin => pin.name) }
+  }
+  let state = 'none'
+  const bad = new Set()
+  for (const battery of batteries) {
+    const plus = reach(battery.pins['+'])
+    const minus = reach(battery.pins['-'])
+    const shorted = plus.pins.has(battery.pins['-'])
+    if (shorted || plus.names.some(name => name !== '5V')) plus.wires.forEach(i => bad.add(i))
+    if (shorted || minus.names.some(name => name !== 'GND')) minus.wires.forEach(i => bad.add(i))
+    if (state === 'none' && plus.names.length && minus.names.length) state = 'ok'
+  }
+  return { state: bad.size ? 'short' : state, wires: bad }
+}
 
 export function jstPowered(unit, connections, powered) {
   return powered && connections.some(c => c.kind === 'jst' && (c.a.unit === unit || c.b.unit === unit))

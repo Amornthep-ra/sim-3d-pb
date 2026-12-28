@@ -102,7 +102,7 @@
           <span class="manual-step-count">4 ขั้นตอน</span>
         </div>
         <ol class="manual-stepper-grid">
-          <li class="manual-step-card"><span>1</span><div><strong>เช็กสาย USB</strong><p>ปุ่ม <b>USB Type-C: เสียบอยู่</b> ควรเป็นสีเขียว หรือดูสาย USB ที่เสียบเข้าบอร์ด</p></div></li>
+          <li class="manual-step-card"><span>1</span><div><strong>เช็กไฟเลี้ยง</strong><p>สาย <b>USB</b> ให้ไฟ 3.3V พอสำหรับบอร์ดและเซนเซอร์ 3.3V ส่วน Servo พัดลม มอเตอร์ ปั๊มน้ำ Buzzer และ HC-SR04 ต้องต่อ <b>แบตเตอรี่</b> (+ → 5V, − → GND) ต่อกลับขั้วแล้วบอร์ดจะช็อต</p></div></li>
           <li class="manual-step-card"><span>2</span><div><strong>เปิดไฟเลี้ยงบอร์ด</strong><p>สวิตช์สีดำ (Power ON/OFF) ด้านล่างขวาบอร์ดต้องอยู่ <b>ON</b> และไฟ Power LED สีแดงมุมซ้ายล่างต้องติด</p></div></li>
           <li class="manual-step-card"><span>3</span><div><strong>ต่ออุปกรณ์ให้ครบ</strong><p>กด <b>+ เพิ่มอุปกรณ์</b> แล้วใช้สาย JST 2.0 สำหรับเซนเซอร์ A0–A8 หรือต่อ <b>จัมเปอร์</b> ทีละเส้น</p></div></li>
           <li class="manual-step-card"><span>4</span><div><strong>เขียนโค้ดและ Run</strong><p>เขียนโปรแกรมด้วย Code หรือ Block Code จากนั้นกด <kbd>▷ Run</kbd> หากโค้ดมี <code>IO15()</code> ให้กดปุ่มแดง SW1 เพื่อเริ่ม</p></div></li>
@@ -329,7 +329,7 @@
           </details>
           <details class="manual-faq-item">
             <summary>กด ▷ Run แล้วบอร์ดไม่ทำงาน?</summary>
-            <p>ตรวจสอบว่าปุ่ม <b>USB Type-C</b> ด้านบนเป็นสถานะ <b>เสียบอยู่</b>, สวิตช์ <b>Power ON/OFF</b> บนบอร์ดอยู่ที่ <b>ON</b> และไฟ <b>Power LED</b> สีแดงติดสว่าง</p>
+            <p>ตรวจสอบว่าเสียบ <b>USB</b> หรือต่อ <b>แบตเตอรี่</b> ถูกขั้ว (+ → 5V, − → GND), สวิตช์ <b>Power ON/OFF</b> บนบอร์ดอยู่ที่ <b>ON</b> และไฟ <b>Power LED</b> สีแดงติดสว่าง</p>
           </details>
           <details class="manual-faq-item">
             <summary>โค้ดค้างไม่ยอมรันต่อเมื่อมี wait()?</summary>
@@ -409,7 +409,7 @@
         <div class="manual-info-card"><ul>
           <li><b>วางของไม่ได้</b> เลือกช่องว่าง หรือย้ายของเดิมออกก่อน</li>
           <li><b>เติมพื้นไม่ได้</b> ตรวจว่าผนัง ประตู และหน้าต่างปิดครบทุกด้าน แล้วคลิกด้านในห้อง</li>
-          <li><b>กด Run แล้วไม่เริ่ม</b> คลิกป้ายสถานะด้านบนเพื่อตรวจ USB สวิตช์ Power สายไฟ และโค้ด บันทึกโค้ดที่แก้ก่อนกด Run</li>
+          <li><b>กด Run แล้วไม่เริ่ม</b> คลิกป้ายสถานะด้านบนเพื่อตรวจสาย USB แบตเตอรี่ สวิตช์ Power สายไฟ และโค้ด บันทึกโค้ดที่แก้ก่อนกด Run</li>
           <li><b>โค้ดผิดพลาด</b> กดเลขบรรทัดในรายการตรวจสอบเพื่อเปิดตัวแก้ไขที่จุดผิด แก้แล้วบันทึกและลองรันอีกครั้ง</li>
           <li><b>อุปกรณ์ไม่ทำงาน</b> คลิกคำเตือนของอุปกรณ์หรือสายเพื่อดูตำแหน่งในหน้าต่อวงจร ตรวจพอร์ตให้ตรงกับโค้ด ถ้าพบการลัดวงจรให้แก้สายสีแดงก่อนรันใหม่</li>
         </ul></div>
@@ -442,6 +442,11 @@
   <div class="lab-columns">
     <section class="viewport" aria-label="พื้นที่ต่อวงจร">
       <div class="viewport-stage">
+        <div id="flow-legend" hidden>
+          <span><i class="flow-power"></i>ไฟเลี้ยง</span>
+          <span><i class="flow-signal"></i>สัญญาณ</span>
+          <span><i class="flow-ground"></i>กราวด์</span>
+        </div>
         <aside id="controls-panel" class="controls-panel smart-drawer" aria-label="อุปกรณ์และปรับค่าจำลอง">
           <div class="controls-inner">
             <div class="drawer-tabs" role="tablist" aria-label="สลับรายการอุปกรณ์และปรับค่า">
@@ -835,7 +840,7 @@
     </section>
     <section class="help-group">
       <h3>3. เขียนโค้ด &amp; รัน</h3>
-      <p>เลือกเขียนแบบ <b>Code</b> หรือ <b>Block Code</b> (มีเทมเพลต NKP_ONE / Smart Farm) เช็ก USB + Power ON แล้วกด <b>▷ Run</b></p>
+      <p>เลือกเขียนแบบ <b>Code</b> หรือ <b>Block Code</b> (มีเทมเพลต NKP_ONE / Smart Farm) เสียบ USB เปิด Power (อุปกรณ์ 5V ต้องต่อแบตเตอรี่) แล้วกด <b>▷ Run</b></p>
     </section>
   </div>
   <form method="dialog" class="help-actions">

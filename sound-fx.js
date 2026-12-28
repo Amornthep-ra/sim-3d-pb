@@ -188,6 +188,12 @@ const SFX_PRESETS = {
     playTone(ctx, { type: 'sine', startFreq: 880, endFreq: 880, duration: 0.08, delay: 0.105, volume: 0.05 })
   },
 
+  // Short circuit: crackle and a falling buzz
+  short(ctx) {
+    playNoise(ctx, { duration: 0.28, volume: 0.35, filterType: 'bandpass', startFreq: 3200, endFreq: 300, q: 0.8 })
+    playTone(ctx, { type: 'sawtooth', startFreq: 220, endFreq: 55, duration: 0.32, volume: 0.09 })
+  },
+
   // USB Type-C unplug: metallic release + soft disconnect tone
   usbUnplug(ctx) {
     playNoise(ctx, { duration: 0.02, volume: 0.16, filterType: 'bandpass', startFreq: 2900, endFreq: 1400, q: 1.8 })

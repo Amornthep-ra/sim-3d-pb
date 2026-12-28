@@ -16,12 +16,13 @@ export function inspectSketch(source, board) {
   }
 }
 
-export function runReadiness({ usbConnected, powerOn, issues, dirty, running, compileError, runtimeError }) {
+export function runReadiness({ usbConnected, powerOn, hasPower, needsUpload, issues, dirty, running, compileError, runtimeError }) {
   const shorts = issues.filter(issue => issue.severity === 'error').length
   if (shorts) return { blocked: true, tone: 'error', label: '✕ ลัดวงจร (' + shorts + ')' }
   if (!dirty && compileError) return { blocked: true, tone: 'error', label: '✕ โค้ดผิดพลาด' }
-  if (!usbConnected || !powerOn) return { blocked: true, tone: 'warn', label: !usbConnected ? '⚠ ยังไม่เสียบ USB' : '⚠ ปิด Power อยู่' }
+  if (!hasPower || !powerOn) return { blocked: true, tone: 'warn', label: !hasPower ? '⚠ บอร์ดไม่มีไฟ' : '⚠ ปิด Power อยู่' }
   if (dirty) return { blocked: true, tone: 'warn', label: '⚠ ยังไม่บันทึก' }
+  if (needsUpload && !usbConnected && !running) return { blocked: true, tone: 'warn', label: '⚠ เสียบ USB เพื่ออัปโหลด' }
   // Runtime failures can depend on inputs. Allow a retry with the same saved code.
   if (runtimeError) return { blocked: false, tone: 'error', label: '✕ รันครั้งล่าสุดผิดพลาด' }
   if (issues.length) return { blocked: false, tone: 'warn', label: '⚠ คำเตือน (' + issues.length + ')' }
