@@ -5997,7 +5997,8 @@ function start(reset = false) {
   $('run').textContent = '■  Stop'
   $('console').textContent = circuitOnlyMode
     ? 'พร้อมทดลองวงจร (ไม่มีโค้ด) — ปรับค่าเซนเซอร์และดูสถานะไฟ/อุปกรณ์ได้ทันที'
-    : (usbConnected ? 'อัปโหลดผ่าน USB-C และเริ่มจำลอง ' : 'เริ่มจำลองด้วยโค้ดที่อัปโหลดไว้บน ') + board.title
+    : usbConnected ? 'อัปโหลดผ่าน USB-C และเริ่มจำลอง ' + board.title
+    : 'เริ่มจำลองด้วยโค้ดที่อัปโหลดไว้บน ' + board.title + ' · เสียบ USB เพื่อดู Serial Monitor'
   units[0]?.model.setSimState?.({ running: true })
   units[0]?.model.setOledLines?.(circuitOnlyMode ? ['NO CODE:', 'CIRCUIT MONITOR'] : ['RUNNING...'])
   updateOledPopup()
